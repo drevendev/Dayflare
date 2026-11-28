@@ -36,6 +36,9 @@ jobs:
         run: python -m pip install -r requirements-test.txt
       - name: Run all offline regression tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
+      # Nested M1 tests are not found by the root unittest discovery.
+      - name: Run retained additional-cohort replay regressions
+        run: python -m unittest discover -s tests/m1 -p 'test_additional_replay.py' -v
       - name: Compile source and tests
         run: python -m compileall -q tools tests
       - name: Build real-source Nov 18 local atlas from Git-retained evidence
