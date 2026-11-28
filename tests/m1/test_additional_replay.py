@@ -47,8 +47,26 @@ class AdditionalReplayTests(unittest.TestCase):
             a, b = Path(tmp) / 'a', Path(tmp) / 'b'
             for dest in (a, b):
                 replay.replay(dest)
-            self.assertEqual((a / 'index.html').read_bytes(), (b / 'index.html').read_bytes())
-            manifest = json.loads((a / 'preview-manifest.json').read_bytes())
-            self.assertEqual(manifest['candidate_sha256'], replay.CANDIDATE_SHA)
-            self.assertEqual(manifest['series'], 10)
-            self.assertEqual(manifest['publication_status'], 'LOCAL_PREVIEW_NOT_PUBLISHED')
+            html = (a / 'index.html').read_bytes()
+            self.assertEqual(html, (b / 'index.html').read_bytes())
+            manifest_bytes = (a / 'preview-manifest.json').read_bytes()
+            self.assertEqual(manifest_bytes, (b / 'preview-manifest.json').read_bytes())
+            # #367, run 46175597369 / job 141073420961: independently
+            # browser-accepted rebuilt HTML and manifest (not the older archive).
+            # Intentional renderer changes require separately reviewed new pins.
+            expected = {
+                'candidate_sha256': replay.CANDIDATE_SHA,
+                'dataset_id': 'run-20261127-172031-d3fad61ef128',
+                'html_sha256': '7ec50e81514b4a9ea7e8331cb56f000521faca5af35cc495313439c9a5f0081b',
+                'observation_end': '2026-11-24',
+                'provenance_status': 'runtime_reported_transport_not_independently_authenticated',
+                'publication_status': 'LOCAL_PREVIEW_NOT_PUBLISHED',
+                'retrieved_at': '2026-11-27T17:20:31Z',
+                'schema_version': 'dayflare.local-rolling-preview.v1',
+                'series': 10,
+                'source_seed_sha256': replay.SEED_SHA,
+            }
+            self.assertEqual(replay.digest(html), expected['html_sha256'])
+            self.assertEqual(json.loads(manifest_bytes), expected)
+            from tools.rolling_window_gate import canonical
+            self.assertEqual(manifest_bytes, canonical(expected))
