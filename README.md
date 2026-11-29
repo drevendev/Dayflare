@@ -112,6 +112,14 @@ python -m tools.m1_niche_signal_csv dayflare-19-weekly-signals.csv
 
 This creates a new CSV after verifying the original pinned archive and all 665 observations against the retained source bodies. It includes five exact weekly totals per title, the prior-four-week median, signed median delta, exact rational relative lift (blank for a zero baseline), adjacent-week step and source/dataset provenance. Four of the 19 selected histories have opposite nonzero signs for the two signed measures; this is a descriptive counterexample, not a lifecycle label or population estimate. The command uses no network, refuses existing destinations, and does not combine the 19- and 30-title cohorts.
 
+**[Additional ten-title weekly signals CSV](downloads/dayflare-10-2026-11-24-weekly-signals.csv)** — a separate historical selection across five subject areas in English and Russian Wikipedia (10 rows, 25 columns; 21 October–24 November 2026 UTC; 350 underlying daily counts, retrieved 27 November). This does not extend the 19-title cohort or claim a live web edition. Five consecutive seven-day totals start on 21 October, with the same two distinct signed measures and exact rational relative lift. One history, the Russian article on *The Master and Margarita*, has opposite nonzero signs: −1204.5 versus its prior-four-week median and +209 versus its immediately preceding seven-day total. This is pageview-request arithmetic, not a lifecycle label, cause or unique-person count. Source: Wikimedia Analytics API (CC0 data); upstream transport provenance remains runtime-reported, not independently authenticated. SHA-256: `d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6`.
+
+Reproduce this exact additional-cohort CSV offline from the Git-retained capsule:
+
+```sh
+python -m tools.m1_additional_signal_csv dayflare-10-weekly-signals.csv
+```
+
 ## Explore the newest retained observations (18 Nov 2026; local only)
 
 **Newer real-source data, not a newly accepted public release:** The separately
