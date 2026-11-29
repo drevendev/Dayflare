@@ -1,6 +1,6 @@
 # Dayflare state and single delivery roadmap
 
-STATE_REVISION: 16
+STATE_REVISION: 17
 PROJECT_STATUS: ACTIVE
 PHASE: ENGINEERING_BOUNDED
 PROFILE: ENGINEERING
@@ -52,6 +52,8 @@ those canonical sources. Its proposed acceptance is tracked in #197 / #198.
 | 5 | Evaluate genuinely low/new/renamed/returning and seasonal examples without unsupported lifecycle labels | #14 / D02 partial, D03 contract |
 
 ## Publication and maintenance boundaries
+
+The [29 November maintainer HTTP receipt](../docs/PAGES_HTTP_RECEIPT_2026-11-29.md) records exact served bytes and the static entry href for the additional edition. Production visitor-flow remains NOT_RUN for that revision: #12 owns anonymous browser navigation, filter/CSV/comparison/share replay, mobile and keyboard acceptance when a network-capable browser is available. This evidence gap does not block the independent retention and diagnostics tasks above.
 
 Latest accepted publication facts belong to native release PRs, deployment and
 served-revision receipts; the older M1 archive has its own
