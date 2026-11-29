@@ -13,6 +13,7 @@ FILES = (
     "downloads/dayflare-30-2026-11-21.html",
     "downloads/dayflare-19-2026-11-23-summary.html",
     "downloads/dayflare-19-2026-11-23-weekly-signals.csv",
+    "downloads/dayflare-10-2026-11-24-weekly-signals.csv",
 )
 
 
@@ -25,8 +26,12 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-19-2026-11-23-summary.html"])
+                         [HOSTED, HOSTED + "dayflare-10-2026-11-24.html",
+                          HOSTED + "dayflare-19-2026-11-23-v2.html",
+                          HOSTED + "dayflare-19-2026-11-23-summary.html"])
         self.assertIn("No installation or download required", section)
+        self.assertIn("350 daily request counts across ten selected", section)
+        self.assertIn("21 October–24 November 2026 UTC", section)
         self.assertIn("665 daily request counts across 19 selected", section)
         self.assertIn("20 October–23 November 2026 UTC", section)
         self.assertIn("dated snapshot", section)
@@ -43,6 +48,7 @@ class VisitorQuickstartTests(unittest.TestCase):
             self.assertTrue((ROOT / path).is_file(), path)
         self.assertIn("18 October–21 November 2026 UTC", section)
         self.assertIn("20 October–23 November 2026 UTC", section)
+        self.assertIn("21 October–24 November 2026 UTC", section)
         self.assertIn("These links are offline copies", section)
         self.assertIn("separate access route to the same dated bytes", section)
         self.assertIn("do not combine them as one ranking", section)
@@ -65,6 +71,22 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("6 gains, 12 drops, 1 unchanged, 4 opposite", readme)
         self.assertIn("Opposite to median change", readme)
         self.assertIn("data and observation/retrieval dates are unchanged", readme)
+
+    def test_additional_release_evidence_preserves_scope_and_pins(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("**29 November 2026 — additional hosted edition.**", 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            "d4a004954ec4fbf7ad82bd4293d96f7155a8fddd",
+            "46237785859", "46237786330/job/141267541581",
+            "d10a88e60547cdcd5f7c2dec0068ea0cde12e4b25a7ae6bae6d438406bf4f521",
+            "45b96340b06b9fd07f3351cb47806e259dde7603e88d69e10d3b1ec88299e33b",
+            "350 daily observations", "maintainer-reported anonymous HTTP check",
+            "under local HTTP", "not a production browser session",
+            "not independently authenticated",
+        ):
+            self.assertIn(expected, section)
+        self.assertEqual(hashlib.sha256((ROOT / FILES[3]).read_bytes()).hexdigest(),
+                         "d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6")
 
     def test_quickstart_links_to_existing_detail_headings(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
