@@ -18,6 +18,8 @@ No installation or download required. The 19-title atlas covers 665 daily reques
 - **[19-title weekly signals (CSV)](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-19-2026-11-23-weekly-signals.csv)** — analyze the same niche observations in a spreadsheet; no Python required.
 - **[10-title weekly signals (CSV)](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-10-2026-11-24-weekly-signals.csv)** — separate selection, 21 October–24 November 2026 UTC; 10 rows and 25 columns.
 
+**[Check baseline sensitivity](docs/M1_BASELINE_SENSITIVITY.md)** — reproduce a separate exact diagnostic on the two weekly CSVs; four of the 19 histories change direction when a prior week is omitted.
+
 Save the HTML file and open it in a browser, or save the CSV and import it as UTF-8. If a raw link shows source text, use Save link as. These links are offline copies; the hosted 19-title reader above is a separate access route to the same dated bytes. The selected cohorts and their observation windows differ: do not combine them as one ranking.
 
 ## Try the expanded atlas — 30 measured histories (21 Nov 2026)
