@@ -13,6 +13,7 @@ FILES = (
     "downloads/dayflare-30-2026-11-21.html",
     "downloads/dayflare-19-2026-11-23-summary.html",
     "downloads/dayflare-19-2026-11-23-weekly-signals.csv",
+    "downloads/dayflare-10-2026-11-24-weekly-signals.csv",
 )
 
 
@@ -25,8 +26,12 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-19-2026-11-23-summary.html"])
+                         [HOSTED, HOSTED + "dayflare-10-2026-11-24.html",
+                          HOSTED + "dayflare-19-2026-11-23-v2.html",
+                          HOSTED + "dayflare-19-2026-11-23-summary.html"])
         self.assertIn("No installation or download required", section)
+        self.assertIn("350 daily request counts across ten selected", section)
+        self.assertIn("21 October–24 November 2026 UTC", section)
         self.assertIn("665 daily request counts across 19 selected", section)
         self.assertIn("20 October–23 November 2026 UTC", section)
         self.assertIn("dated snapshot", section)
@@ -43,6 +48,7 @@ class VisitorQuickstartTests(unittest.TestCase):
             self.assertTrue((ROOT / path).is_file(), path)
         self.assertIn("18 October–21 November 2026 UTC", section)
         self.assertIn("20 October–23 November 2026 UTC", section)
+        self.assertIn("21 October–24 November 2026 UTC", section)
         self.assertIn("These links are offline copies", section)
         self.assertIn("separate access route to the same dated bytes", section)
         self.assertIn("do not combine them as one ranking", section)
@@ -65,6 +71,48 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("6 gains, 12 drops, 1 unchanged, 4 opposite", readme)
         self.assertIn("Opposite to median change", readme)
         self.assertIn("data and observation/retrieval dates are unchanged", readme)
+
+    def test_additional_release_evidence_preserves_scope_and_pins(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("**29 November 2026 — additional hosted edition.**", 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            "d4a004954ec4fbf7ad82bd4293d96f7155a8fddd",
+            "46237785859", "46237786330/job/141267541581",
+            "d10a88e60547cdcd5f7c2dec0068ea0cde12e4b25a7ae6bae6d438406bf4f521",
+            "45b96340b06b9fd07f3351cb47806e259dde7603e88d69e10d3b1ec88299e33b",
+            "350 daily observations", "[maintainer-reported anonymous HTTP check](docs/PAGES_HTTP_RECEIPT_2026-11-29.md)",
+            "Production visitor-flow for this revision is NOT_RUN",
+            "under local HTTP", "not a production browser session",
+            "not independently authenticated",
+        ):
+            self.assertIn(expected, section)
+        self.assertEqual(hashlib.sha256((ROOT / FILES[3]).read_bytes()).hexdigest(),
+                         "d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6")
+
+    def test_dated_http_receipt_and_single_roadmap(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        receipt_path = "docs/PAGES_HTTP_RECEIPT_2026-11-29.md"
+        receipt = (ROOT / receipt_path).read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        self.assertIn("](" + receipt_path + ")", readme)
+        self.assertIn("](../" + receipt_path + ")", state)
+        self.assertIn("maintainer-reported observation", receipt)
+        self.assertIn("Production visitor-flow: NOT_RUN", receipt)
+        self.assertIn("under local HTTP, not public HTTPS", receipt)
+        self.assertIn("Production visitor-flow remains NOT_RUN", state)
+        self.assertIn("href=\"dayflare-10-2026-11-24.html\"", receipt)
+        expected = {
+            "(root; index.html)": "aff886b714831be9388c14b29f4928ca685f8d0a4b54baa9fccaa2086ea12f5c",
+            "styles.css": "ef9924a9987c3c30f0fa0a857228debb395d395fdaf97370bc77b34491d7b470",
+            "dayflare-10-2026-11-24.html": "d10a88e60547cdcd5f7c2dec0068ea0cde12e4b25a7ae6bae6d438406bf4f521",
+            "dayflare-19-2026-11-23-v2.html": "45b96340b06b9fd07f3351cb47806e259dde7603e88d69e10d3b1ec88299e33b",
+            "dayflare-19-2026-11-23-summary.html": "8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64",
+        }
+        observed = dict(re.findall(r"^\| ([^|]+?) \| 200 \| `([0-9a-f]{64})` \|$", receipt, re.M))
+        self.assertEqual(observed, expected)
+        milestone = readme.split("## Next public milestone", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("control/STATE_AND_QUEUE.md#strongest-next-tasks", milestone)
+        self.assertNotIn("Next: publish the accepted mobile filter improvement", milestone)
 
     def test_quickstart_links_to_existing_detail_headings(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
