@@ -6,6 +6,7 @@ they do not authenticate provider origin or establish historical identity.
 """
 import argparse
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -63,9 +64,51 @@ def source(root):
             'Incomplete or mislabelled source')
 
 
+def retained_refresh_reference():
+    """Read the pinned historical source, not a mutable run artifact."""
+    from tools.m1_additional_replay import members
+    raw = members()
+    return json.loads(raw['seeds.json']), json.loads(raw['candidate.json'])
+
+
+def refresh_gate(seed, previous_seed, previous_candidate, *, now):
+    """Reject a changed cohort or non-advancing window before Analytics calls."""
+    from tools.rolling_pageview_source import check_seed
+    from tools.rolling_window_gate import day, stamp
+
+    require(type(now) is datetime and now.tzinfo is not None
+            and now.utcoffset() == timedelta(0), 'UTC refresh clock required')
+    old_time = stamp(previous_candidate['retrieved_at'])
+    old = check_seed(previous_seed, now=old_time)
+    new = check_seed(seed, now=now)
+    require(len(old) == len(new) == 10 and old == new,
+            'Retained exact title/ID/subject cohort changed; review separately')
+    require(seed['method_version'] == previous_seed['method_version']
+            == previous_candidate['method_version']
+            and seed['provider_lag_days'] == previous_seed['provider_lag_days']
+            == previous_candidate['provider_lag_days'],
+            'Refresh method or provider lag changed; review separately')
+    end = now.date() - timedelta(days=seed['provider_lag_days'] + 1)
+    require(now > old_time and end > day(previous_candidate['observation_end']),
+            'Refresh must advance both retrieval and observation window')
+    return end
+
+
+def refresh_window(seed, candidate, previous_seed, previous_candidate):
+    """Post-verify the actual window after canonical source verification."""
+    from tools.rolling_window_gate import day, stamp
+
+    end = refresh_gate(seed, previous_seed, previous_candidate,
+                       now=stamp(candidate['retrieved_at']))
+    require(day(candidate['observation_end']) == end
+            and candidate['method_version'] == seed['method_version']
+            and candidate['provider_lag_days'] == seed['provider_lag_days'],
+            'Collected refresh window/method does not match the verified seed')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('gate', 'source', 'failure'))
+    parser.add_argument('mode', choices=('gate', 'source', 'failure', 'refresh-gate', 'refresh-source'))
     parser.add_argument('root', type=Path)
     args = parser.parse_args()
     root = args.root
@@ -75,6 +118,16 @@ def main():
              load(root / 'additional-handoff/handoff.json'))
     elif args.mode == 'source':
         source(root)
+    elif args.mode in ('refresh-gate', 'refresh-source'):
+        previous_seed, previous_candidate = retained_refresh_reference()
+        seed = load(root / 'additional-handoff/seeds.json')
+        if args.mode == 'refresh-gate':
+            refresh_gate(seed, previous_seed, previous_candidate,
+                         now=datetime.now(timezone.utc))
+        else:
+            source(root)
+            refresh_window(seed, load(root / 'additional-source/candidate.json'),
+                           previous_seed, previous_candidate)
     else:
         from tools.rolling_pageview_source import verify_failure_receipt
         proof = verify_failure_receipt(root / 'additional-source.failure.json')

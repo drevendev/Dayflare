@@ -1,11 +1,11 @@
 # Dayflare state and single delivery roadmap
 
-STATE_REVISION: 17
+STATE_REVISION: 18
 PROJECT_STATUS: ACTIVE
 PHASE: ENGINEERING_BOUNDED
 PROFILE: ENGINEERING
 OPERATING_MODEL: drevendev/EndlessZen@89adb273df5300626688866236b82f55949c2e10
-RECONCILIATION_BASE: 9b322ca18e0458f1d74576916f05195870f79926
+RECONCILIATION_BASE: 6c8546c1f4d4929791831ee9e9e09f2e6870dc48
 RECONCILED_AT: 2026-11-29
 
 ## Scope and ownership
@@ -45,15 +45,18 @@ those canonical sources. Its proposed acceptance is tracked in #197 / #198.
 
 | Order | User outcome / acceptance | Canonical work and dependency |
 | --- | --- | --- |
-| 1 | Preserve the exact expiring browser acceptance evidence for the 30-title reader before 9 December and the 19-title reader before 10 December; confirm existing durable copies first, privacy/rights and checksum before retention | #12; original/replay artifacts remain distinct; no new data or deployment |
-| 2 | Implement a bounded baseline-sensitivity diagnostic with exact real and synthetic counterexamples; retain distinct signed measures and leave lifecycle thresholds unfrozen | #14 / D02 partial; adopt existing 29-history comparison, not a new classification |
-| 3 | Produce a reproducible selected-cohort refresh with explicit complete UTC windows, identity and provenance gates and last-valid fallback | #12 / #199 / D03; preserve accepted dated snapshots and avoid duplicate acquisition |
-| 4 | Publish a separately reviewed, discoverable dated refresh only after actual source, browser and served-byte acceptance | #12; native gh-pages release route; retain old URLs and version-bound shares |
-| 5 | Evaluate genuinely low/new/renamed/returning and seasonal examples without unsupported lifecycle labels | #14 / D02 partial, D03 contract |
+| 1 | Produce a reproducible ten-title refresh with complete UTC windows, retained exact title/ID/subject cohort, unchanged method/lag and last-valid fallback | #12 / completed #13 and #199 contracts / D03; accepted-master acquisition only; actual verified receipt required |
+| 2 | Independently replay and browser-check new source, then publish a separately reviewed dated refresh | #12; native gh-pages release route; retain old URLs and version-bound shares |
+| 3 | Exercise the published visitor journey on anonymous HTTPS with keyboard, mobile and share restoration | #12; HTTP receipt is not browser proof |
+| 4 | Evaluate low/new/renamed/returning and seasonal examples without unsupported lifecycle labels | #14 / D02 partial, D03 contract; use the retained baseline-sensitivity tool |
+
+The December-expiring 30- and 19-title browser archives were separately retained by
+the maintainer; public Actions links remain temporary. #373 implements the baseline
+sensitivity diagnostic without introducing lifecycle labels.
 
 ## Publication and maintenance boundaries
 
-The [29 November maintainer HTTP receipt](../docs/PAGES_HTTP_RECEIPT_2026-11-29.md) records exact served bytes and the static entry href for the additional edition. Production visitor-flow remains NOT_RUN for that revision: #12 owns anonymous browser navigation, filter/CSV/comparison/share replay, mobile and keyboard acceptance when a network-capable browser is available. This evidence gap does not block the independent retention and diagnostics tasks above.
+The [29 November maintainer HTTP receipt](../docs/PAGES_HTTP_RECEIPT_2026-11-29.md) records exact served bytes and the static entry href for the additional edition. Production visitor-flow remains NOT_RUN for that revision: #12 owns anonymous browser navigation, filter/CSV/comparison/share replay, mobile and keyboard acceptance when a network-capable browser is available. This evidence gap does not block independent refresh and measurement tasks above.
 
 Latest accepted publication facts belong to native release PRs, deployment and
 served-revision receipts; the older M1 archive has its own
