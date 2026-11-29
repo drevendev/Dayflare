@@ -363,3 +363,42 @@ jobs:
             artifacts/additional-visitor/browser/
           if-no-files-found: error
           retention-days: 30
+
+  additional-hosted:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build historical edition from Git-retained source without provider requests
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/additional-hosted/Dayflare
+          root=artifacts/additional-hosted/Dayflare
+          python -m tools.m1_additional_replay restore "$root/source"
+          python -m tools.m1_additional_replay replay "$root/offline"
+          python -m tools.m1_additional_replay edition "$root/edition"
+          python -m tools.m1_additional_replay edition "$root/repeat"
+          python tests/m1/browser_additional_source_artifact.py prepare-hosted "$root"
+      - name: Install pinned Playwright Chromium
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Check historical edition at the local project subpath
+        run: python tests/m1/browser_additional_source_artifact.py browser-hosted artifacts/additional-hosted/Dayflare
+      - name: Retain candidate and actual browser evidence (not published)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-additional-hosted-candidate-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/additional-hosted/Dayflare/edition/
+            artifacts/additional-hosted/Dayflare/browser/
+          if-no-files-found: error
+          retention-days: 30

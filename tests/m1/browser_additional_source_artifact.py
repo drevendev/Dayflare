@@ -69,25 +69,82 @@ def signals(root):
     return rows
 
 
-def browser(root):
+COPY = (
+    ('dated attention atlas (local preview)', 'dated attention atlas (historical snapshot)'),
+    ('LOCAL EVIDENCE — UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED',
+     'HISTORICAL SNAPSHOT — UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED'),
+    ('This is an offline preview, <strong>not</strong> a public release, live feed, ',
+     'This dated snapshot is <strong>not</strong> a live feed, '),
+    ('A rolling preview is not a live publication.', 'A dated snapshot is not a live feed.'),
+)
+REBUILT = '7ec50e81514b4a9ea7e8331cb56f000521faca5af35cc495313439c9a5f0081b'
+
+
+def verify_edition(offline, hosted, original, manifest):
+    assert sha256(offline).hexdigest() == REBUILT
+    expected = offline.decode('utf-8')
+    for old, new in COPY:
+        assert expected.count(old) == 1
+        expected = expected.replace(old, new)
+    assert hosted == expected.encode('utf-8')
+    assert original['html_sha256'] == REBUILT
+    assert original['publication_status'] == 'LOCAL_PREVIEW_NOT_PUBLISHED'
+    assert original['candidate_sha256'] == DATASET
+    assert original['series'] == 10 and original['observation_end'] == '2026-11-24'
+    assert original['retrieved_at'] == '2026-11-27T17:20:31Z'
+    assert original['provenance_status'] == 'runtime_reported_transport_not_independently_authenticated'
+    assert manifest == dict(original, html_sha256=sha256(hosted).hexdigest(),
+                            publication_status='HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED')
+
+
+def prepare_hosted(root):
+    assert root.name == 'Dayflare'
+    assert digest(root / 'source/candidate.json') == DATASET
+    assert len(signals(root)) == 10
+    offline, hosted = ((root / name / 'index.html').read_bytes()
+                       for name in ('offline', 'edition'))
+    original, manifest = (json.loads((root / name / 'preview-manifest.json').read_bytes())
+                          for name in ('offline', 'edition'))
+    verify_edition(offline, hosted, original, manifest)
+    for name in ('index.html', 'preview-manifest.json'):
+        assert (root / 'edition' / name).read_bytes() == (root / 'repeat' / name).read_bytes()
+    # Fail closed on a changed observation/visitor byte or a changed metadata field.
+    for changed_html, changed_manifest in (
+            (hosted + b' ', manifest),
+            (hosted, dict(manifest, candidate_sha256='0' * 64)),
+            (hosted, dict(manifest, publication_status='LIVE_VERIFIED')),
+    ):
+        try:
+            verify_edition(offline, changed_html, original, changed_manifest)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError('mutated edition unexpectedly accepted')
+    print('PASS two hosted builds, exactly four reviewed copy changes, immutable source and three negative controls',
+          manifest['html_sha256'])
+
+
+def browser(root, *, hosted=False):
     from playwright.sync_api import sync_playwright, expect
     rows = signals(root)
     opposite = 'detail-ru-wikipedia-36225'
     left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
     output = root / 'browser'; output.mkdir(exist_ok=False)
     receipts = []
-    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(root)))
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(root.parent if hosted else root)))
     thread = Thread(target=server.serve_forever, daemon=True); thread.start()
     origin = f'http://127.0.0.1:{server.server_port}'
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(headless=True)
-            for edition in ('archived', 'rebuilt'):
+            for edition in (('edition',) if hosted else ('archived', 'rebuilt')):
                 pin = digest(root / edition / 'index.html')
                 manifest = json.loads((root / edition / 'preview-manifest.json').read_bytes())
                 assert manifest['html_sha256'] == pin and manifest['candidate_sha256'] == DATASET
-                assert manifest['series'] == 10 and manifest['publication_status'] == 'LOCAL_PREVIEW_NOT_PUBLISHED'
-                url = f'{origin}/{edition}/index.html'
+                assert manifest['series'] == 10 and manifest['publication_status'] == (
+                    'HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED' if hosted else 'LOCAL_PREVIEW_NOT_PUBLISHED')
+                prefix = '/Dayflare' if hosted else ''
+                url = f'{origin}{prefix}/{edition}/index.html'
                 for width in (320, 390, 1280):
                     context = b.new_context(viewport={'width': width, 'height': 844}, reduced_motion='reduce', service_workers='block')
                     page = context.new_page(); errors = []; external = []
@@ -105,7 +162,12 @@ def browser(root):
                     visit(url)
                     assert visible('.card:not([hidden])') == set(rows)
                     expect(page.locator('article .scroll tbody tr')).to_have_count(350)
-                    expect(page.locator('.warning')).to_contain_text('LOCAL EVIDENCE')
+                    warning = page.locator('.warning')
+                    expect(warning).to_contain_text('HISTORICAL SNAPSHOT' if hosted else 'LOCAL EVIDENCE')
+                    if hosted:
+                        expect(warning).to_contain_text('UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED')
+                        expect(warning).to_contain_text('not a live feed')
+                        assert 'offline preview' not in warning.inner_text()
                     actual = page.locator('.card').evaluate_all('es => es.map(e => ({...e.dataset}))')
                     assert {x['series']: (int(x['delta2']), int(x['weekStep'])) for x in actual} == {k:(d,s) for k,(_,d,s) in rows.items()}
                     page.keyboard.press('Tab'); expect(page.locator('a.skip')).to_be_focused()
@@ -119,7 +181,7 @@ def browser(root):
                     assert visible('.card:not([hidden])') == visible('#compare-table tbody tr:not([hidden])') == {opposite}
                     fit = selector.evaluate('''el => {const s=getComputedStyle(el), c=document.createElement('canvas').getContext('2d'); c.font=[s.fontStyle,s.fontWeight,s.fontSize,s.fontFamily].join(' '); return {text:el.selectedOptions[0].textContent, measured:c.measureText(el.selectedOptions[0].textContent).width, available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-24};}''')
                     print(edition, width, 'label', fit)
-                    if edition == 'rebuilt':
+                    if edition in ('rebuilt', 'edition'):
                         assert fit['measured'] <= fit['available'], fit
                     selector.scroll_into_view_if_needed(); shot('opposite')
                     with page.expect_download() as download:
@@ -149,9 +211,22 @@ def browser(root):
             b.close()
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)
-    (output/'receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','source_zip_sha256':SOURCE,'archived_html_sha256':HTML,'rebuilt_html_sha256':digest(root/'rebuilt/index.html'),'dataset_sha256':DATASET,'screenshots':receipts},sort_keys=True)+'\n')
+    receipt = {'status': 'LOCAL_HTTP_NOT_PUBLISHED', 'source_zip_sha256': SOURCE,
+               'dataset_sha256': DATASET, 'screenshots': receipts}
+    if hosted:
+        assert len(receipts) == 12
+        receipt.update(status='HOSTED_EDITION_LOCAL_HTTP_NOT_PUBLISHED',
+                       html_sha256=digest(root / 'edition/index.html'),
+                       manifest_sha256=digest(root / 'edition/preview-manifest.json'),
+                       offline_html_sha256=REBUILT, reproducible_builds=2,
+                       route='/Dayflare/edition/index.html')
+    else:
+        receipt.update(archived_html_sha256=HTML, rebuilt_html_sha256=digest(root/'rebuilt/index.html'))
+    (output/'receipt.json').write_text(json.dumps(receipt, sort_keys=True)+'\n')
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser')
-    (prepare if sys.argv[1]=='prepare' else browser)(Path(sys.argv[2]).resolve())
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted')
+    root = Path(sys.argv[2]).resolve()
+    {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
+     'browser-hosted': lambda path: browser(path, hosted=True)}[sys.argv[1]](root)
