@@ -68,12 +68,14 @@ jobs:
           retention-days: 30
       - name: Require every exact title and ID before collecting
         run: python -m tools.m1_additional_coverage gate artifacts
+      - name: Require the retained cohort and a strictly newer complete window
+        run: python -m tools.m1_additional_coverage refresh-gate artifacts
       - name: Collect and replay 35 complete UTC days for each title
         id: collect
         run: |
           python -m tools.rolling_pageview_source collect artifacts/additional-handoff/seeds.json artifacts/additional-source
           python -m tools.rolling_pageview_source verify artifacts/additional-source
-          python -m tools.m1_additional_coverage source artifacts
+          python -m tools.m1_additional_coverage refresh-source artifacts
       - name: Verify and retain failure diagnostic without a candidate
         id: failure_verify
         if: ${{ failure() && steps.collect.outcome == 'failure' && hashFiles('artifacts/additional-source.failure.json') != '' }}

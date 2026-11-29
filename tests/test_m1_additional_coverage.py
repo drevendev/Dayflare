@@ -5,7 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from tools.m1_additional_coverage import ROOT, SEED, gate, load
+from tools.m1_additional_coverage import (ROOT, SEED, gate, load, refresh_gate,
+                                          refresh_window, retained_refresh_reference)
 from tools.m1_title_discovery import validate_curated
 
 
@@ -116,6 +117,47 @@ class AdditionalCoverageTests(unittest.TestCase):
             self.assertFalse(out.exists())
             self.assertEqual(marker.read_text(), "synthetic fixture marker")
 
+    def test_refresh_guard_uses_retained_real_cohort(self):
+        previous, candidate = retained_refresh_reference()
+        seed = copy.deepcopy(previous)
+        seed['selected_at'] = '2026-11-29'
+        seed['pages'].reverse()
+        now = datetime(2026, 11, 29, 13, tzinfo=timezone.utc)
+        self.assertEqual(refresh_gate(seed, previous, candidate, now=now),
+                         date(2026, 11, 26))
+        for field, bad in (('page_id', 999), ('title', 'Replacement'),
+                           ('subject', 'other')):
+            changed = copy.deepcopy(seed)
+            changed['pages'][0][field] = bad
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                refresh_gate(changed, previous, candidate, now=now)
+        for field, bad in (('method_version', 'different'), ('provider_lag_days', 1)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                refresh_gate(dict(seed, **{field: bad}), previous, candidate, now=now)
+        for pages in (seed['pages'][:-1], seed['pages'] + seed['pages'][:1]):
+            with self.assertRaises(ValueError):
+                refresh_gate(dict(seed, pages=pages), previous, candidate, now=now)
+
+    def test_refresh_requires_later_complete_window_and_exact_actual_dates(self):
+        previous, candidate = retained_refresh_reference()
+        # Metadata-only synthetic controls, not an acquired candidate or replay.
+        with self.assertRaisesRegex(ValueError, 'advance'):
+            refresh_gate(previous, previous, candidate,
+                         now=datetime(2026, 11, 27, 23, tzinfo=timezone.utc))
+        seed = dict(previous, selected_at='2026-11-29')
+        proposed = dict(candidate, retrieved_at='2026-11-29T13:00:00Z',
+                        observation_end='2026-11-26')
+        refresh_window(seed, proposed, previous, candidate)
+        for bad in ('2026-11-24', '2026-11-25', '2026-11-27'):
+            with self.subTest(end=bad), self.assertRaises(ValueError):
+                refresh_window(seed, dict(proposed, observation_end=bad),
+                               previous, candidate)
+        with self.assertRaises(ValueError):
+            refresh_window(seed, dict(proposed, method_version='different'),
+                           previous, candidate)
+        with self.assertRaises(ValueError):
+            refresh_gate(seed, previous, candidate, now=datetime(2026, 11, 29))
+
     def test_workflow_is_master_only_and_read_only(self):
         text = (ROOT / '.github/workflows/m1-additional-coverage.yml').read_text()
         self.assertIn("if: github.ref == 'refs/heads/master'", text)
@@ -130,5 +172,13 @@ class AdditionalCoverageTests(unittest.TestCase):
         self.assertLess(text.index('Preserve independently re-queried identity before handoff'), text.index('python -m tools.m1_pageview_handoff'))
         self.assertLess(text.index('python -m tools.m1_pageview_handoff'), text.index('m1_additional_coverage gate'))
         self.assertLess(text.index('m1_additional_coverage gate'), text.index('rolling_pageview_source collect'))
+        self.assertLess(text.index('m1_additional_coverage gate'),
+                        text.index('m1_additional_coverage refresh-gate'))
+        self.assertLess(text.index('m1_additional_coverage refresh-gate'),
+                        text.index('rolling_pageview_source collect'))
+        self.assertLess(text.index('rolling_pageview_source verify artifacts/'),
+                        text.index('m1_additional_coverage refresh-source'))
+        self.assertLess(text.index('m1_additional_coverage refresh-source'),
+                        text.index('rolling_snapshot_preview artifacts/'))
         self.assertNotIn('continue-on-error', text)
         self.assertLess(text.index('rolling_pageview_source verify artifacts/'), text.index('rolling_snapshot_preview artifacts/'))
