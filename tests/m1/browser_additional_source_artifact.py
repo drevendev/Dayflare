@@ -38,21 +38,30 @@ def unpack(path, pin, names, target):
             dest.write_bytes(archive.read(name))
 
 
-def prepare(root):
-    unpack(root / 'source.zip', SOURCE, {'candidate.json', 'seeds.json', 'source-receipt.json'} |
+# Separately pinned accepted-master refresh; never read trust pins from an archive.
+REFRESH_SOURCE = '29a6daadcef31c2154442eb11a05cdff099f23989147f184b2e5aaa5def58ef9'
+REFRESH_PREVIEW = '802769c3460edb6c2b4893a1d8957f44464984bf2b09f6b8bfc5ede4eefff6a3'
+REFRESH_DATASET = 'b8183b63960d5b1b4c9d022d322d6902cf5ff7cee9f0bdcfe0fbed12db16ac59'
+REFRESH_HTML = 'b5087083638922b1f2e78f59cbafb1544d36b8abce7e85d52f3848380f8c14ab'
+
+
+def prepare(root, *, refresh=False):
+    source, preview, dataset, html = ((REFRESH_SOURCE, REFRESH_PREVIEW, REFRESH_DATASET, REFRESH_HTML)
+                                      if refresh else (SOURCE, PREVIEW, DATASET, HTML))
+    unpack(root / 'source.zip', source, {'candidate.json', 'seeds.json', 'source-receipt.json'} |
            {f'raw/{p}.{i}.json' for p, ids in IDS.items() for i in ids}, root / 'source')
-    unpack(root / 'preview.zip', PREVIEW, {'index.html', 'preview-manifest.json'}, root / 'archived')
-    assert digest(root / 'source/candidate.json') == DATASET
-    assert digest(root / 'archived/index.html') == HTML
-    assert json.loads((root / 'archived/preview-manifest.json').read_bytes())['candidate_sha256'] == DATASET
-    assert len(signals(root)) == 10
+    unpack(root / 'preview.zip', preview, {'index.html', 'preview-manifest.json'}, root / 'archived')
+    assert digest(root / 'source/candidate.json') == dataset
+    assert digest(root / 'archived/index.html') == html
+    assert json.loads((root / 'archived/preview-manifest.json').read_bytes())['candidate_sha256'] == dataset
+    assert len(signals(root, refresh=refresh)) == 10
     print('PASS pinned original source and preview, 10 exact IDs and 350 daily values')
 
 
-def signals(root):
+def signals(root, *, refresh=False):
     candidate = json.loads((root / 'source/candidate.json').read_bytes())
-    assert candidate['observation_end'] == '2026-11-24'
-    assert candidate['retrieved_at'] == '2026-11-27T17:20:31Z'
+    assert candidate['observation_end'] == ('2026-11-26' if refresh else '2026-11-24')
+    assert candidate['retrieved_at'] == ('2026-11-29T15:19:59Z' if refresh else '2026-11-27T17:20:31Z')
     rows = {}
     for row in candidate['series']:
         p, i = row['project'], row['page_id']
@@ -124,9 +133,13 @@ def prepare_hosted(root):
           manifest['html_sha256'])
 
 
-def browser(root, *, hosted=False):
+def browser(root, *, hosted=False, refresh=False):
     from playwright.sync_api import sync_playwright, expect
-    rows = signals(root)
+    assert not (refresh and hosted), 'Refresh has no independently accepted hosted edition yet'
+    dataset = REFRESH_DATASET if refresh else DATASET
+    source = REFRESH_SOURCE if refresh else SOURCE
+    archived_html = REFRESH_HTML if refresh else HTML
+    rows = signals(root, refresh=refresh)
     opposite = 'detail-ru-wikipedia-36225'
     left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
     output = root / 'browser'; output.mkdir(exist_ok=False)
@@ -140,7 +153,7 @@ def browser(root, *, hosted=False):
             for edition in (('edition',) if hosted else ('archived', 'rebuilt')):
                 pin = digest(root / edition / 'index.html')
                 manifest = json.loads((root / edition / 'preview-manifest.json').read_bytes())
-                assert manifest['html_sha256'] == pin and manifest['candidate_sha256'] == DATASET
+                assert manifest['html_sha256'] == pin and manifest['candidate_sha256'] == dataset
                 assert manifest['series'] == 10 and manifest['publication_status'] == (
                     'HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED' if hosted else 'LOCAL_PREVIEW_NOT_PUBLISHED')
                 prefix = '/Dayflare' if hosted else ''
@@ -190,7 +203,7 @@ def browser(root, *, hosted=False):
                         exported = list(csv.DictReader(stream))
                     assert len(exported) == 5 and {r['snapshot_series_key'] for r in exported} == {opposite}
                     assert [int(r['weekly_requests']) for r in exported] == rows[opposite][0]
-                    assert all(r['dataset_sha256'] == DATASET for r in exported)
+                    assert all(r['dataset_sha256'] == dataset for r in exported)
                     shared = urljoin(page.url, page.locator('#atlas-filter-link').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_step'] == ['opposite']; visit(shared)
                     assert visible('.card:not([hidden])') == {opposite}
@@ -205,14 +218,14 @@ def browser(root, *, hosted=False):
                         expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
                     pair(); page.locator('#pair-output').scroll_into_view_if_needed(); shot('pair')
                     shared = urljoin(page.url, page.locator('#pair-share').get_attribute('href'))
-                    assert parse_qs(urlsplit(shared).query)['af_dataset'] == [DATASET]; visit(shared); pair()
-                    visit(shared.replace(DATASET, '0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
+                    assert parse_qs(urlsplit(shared).query)['af_dataset'] == [dataset]; visit(shared); pair()
+                    visit(shared.replace(dataset, '0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
                     assert not errors and not external, (errors,external); context.close()
             b.close()
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)
-    receipt = {'status': 'LOCAL_HTTP_NOT_PUBLISHED', 'source_zip_sha256': SOURCE,
-               'dataset_sha256': DATASET, 'screenshots': receipts}
+    receipt = {'status': 'LOCAL_HTTP_NOT_PUBLISHED', 'source_zip_sha256': source,
+               'dataset_sha256': dataset, 'screenshots': receipts}
     if hosted:
         assert len(receipts) == 12
         receipt.update(status='HOSTED_EDITION_LOCAL_HTTP_NOT_PUBLISHED',
@@ -221,12 +234,14 @@ def browser(root, *, hosted=False):
                        offline_html_sha256=REBUILT, reproducible_builds=2,
                        route='/Dayflare/edition/index.html')
     else:
-        receipt.update(archived_html_sha256=HTML, rebuilt_html_sha256=digest(root/'rebuilt/index.html'))
+        receipt.update(archived_html_sha256=archived_html, rebuilt_html_sha256=digest(root/'rebuilt/index.html'))
     (output/'receipt.json').write_text(json.dumps(receipt, sort_keys=True)+'\n')
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted')
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh')
     root = Path(sys.argv[2]).resolve()
     {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
-     'browser-hosted': lambda path: browser(path, hosted=True)}[sys.argv[1]](root)
+     'browser-hosted': lambda path: browser(path, hosted=True),
+     'prepare-refresh': lambda path: prepare(path, refresh=True),
+     'browser-refresh': lambda path: browser(path, refresh=True)}[sys.argv[1]](root)
