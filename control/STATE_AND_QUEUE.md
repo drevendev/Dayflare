@@ -50,9 +50,16 @@ those canonical sources. Its proposed acceptance is tracked in #197 / #198.
 | 3 | Exercise the published visitor journey on anonymous HTTPS with keyboard, mobile and share restoration | #12; HTTP receipt is not browser proof |
 | 4 | Evaluate low/new/renamed/returning and seasonal examples without unsupported lifecycle labels | #14 / D02 partial, D03 contract; use the retained baseline-sensitivity tool |
 
-The December-expiring 30- and 19-title browser archives were separately retained by
-the maintainer; public Actions links remain temporary. #373 implements the baseline
-sensitivity diagnostic without introducing lifecycle labels.
+The [29 November attributed retention handoff](https://github.com/drevendev/Dayflare/pull/374#issuecomment-7257220386)
+reports separate owner-side backup and checksum readback of both browser ZIPs.
+Independent repository-side durable-copy verification remains outstanding in #12;
+this report is not a publicly retrievable archive or a new browser acceptance.
+GitHub artifacts 14979370888 and 15095526200 expire respectively on 9 December
+00:23:51 UTC and 10 December 07:21:04 UTC (2026). Before those deadlines, reconcile
+retention evidence when an authorized readback or shareable receipt is available;
+do not repeat denied transfers or duplicate reported backups. This obligation does
+not block the independent refresh above. #373 implements the baseline sensitivity
+diagnostic without introducing lifecycle labels.
 
 ## Publication and maintenance boundaries
 
