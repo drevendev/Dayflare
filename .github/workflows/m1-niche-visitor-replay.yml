@@ -461,3 +461,23 @@ jobs:
             artifacts/additional-refresh-visitor/browser/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Build independently pinned Nov 26 hosted candidate twice
+        run: |
+          set -euo pipefail
+          root=artifacts/additional-refresh-hosted/Dayflare
+          mkdir -p "$root"
+          cp artifacts/additional-refresh-visitor/{source,preview}.zip "$root/"
+          PYTHONPATH=. python tests/m1/browser_additional_source_artifact.py prepare-hosted-refresh "$root"
+      - name: Exercise Nov 26 hosted candidate at the local project subpath
+        run: python tests/m1/browser_additional_source_artifact.py browser-hosted-refresh artifacts/additional-refresh-hosted/Dayflare
+      - name: Retain hosted refresh candidate and browser evidence (not published)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-additional-refresh-hosted-candidate-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/additional-refresh-hosted/Dayflare/edition/
+            artifacts/additional-refresh-hosted/Dayflare/browser/
+          if-no-files-found: error
+          retention-days: 30

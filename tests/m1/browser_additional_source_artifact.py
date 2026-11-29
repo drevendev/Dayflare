@@ -89,32 +89,36 @@ COPY = (
 REBUILT = '7ec50e81514b4a9ea7e8331cb56f000521faca5af35cc495313439c9a5f0081b'
 
 
-def verify_edition(offline, hosted, original, manifest):
-    assert sha256(offline).hexdigest() == REBUILT
+def verify_edition(offline, hosted, original, manifest, *, refresh=False):
+    offline_pin = REFRESH_HTML if refresh else REBUILT
+    dataset = REFRESH_DATASET if refresh else DATASET
+    assert sha256(offline).hexdigest() == offline_pin
     expected = offline.decode('utf-8')
     for old, new in COPY:
         assert expected.count(old) == 1
         expected = expected.replace(old, new)
     assert hosted == expected.encode('utf-8')
-    assert original['html_sha256'] == REBUILT
+    assert original['html_sha256'] == offline_pin
     assert original['publication_status'] == 'LOCAL_PREVIEW_NOT_PUBLISHED'
-    assert original['candidate_sha256'] == DATASET
-    assert original['series'] == 10 and original['observation_end'] == '2026-11-24'
-    assert original['retrieved_at'] == '2026-11-27T17:20:31Z'
+    assert original['candidate_sha256'] == dataset
+    assert original['series'] == 10 and original['observation_end'] == (
+        '2026-11-26' if refresh else '2026-11-24')
+    assert original['retrieved_at'] == (
+        '2026-11-29T15:19:59Z' if refresh else '2026-11-27T17:20:31Z')
     assert original['provenance_status'] == 'runtime_reported_transport_not_independently_authenticated'
     assert manifest == dict(original, html_sha256=sha256(hosted).hexdigest(),
                             publication_status='HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED')
 
 
-def prepare_hosted(root):
+def prepare_hosted(root, *, refresh=False):
     assert root.name == 'Dayflare'
-    assert digest(root / 'source/candidate.json') == DATASET
-    assert len(signals(root)) == 10
+    assert digest(root / 'source/candidate.json') == (REFRESH_DATASET if refresh else DATASET)
+    assert len(signals(root, refresh=refresh)) == 10
     offline, hosted = ((root / name / 'index.html').read_bytes()
                        for name in ('offline', 'edition'))
     original, manifest = (json.loads((root / name / 'preview-manifest.json').read_bytes())
                           for name in ('offline', 'edition'))
-    verify_edition(offline, hosted, original, manifest)
+    verify_edition(offline, hosted, original, manifest, refresh=refresh)
     for name in ('index.html', 'preview-manifest.json'):
         assert (root / 'edition' / name).read_bytes() == (root / 'repeat' / name).read_bytes()
     # Fail closed on a changed observation/visitor byte or a changed metadata field.
@@ -124,7 +128,7 @@ def prepare_hosted(root):
             (hosted, dict(manifest, publication_status='LIVE_VERIFIED')),
     ):
         try:
-            verify_edition(offline, changed_html, original, changed_manifest)
+            verify_edition(offline, changed_html, original, changed_manifest, refresh=refresh)
         except AssertionError:
             pass
         else:
@@ -133,9 +137,23 @@ def prepare_hosted(root):
           manifest['html_sha256'])
 
 
+def build_refresh_hosted(root):
+    from tools.rolling_snapshot_preview import export_verified_preview
+    from tools.rolling_window_gate import stamp
+
+    assert root.name == 'Dayflare'
+    prepare(root, refresh=True)
+    now = stamp('2026-11-29T15:19:59Z')
+    for name in ('offline', 'edition', 'repeat'):
+        export_verified_preview(root / 'source', root / name, now=now,
+                                historical_edition=name != 'offline')
+    for name in ('index.html', 'preview-manifest.json'):
+        assert (root / 'offline' / name).read_bytes() == (root / 'archived' / name).read_bytes()
+    prepare_hosted(root, refresh=True)
+
+
 def browser(root, *, hosted=False, refresh=False):
     from playwright.sync_api import sync_playwright, expect
-    assert not (refresh and hosted), 'Refresh has no independently accepted hosted edition yet'
     dataset = REFRESH_DATASET if refresh else DATASET
     source = REFRESH_SOURCE if refresh else SOURCE
     archived_html = REFRESH_HTML if refresh else HTML
@@ -231,7 +249,7 @@ def browser(root, *, hosted=False, refresh=False):
         receipt.update(status='HOSTED_EDITION_LOCAL_HTTP_NOT_PUBLISHED',
                        html_sha256=digest(root / 'edition/index.html'),
                        manifest_sha256=digest(root / 'edition/preview-manifest.json'),
-                       offline_html_sha256=REBUILT, reproducible_builds=2,
+                       offline_html_sha256=REFRESH_HTML if refresh else REBUILT, reproducible_builds=2,
                        route='/Dayflare/edition/index.html')
     else:
         receipt.update(archived_html_sha256=archived_html, rebuilt_html_sha256=digest(root/'rebuilt/index.html'))
@@ -239,9 +257,11 @@ def browser(root, *, hosted=False, refresh=False):
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh')
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh')
     root = Path(sys.argv[2]).resolve()
     {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
      'browser-hosted': lambda path: browser(path, hosted=True),
      'prepare-refresh': lambda path: prepare(path, refresh=True),
-     'browser-refresh': lambda path: browser(path, refresh=True)}[sys.argv[1]](root)
+     'browser-refresh': lambda path: browser(path, refresh=True),
+     'prepare-hosted-refresh': build_refresh_hosted,
+     'browser-hosted-refresh': lambda path: browser(path, hosted=True, refresh=True)}[sys.argv[1]](root)
