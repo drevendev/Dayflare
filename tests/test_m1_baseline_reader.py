@@ -1,4 +1,8 @@
 """No-network reader checks for the pinned D02 diagnostic."""
+import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 from html.parser import HTMLParser
 
@@ -47,3 +51,19 @@ class BaselineReaderTests(unittest.TestCase):
         self.assertEqual(number("0"), "0")
         with self.assertRaises(ValueError):
             number("1/3")
+
+    def test_cli_redirected_stdout_is_utf8_independent_of_encoding(self):
+        root = Path(__file__).resolve().parents[1]
+        for panel in ("10", "19"):
+            expected = render(panel, report(panel)).encode("utf-8")
+            self.assertTrue(any(byte > 127 for byte in expected))
+            self.assertIn('<meta charset="utf-8">', expected.decode("utf-8"))
+            for encoding in ("utf-8", "cp1251", "cp1252"):
+                with self.subTest(panel=panel, encoding=encoding):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "tools.m1_baseline_reader", panel],
+                        cwd=root, env={**os.environ, "PYTHONIOENCODING": encoding},
+                        capture_output=True, timeout=20, check=True,
+                    )
+                    self.assertEqual(result.stderr, b"")
+                    self.assertEqual(result.stdout, expected)

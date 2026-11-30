@@ -1,5 +1,6 @@
 """Render the pinned D02 diagnostic as a separate, no-JavaScript offline reader."""
 import argparse
+import sys
 from decimal import Decimal
 from fractions import Fraction
 from html import escape
@@ -92,7 +93,7 @@ def main():
     parser.add_argument("panel", choices=tuple(PANELS))
     args = parser.parse_args()
     try:
-        print(render(args.panel, report(args.panel)), end="")
+        sys.stdout.buffer.write(render(args.panel, report(args.panel)).encode("utf-8"))
     except (ValueError, OSError) as exc:
         parser.exit(2, f"BASELINE_READER_REJECTED: {exc}")
 
