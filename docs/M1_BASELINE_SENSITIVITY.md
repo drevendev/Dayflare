@@ -34,6 +34,19 @@ python -m tools.m1_baseline_sensitivity 10
 python -m unittest discover -s tests -p 'test_m1_baseline_sensitivity.py' -v
 ```
 
+For a readable standalone HTML report (no JavaScript, no server, no requests during
+generation), save the output and open it in your browser:
+
+```sh
+python -m tools.m1_baseline_reader 19 > sensitivity-19.html
+python -m tools.m1_baseline_reader 10 > sensitivity-10.html
+```
+
+Direction-sensitive cards appear first, with exact omit-one delta bounds and
+the alternative mean delta. The links point to the original dated online title
+histories; the report itself works offline. It is a separate diagnostic reader,
+not a Pages deployment, and it does not change the original JSON output.
+
 The JSON reports contain the diagnostic version, input CSV SHA-256, exact dates,
 local page identities, integer bounds and exact rational mean deltas (e.g. 3/4).
 Only the two pinned accepted CSVs are supported; altered inputs fail closed.
