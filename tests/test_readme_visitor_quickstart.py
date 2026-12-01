@@ -26,11 +26,13 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-10-2026-11-24.html",
+                         [HOSTED, HOSTED + "dayflare-10-2026-11-26.html",
+                          HOSTED + "dayflare-10-2026-11-24.html",
                           HOSTED + "dayflare-19-2026-11-23-v2.html",
                           HOSTED + "dayflare-19-2026-11-23-summary.html"])
         self.assertIn("No installation or download required", section)
         self.assertIn("350 daily request counts across ten selected", section)
+        self.assertIn("23 October–26 November 2026 UTC", section)
         self.assertIn("21 October–24 November 2026 UTC", section)
         self.assertIn("665 daily request counts across 19 selected", section)
         self.assertIn("20 October–23 November 2026 UTC", section)
@@ -88,6 +90,22 @@ class VisitorQuickstartTests(unittest.TestCase):
             self.assertIn(expected, section)
         self.assertEqual(hashlib.sha256((ROOT / FILES[3]).read_bytes()).hexdigest(),
                          "d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6")
+
+    def test_refresh_evidence_is_dated_and_not_fresh_production_acceptance(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("**29 November 2026 — refreshed ten-title edition.**", 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            "0155d346434566b5dc93e75788b8dbddab4e8a46",
+            "46328801968", "46328802673",
+            "9639ead21a8e89fbe9d596323a5cf3e4ff022ebcb7137483b801d76b92ea7733",
+            "350 title-scoped daily request counts",
+            "23 October–26 November 2026 UTC",
+            "29 November 15:19:59 UTC",
+            "8,334 and 5,317", "−329 and −849",
+            "not unique people or verified historical page-ID continuity",
+            "under local HTTP; no fresh anonymous HTTPS or production browser test",
+        ):
+            self.assertIn(expected, section)
 
     def test_dated_http_receipt_and_single_roadmap(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
