@@ -28,9 +28,9 @@ class WeekdayTests(unittest.TestCase):
         self.assertEqual(result['omissions'][5], {'weekday':'Friday','median':'553','adjacent':'549'})
 
     def test_synthetic_extraction_and_render(self):
-        raw = ''.join(f'<h3 id="heading-{key}">Synthetic &lt;x&gt;</h3>' + ''.join(
+        raw = ''.join(f'<h3 id="heading-{key}"{lang}>Synthetic &lt;x&gt;</h3>' + ''.join(
             f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>1</td></tr>'
-            for d in ((START+timedelta(days=i)).isoformat() for i in range(35))) for key in sorted(IDS)).encode()
+            for d in ((START+timedelta(days=i)).isoformat() for i in range(35))) for key in sorted(IDS) for lang in (' lang="ru"' if "-ru-" in key else "",)).encode()
         with self.assertRaisesRegex(ValueError, 'SHA-256'):
             extract(raw)
         with patch('tools.m1_weekday_sensitivity.PIN', sha256(raw).hexdigest()):

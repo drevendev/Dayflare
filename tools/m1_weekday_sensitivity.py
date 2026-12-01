@@ -36,7 +36,7 @@ def diagnose(daily):
         values = [pair[i] for pair in omissions]
         result[label] = {'original': str(original[i]), 'min': str(min(values)), 'max': str(max(values)),
                          'direction_sensitive': any(sign(v) != sign(original[i]) for v in values)}
-    result['omissions'] = [{'weekday': (START + timedelta(days=j)).strftime('%A'),
+    result['omissions'] = [{'weekday': ('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')[j],
                             'median': str(a), 'adjacent': str(b)} for j, (a, b) in enumerate(omissions)]
     return result
 
@@ -57,7 +57,7 @@ def extract(raw):
         raise ValueError('unexpected cohort or incomplete daily table')
     result = []
     for key, daily in sorted(rows.items()):
-        titles = re.findall(r'<h3 id="heading-' + key + r'">([^<]+)</h3>', html)
+        titles = re.findall(r'<h3 id="heading-' + key + r'"(?: lang="ru")?>([^<]+)</h3>', html)
         if len(titles) != 1:
             raise ValueError('missing or ambiguous title heading')
         result.append({'id': key, 'title': unescape(titles[0]), **diagnose(daily)})
@@ -67,7 +67,10 @@ def extract(raw):
 
 def render(report):
     def fmt(x):
-        return str(Fraction(x)) if Fraction(x).denominator == 1 else f'{float(Fraction(x)):.1f}'
+        value = Fraction(x)
+        if value.denominator == 1:
+            return str(value)
+        return ('-' if value < 0 else '') + str(abs(value.numerator) // 2) + '.5'
     cards = []
     for row in sorted(report['rows'], key=lambda r: not (r['median']['direction_sensitive'] or r['adjacent']['direction_sensitive'])):
         fields = []
@@ -77,7 +80,7 @@ def render(report):
                           + ('Direction changes.' if v['direction_sensitive'] else 'Direction unchanged in this test.') + '</dd>')
         details = ''.join(f'<tr><th scope="row">{escape(x["weekday"])}</th><td>{fmt(x["median"])}</td><td>{fmt(x["adjacent"])}</td></tr>' for x in row['omissions'])
         cards.append(f'<section><h2>{escape(row["title"])} · {row["id"].split("-")[1].upper()}</h2><dl>{"".join(fields)}</dl>'
-                     f'<table><caption>Six-day deltas by omitted UTC weekday</caption><thead><tr><th>Omit</th><th>Median</th><th>Prior</th></tr></thead><tbody>{details}</tbody></table>'
+                     f'<table><caption>Six-day deltas by omitted UTC weekday</caption><thead><tr><th scope="col">Omit</th><th scope="col">Median</th><th scope="col">Prior</th></tr></thead><tbody>{details}</tbody></table>'
                      f'<p><a href="{ROUTE}#{row["id"]}">Inspect exact seven-day history</a></p></section>')
     m, a = (sum(r[k]['direction_sensitive'] for r in report['rows']) for k in ('median', 'adjacent'))
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
