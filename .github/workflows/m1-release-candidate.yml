@@ -132,6 +132,11 @@ jobs:
               retrieved = datetime.fromisoformat(m1["retrieved_at"].replace("Z", "+00:00"))
               assert retrieved.tzinfo == timezone.utc and retrieved.date() > observed
               html = files["index.html"].decode("utf-8")
+              feedback = '<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>'
+              footer = re.search(r"<footer>.*?</footer>", html, re.S)
+              assert footer and footer.group().count(feedback) == 1, "missing or altered footer feedback link"
+              assert html.count('id="source-feedback"') == 1, "duplicate feedback link ID"
+              assert '<a href="evidence.html#provenance">Provenance ↗</a>' + feedback in footer.group(), "feedback must follow provenance"
               hero_match = re.search(r'<section class="hero"[^>]*>.*?</section>', html, re.S)
               assert hero_match, "missing release root hero"
               hero = hero_match.group()
@@ -267,7 +272,9 @@ jobs:
               corrupt_diagnostic["release-manifest.json"] = json.dumps(altered).encode("utf-8")
               must_reject("changed diagnostic with matching inventory digest", corrupt_diagnostic)
               must_reject("broken diagnostic CTA", changed_hero(f'id="open-baseline-{panel}"'.encode(), b'id="broken-diagnostic"'))
-          print("PASS: 22 fail-closed negative controls including all dated reader and diagnostic bytes and CTAs")
+          must_reject("missing feedback link with refreshed digest", changed_hero(b'<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>', b""))
+          must_reject("wrong feedback destination with refreshed digest", changed_hero(b'<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>', b'<a id="source-feedback" href="/missing">Source and feedback on GitHub</a>'))
+          print("PASS: 24 fail-closed negative controls including all dated reader and diagnostic bytes and CTAs plus feedback link")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -609,6 +616,19 @@ jobs:
                               "(el) => getComputedStyle(el).outlineStyle") != "none"
                           page.screenshot(path=str(out / f"root-release-{'js' if js else 'nojs'}-{width}.png"),
                                           full_page=False)
+                          provenance = page.locator('footer a[href="evidence.html#provenance"]')
+                          feedback = page.get_by_role("link", name="Source and feedback on GitHub", exact=True)
+                          assert feedback.count() == 1 and feedback.is_visible()
+                          assert feedback.get_attribute("href") == "https://github.com/drevendev/Dayflare"
+                          assert feedback.get_attribute("target") is None
+                          provenance.focus()
+                          page.keyboard.press("Tab")
+                          assert feedback.evaluate("(el) => document.activeElement === el && el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none' && parseFloat(getComputedStyle(el).outlineWidth) >= 2")
+                          feedback.scroll_into_view_if_needed()
+                          box = feedback.bounding_box()
+                          assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
+                          assert page.evaluate("document.documentElement.scrollWidth") <= width
+                          page.screenshot(path=str(out / f"root-feedback-{'js' if js else 'nojs'}-{width}.png"))
                           if not js:
                               m1 = page.goto(root + "m1/", wait_until="domcontentloaded")
                               assert m1 and m1.status == 200
