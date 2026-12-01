@@ -2,8 +2,10 @@
 
 The atlas reports the latest seven-day count minus the median of the preceding
 four complete seven-day counts. A small change can depend on the baseline choice.
-This **offline diagnostic** checks that dependence without changing the atlas,
+This **separate historical diagnostic** checks that dependence without changing the atlas,
 its original CSVs, filters or lifecycle definitions.
+
+Read the [19-title report online](https://drevendev.github.io/Dayflare/sensitivity-19-2026-11-23.html) or the [10-title report online](https://drevendev.github.io/Dayflare/sensitivity-10-2026-11-24.html). The ten-title report covers the 24 November edition, not the 26 November refresh. The two immutable reports were published in [#379](https://github.com/drevendev/Dayflare/pull/379); see the dated publication evidence in the [README](../README.md#public-hosting--verified-dated-atlas).
 
 For sorted prior totals a ≤ b ≤ c ≤ d and latest total L, omitting one prior
 week gives four three-week medians: b or c (twice each). The possible deltas
@@ -45,7 +47,7 @@ python -m tools.m1_baseline_reader 10 > sensitivity-10.html
 Direction-sensitive cards appear first, with exact omit-one delta bounds and
 the alternative mean delta. The links point to the original dated online title
 histories; the report itself works offline. It is a separate diagnostic reader,
-not a Pages deployment, and it does not change the original JSON output.
+not itself a Pages deployment when generated locally, and it does not change the original JSON output.
 
 The JSON reports contain the diagnostic version, input CSV SHA-256, exact dates,
 local page identities, integer bounds and exact rational mean deltas (e.g. 3/4).
