@@ -29,7 +29,9 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [HOSTED, HOSTED + "dayflare-10-2026-11-26.html",
                           HOSTED + "dayflare-10-2026-11-24.html",
                           HOSTED + "dayflare-19-2026-11-23-v2.html",
-                          HOSTED + "dayflare-19-2026-11-23-summary.html"])
+                          HOSTED + "dayflare-19-2026-11-23-summary.html",
+                          HOSTED + "sensitivity-19-2026-11-23.html",
+                          HOSTED + "sensitivity-10-2026-11-24.html"])
         self.assertIn("No installation or download required", section)
         self.assertIn("350 daily request counts across ten selected", section)
         self.assertIn("23 October–26 November 2026 UTC", section)
@@ -39,6 +41,25 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("dated snapshot", section)
         self.assertIn("not a live data feed", section)
         self.assertLess(readme.index(OFFLINE), readme.index("**Rebuild without new Wikimedia requests:**"))
+
+    def test_hosted_baseline_diagnostics_keep_distinct_windows_and_evidence(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        diagnostic = readme.split("**Explore baseline sensitivity:**", 1)[1].split("\n## ", 1)[0]
+        for expected in ("4 of 19 direction-sensitive, 20 October–23 November UTC",
+                         "0 of 10, 21 October–24 November UTC",
+                         "not a confidence interval or forecast",
+                         "24 November edition, not the 26 November refresh"):
+            self.assertIn(expected, diagnostic)
+        receipt = readme.split("**1 December 2026 — hosted baseline diagnostics.**", 1)[1].split("\n## ", 1)[0]
+        for expected in ("6a810635d26098e661c0464fd269e5610b9109f3", "46568444813", "46568446353",
+                         "13ce6f45fcbd0848ea1d24a6376bf6cdefec096e19a630e3721c416a33ff6023",
+                         "4e5fa29bc8c9a984ed969d071b2148efc08418be4d9ffe5df19bc0c51bafc627",
+                         "maintainer-reported anonymous HTTPS check", "not a fresh production browser test"):
+            self.assertIn(expected, receipt)
+        method = (ROOT / "docs/M1_BASELINE_SENSITIVITY.md").read_text(encoding="utf-8")
+        for route in ("sensitivity-19-2026-11-23.html", "sensitivity-10-2026-11-24.html"):
+            self.assertIn(HOSTED + route, method)
+        self.assertIn("not itself a Pages deployment when generated locally", method)
 
     def test_dated_downloads_precede_reproduction_instructions(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
