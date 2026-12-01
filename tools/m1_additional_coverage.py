@@ -13,6 +13,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / 'examples/m1_curated_additional_10_enru.json'
+# Minimum accepted publication boundary: #377, immutable gh-pages 0155d346434566b5dc93e75788b8dbddab4e8a46,
+# release-manifest.json auxiliary_additional_refresh. This is a fixed reviewed
+# floor, not a live pointer or a replacement for the retained source cohort.
+PUBLISHED_REFRESH_FLOOR = ('2026-11-26', '2026-11-29T15:19:59Z')
 
 
 def require(condition, message):
@@ -105,6 +109,30 @@ def refresh_window(seed, candidate, previous_seed, previous_candidate):
             and candidate['provider_lag_days'] == seed['provider_lag_days'],
             'Collected refresh window/method does not match the verified seed')
 
+    return end
+
+
+def require_after_published(end, now):
+    """Prevent a repeated or older already-published window from refreshing."""
+    from tools.rolling_window_gate import day, stamp
+
+    floor_end, floor_time = PUBLISHED_REFRESH_FLOOR
+    require(end > day(floor_end) and now > stamp(floor_time),
+            'Refresh must advance beyond the accepted published window and retrieval')
+    return end
+
+
+def next_refresh_gate(seed, previous_seed, previous_candidate, *, now):
+    end = refresh_gate(seed, previous_seed, previous_candidate, now=now)
+    return require_after_published(end, now)
+
+
+def next_refresh_window(seed, candidate, previous_seed, previous_candidate):
+    from tools.rolling_window_gate import stamp
+
+    end = refresh_window(seed, candidate, previous_seed, previous_candidate)
+    return require_after_published(end, stamp(candidate['retrieved_at']))
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -122,12 +150,12 @@ def main():
         previous_seed, previous_candidate = retained_refresh_reference()
         seed = load(root / 'additional-handoff/seeds.json')
         if args.mode == 'refresh-gate':
-            refresh_gate(seed, previous_seed, previous_candidate,
-                         now=datetime.now(timezone.utc))
+            next_refresh_gate(seed, previous_seed, previous_candidate,
+                              now=datetime.now(timezone.utc))
         else:
             source(root)
-            refresh_window(seed, load(root / 'additional-source/candidate.json'),
-                           previous_seed, previous_candidate)
+            next_refresh_window(seed, load(root / 'additional-source/candidate.json'),
+                                previous_seed, previous_candidate)
     else:
         from tools.rolling_pageview_source import verify_failure_receipt
         proof = verify_failure_receipt(root / 'additional-source.failure.json')

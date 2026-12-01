@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from tools.m1_additional_coverage import (ROOT, SEED, gate, load, refresh_gate,
-                                          refresh_window, retained_refresh_reference)
+                                          refresh_window, retained_refresh_reference,
+                                          next_refresh_gate, next_refresh_window,
+                                          require_after_published)
 from tools.m1_title_discovery import validate_curated
 
 
@@ -158,10 +160,38 @@ class AdditionalCoverageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             refresh_gate(seed, previous, candidate, now=datetime(2026, 11, 29))
 
+    def test_next_refresh_excludes_already_published_window(self):
+        previous, candidate = retained_refresh_reference()
+        seed = dict(previous, selected_at='2026-11-29')
+        # Metadata-only synthetic controls using the actual retained cohort.
+        for now in (datetime(2026, 11, 29, 15, 19, 59, tzinfo=timezone.utc),
+                    datetime(2026, 11, 29, 23, tzinfo=timezone.utc)):
+            with self.subTest(now=now), self.assertRaisesRegex(ValueError, 'published'):
+                next_refresh_gate(seed, previous, candidate, now=now)
+        published = dict(candidate, retrieved_at='2026-11-29T15:19:59Z',
+                         observation_end='2026-11-26')
+        with self.assertRaisesRegex(ValueError, 'published'):
+            next_refresh_window(seed, published, previous, candidate)
+        now = datetime(2026, 12, 1, 13, tzinfo=timezone.utc)
+        self.assertEqual(next_refresh_gate(seed, previous, candidate, now=now),
+                         date(2026, 11, 28))
+        proposed = dict(candidate, retrieved_at='2026-12-01T13:00:00Z',
+                        observation_end='2026-11-28')
+        self.assertEqual(next_refresh_window(seed, proposed, previous, candidate),
+                         date(2026, 11, 28))
+        with self.assertRaisesRegex(ValueError, 'window'):
+            next_refresh_window(seed, dict(proposed, observation_end='2026-11-27'),
+                                previous, candidate)
+        # Both dimensions must advance, even when called with inconsistent input.
+        with self.assertRaisesRegex(ValueError, 'published'):
+            require_after_published(date(2026, 11, 28),
+                                    datetime(2026, 11, 29, 15, 19, 59, tzinfo=timezone.utc))
+
     def test_workflow_is_master_only_and_read_only(self):
         text = (ROOT / '.github/workflows/m1-additional-coverage.yml').read_text()
         self.assertIn("if: github.ref == 'refs/heads/master'", text)
         self.assertIn('contents: read', text)
+        self.assertIn('      - tools/m1_additional_coverage.py', text)
         self.assertIn('persist-credentials: false', text)
         self.assertNotIn('schedule:', text)
         self.assertNotIn('pull_request:', text)

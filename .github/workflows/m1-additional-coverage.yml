@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/m1-additional-coverage.yml
       - examples/m1_curated_additional_10_enru.json
+      - tools/m1_additional_coverage.py
   workflow_dispatch:
 permissions:
   contents: read
