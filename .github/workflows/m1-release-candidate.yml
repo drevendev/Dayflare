@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 20
+              assert type(expected) is dict and len(expected) == 22
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -109,6 +109,14 @@ jobs:
               assert files["index.html"].count(b'id="open-additional-refresh" href="dayflare-10-2026-11-26.html"') == 1
               assert b"23 Oct" in files["index.html"] and b"26 Nov 2026 UTC" in files["index.html"]
               assert b"350 daily counts" in files["index.html"]
+              diagnostic = {"source_revision":"1e604dde7629f77ec6f07d5432e9263253a9ebd8","diagnostic_version":"leave-one-prior-week-out-v1","panels":[{"route":"sensitivity-10-2026-11-24.html","html_sha256":"4e5fa29bc8c9a984ed969d071b2148efc08418be4d9ffe5df19bc0c51bafc627","source_csv_sha256":"d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6","atlas_route":"dayflare-10-2026-11-24.html","observation_window_utc":["2026-10-21","2026-11-24"],"title_histories":10,"direction_sensitive":0},{"route":"sensitivity-19-2026-11-23.html","html_sha256":"13ce6f45fcbd0848ea1d24a6376bf6cdefec096e19a630e3721c416a33ff6023","source_csv_sha256":"7099eeb63b7db35411f349a332b852f1371b8d1b44f6f6e164fed903dea8a79d","atlas_route":"dayflare-19-2026-11-23-v2.html","observation_window_utc":["2026-10-20","2026-11-23"],"title_histories":19,"direction_sensitive":4}]}
+              assert manifest["auxiliary_baseline_diagnostic"] == diagnostic
+              for panel in diagnostic["panels"]:
+                  route = panel["route"]
+                  assert expected[route] == panel["html_sha256"] == sha(files[route])
+                  assert len(files[route]) == (7351 if panel["title_histories"] == 10 else 11567)
+                  entry = f'id="open-baseline-{panel["title_histories"]}" href="{route}"'.encode("ascii")
+                  assert files["index.html"].count(entry) == 1
               for name, content in files.items():
                   if name == "release-manifest.json":
                       continue
@@ -251,7 +259,15 @@ jobs:
           changed_receipt["release-manifest.json"] = json.dumps(root_manifest).encode("utf-8")
           must_reject("changed refresh reader manifest receipt", changed_receipt)
           print("PRE_REVIEW_ONLY: root 20/20, locally bound 20/700 M1, four reader pins")
-          print("PASS: 18 fail-closed negative controls including all four dated reader bytes and CTAs")
+          for route, panel in (("sensitivity-10-2026-11-24.html", 10), ("sensitivity-19-2026-11-23.html", 19)):
+              corrupt_diagnostic = dict(files)
+              corrupt_diagnostic[route] += b"\n"
+              altered = parse(files["release-manifest.json"])
+              altered["files_sha256"][route] = sha(corrupt_diagnostic[route])
+              corrupt_diagnostic["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+              must_reject("changed diagnostic with matching inventory digest", corrupt_diagnostic)
+              must_reject("broken diagnostic CTA", changed_hero(f'id="open-baseline-{panel}"'.encode(), b'id="broken-diagnostic"'))
+          print("PASS: 22 fail-closed negative controls including all dated reader and diagnostic bytes and CTAs")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -970,6 +986,76 @@ jobs:
               finally: browser.close()
           (out/'additional-refresh-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
           PY
+      - name: Checkout accepted baseline diagnostic source (read-only)
+        uses: actions/checkout@v6
+        with:
+          ref: 1e604dde7629f77ec6f07d5432e9263253a9ebd8
+          path: diagnostic-source
+          persist-credentials: false
+      - name: Reproduce pinned diagnostics and exercise actual root entry
+        run: |
+          set -euo pipefail
+          python diagnostic-source/tests/m1/browser_baseline_reader.py
+          python - <<'PY'
+          import json, shutil, sys
+          from hashlib import sha256
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.parse import urljoin, urlsplit
+          from playwright.sync_api import sync_playwright
+          sys.path.insert(0, str(Path('dated-source/tests').resolve()))
+          import browser_dated_niche_pages as gate
+          source = Path('diagnostic-source/artifacts/m1-baseline-reader-browser')
+          release = Path('release')
+          out = Path('m1-runtime-screenshots').resolve()
+          out.mkdir(exist_ok=True)
+          panels = [{"route":"sensitivity-10-2026-11-24.html","html_sha256":"4e5fa29bc8c9a984ed969d071b2148efc08418be4d9ffe5df19bc0c51bafc627","source_csv_sha256":"d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6","atlas_route":"dayflare-10-2026-11-24.html","observation_window_utc":["2026-10-21","2026-11-24"],"title_histories":10,"direction_sensitive":0},{"route":"sensitivity-19-2026-11-23.html","html_sha256":"13ce6f45fcbd0848ea1d24a6376bf6cdefec096e19a630e3721c416a33ff6023","source_csv_sha256":"7099eeb63b7db35411f349a332b852f1371b8d1b44f6f6e164fed903dea8a79d","atlas_route":"dayflare-19-2026-11-23-v2.html","observation_window_utc":["2026-10-20","2026-11-23"],"title_histories":19,"direction_sensitive":4}]
+          for panel in panels:
+              n = panel['title_histories']; route = panel['route']
+              raw = (source / f'sensitivity-{n}.html').read_bytes()
+              assert raw == (release / route).read_bytes()
+              assert sha256(raw).hexdigest() == panel['html_sha256']
+          receipts = []
+          with TemporaryDirectory() as scratch:
+              root = Path(scratch)
+              shutil.copytree(release, root/'Dayflare', ignore=shutil.ignore_patterns('.git','.github'))
+              with gate.server(root) as address, sync_playwright() as p:
+                  browser = gate.launch_chromium(p)
+                  try:
+                      for width in (320,390,1280):
+                          context = browser.new_context(viewport={'width':width,'height':844}, reduced_motion='reduce', java_script_enabled=False)
+                          page = context.new_page()
+                          for panel in panels:
+                              n = panel['title_histories']; route = panel['route']
+                              assert page.goto(address, wait_until='load').status == 200
+                              entry = page.locator(f'#open-baseline-{n}')
+                              assert entry.is_visible() and entry.get_attribute('href') == route
+                              assert entry.bounding_box()['height'] >= 44
+                              assert str(panel['direction_sensitive']) + ' of ' + str(n) in entry.inner_text()
+                              entry.focus(); page.keyboard.press('Shift+Tab'); page.keyboard.press('Tab')
+                              assert entry.evaluate('e => e.matches(":focus-visible") && parseFloat(getComputedStyle(e).outlineWidth) >= 2')
+                              assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                              entry.scroll_into_view_if_needed(); shot = out/f'baseline-{n}-{width}-entry.png'; page.screenshot(path=str(shot))
+                              with page.expect_navigation(wait_until='load') as nav: page.keyboard.press('Enter')
+                              assert nav.value.status == 200 and page.url == urljoin(address, route)
+                              assert nav.value.headers['content-type'].startswith('text/html')
+                              assert sha256(nav.value.body()).hexdigest() == panel['html_sha256']
+                              assert page.locator('.card').count() == n and page.locator('.card.sensitive').count() == panel['direction_sensitive']
+                              assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                              reportshot = out/f'baseline-{n}-{width}-report.png'; page.screenshot(path=str(reportshot))
+                              links = page.locator('.card a').evaluate_all('es => es.map(e => e.href)')
+                              assert len(set(links)) == n
+                              atlas = (release/panel['atlas_route']).read_text(encoding='utf-8')
+                              for link in links:
+                                  target = urlsplit(link)
+                                  assert target.scheme == 'https' and target.netloc == 'drevendev.github.io'
+                                  assert target.path == '/Dayflare/' + panel['atlas_route'] and target.fragment.startswith('detail-')
+                                  assert f'id="{target.fragment}"' in atlas
+                              receipts.append({'width':width,'panel':n,'html_sha256':panel['html_sha256'],'screenshots':{s.name:sha256(s.read_bytes()).hexdigest() for s in (shot,reportshot)}})
+                          context.close()
+                  finally: browser.close()
+          (out/'baseline-release-receipt.json').write_text(json.dumps({'scope':'LOCAL_HTTP_NOT_PUBLISHED','receipts':receipts},indent=2)+'\n',encoding='utf-8')
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -1080,5 +1166,6 @@ jobs:
             m1-runtime-screenshots/versioned-niche-receipt.json
             m1-runtime-screenshots/additional-release-receipt.json
             m1-runtime-screenshots/additional-refresh-release-receipt.json
+            m1-runtime-screenshots/baseline-release-receipt.json
           if-no-files-found: warn
           retention-days: 7

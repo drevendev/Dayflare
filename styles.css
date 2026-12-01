@@ -116,3 +116,11 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 #open-niche-edition:hover,#open-additional-atlas:hover,#open-additional-refresh:hover{background:#303a33}
 @media(max-width:580px){#open-niche-edition,#open-additional-atlas,#open-additional-refresh{width:100%}}
 #dated-niche-entry .niche-archive-label{margin:12px 0 6px;font-size:.85rem}
+
+/* Separate dated diagnostic links; no changes to existing atlas cards. */
+#baseline-diagnostic-entry{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:24px 0 0}
+#baseline-diagnostic-entry h2,#baseline-diagnostic-entry p{margin:0}
+#open-baseline-19,#open-baseline-10{display:inline-flex;flex-direction:column;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;color:var(--ink);background:transparent;text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
+#open-baseline-19 small,#open-baseline-10 small{font-size:.85rem;line-height:1.45}
+#open-baseline-19:focus-visible,#open-baseline-10:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-width:580px){#open-baseline-19,#open-baseline-10{width:100%}}
