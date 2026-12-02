@@ -172,20 +172,34 @@ class AdditionalCoverageTests(unittest.TestCase):
                          observation_end='2026-11-26')
         with self.assertRaisesRegex(ValueError, 'published'):
             next_refresh_window(seed, published, previous, candidate)
-        now = datetime(2026, 12, 1, 13, tzinfo=timezone.utc)
-        self.assertEqual(next_refresh_gate(seed, previous, candidate, now=now),
-                         date(2026, 11, 28))
-        proposed = dict(candidate, retrieved_at='2026-12-01T13:00:00Z',
-                        observation_end='2026-11-28')
-        self.assertEqual(next_refresh_window(seed, proposed, previous, candidate),
-                         date(2026, 11, 28))
+        # The Nov 28 release is now independently accepted and publicly served.
+        for now in (datetime(2026, 12, 1, 13, tzinfo=timezone.utc),
+                    datetime(2026, 12, 1, 14, 25, 53, tzinfo=timezone.utc),
+                    datetime(2026, 12, 1, 23, 59, 59, tzinfo=timezone.utc)):
+            with self.subTest(now=now), self.assertRaisesRegex(ValueError, 'published'):
+                next_refresh_gate(seed, previous, candidate, now=now)
+        published = dict(candidate, retrieved_at='2026-12-01T14:25:53Z',
+                         observation_end='2026-11-28')
+        with self.assertRaisesRegex(ValueError, 'published'):
+            next_refresh_window(seed, published, previous, candidate)
+        now = datetime(2026, 12, 2, 0, 0, tzinfo=timezone.utc)
+        fresh_seed = dict(seed, selected_at='2026-12-02')
+        self.assertEqual(next_refresh_gate(fresh_seed, previous, candidate, now=now),
+                         date(2026, 11, 29))
+        proposed = dict(candidate, retrieved_at='2026-12-02T00:00:00Z',
+                        observation_end='2026-11-29')
+        self.assertEqual(next_refresh_window(fresh_seed, proposed, previous, candidate),
+                         date(2026, 11, 29))
         with self.assertRaisesRegex(ValueError, 'window'):
-            next_refresh_window(seed, dict(proposed, observation_end='2026-11-27'),
+            next_refresh_window(fresh_seed, dict(proposed, observation_end='2026-11-28'),
                                 previous, candidate)
         # Both dimensions must advance, even when called with inconsistent input.
-        with self.assertRaisesRegex(ValueError, 'published'):
-            require_after_published(date(2026, 11, 28),
-                                    datetime(2026, 11, 29, 15, 19, 59, tzinfo=timezone.utc))
+        for end, retrieved in (
+            (date(2026, 11, 29), datetime(2026, 12, 1, 14, 25, 53, tzinfo=timezone.utc)),
+            (date(2026, 11, 28), datetime(2026, 12, 2, tzinfo=timezone.utc)),
+        ):
+            with self.subTest(end=end, retrieved=retrieved), self.assertRaisesRegex(ValueError, 'published'):
+                require_after_published(end, retrieved)
 
     def test_workflow_is_master_only_and_read_only(self):
         text = (ROOT / '.github/workflows/m1-additional-coverage.yml').read_text()
