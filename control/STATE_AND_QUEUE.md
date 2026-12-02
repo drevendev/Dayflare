@@ -77,7 +77,9 @@ broader #14 measurement programme or independently authenticate upstream origin.
 
 The native `gh-pages` publication route is now active (#361); see the dated
 production receipt in README. Keep this route and independent exact-head review;
-no settings changes or credential repurposing. Later editions require their own
+no settings changes or credential repurposing. The accepted-master M0 workflow
+retains validated staging evidence only; it has no deployment capability and
+cannot replace the native Pages release. Later editions require their own
 served-byte and visitor-flow verification. The accepted historical reader is
 immutable; source acceptance alone is not deployment.
 
