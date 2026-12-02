@@ -61,3 +61,27 @@ no rising/returning/fading threshold is validated by this diagnostic.
 Evidence: [D02 evaluation, 29 November](https://github.com/drevendev/Dayflare/issues/14#issuecomment-7250651388);
 [19-history CSV](../downloads/dayflare-19-2026-11-23-weekly-signals.csv),
 [10-history CSV](../downloads/dayflare-10-2026-11-24-weekly-signals.csv).
+
+## Separate matched-weekday omission diagnostic (28 November panel)
+
+Unlike omitting a prior week, this diagnostic removes the same UTC weekday from all
+five weeks, then recomputes the median and adjacent-week deltas using six-day totals.
+The canonical seven-day metrics are unchanged; zero is a distinct direction. The
+[bounded experiment](https://github.com/drevendev/Dayflare/issues/14#issuecomment-7326538471)
+found three of ten median directions and two of ten adjacent directions sensitive.
+
+Save the exact [Git-retained Nov 28 reader](https://raw.githubusercontent.com/drevendev/Dayflare/3480efdf5923f8db03ce26be80d57290dd82b7aa/dayflare-10-2026-11-28.html)
+as `nov28.html`. Run from the repository root:
+
+```sh
+python -m tools.m1_weekday_sensitivity nov28.html > weekday.json
+python -m tools.m1_weekday_sensitivity nov28.html --html > weekday.html
+python -m unittest discover -s tests -p 'test_m1_weekday_sensitivity.py' -v
+```
+
+Open `weekday.html` locally. The tool verifies the accepted HTML SHA-256, exact
+local IDs and contiguous dates before computing. Each report includes all seven
+omissions, original deltas, exact bounds and links to the dated title histories.
+No network requests during generation, no new observation or upstream authentication.
+The ranges are not confidence intervals, seasonal validation or lifecycle labels.
+This separate local report is not a Pages publication; D02 remains partial.
