@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 23
+              assert type(expected) is dict and len(expected) == 24
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -126,6 +126,13 @@ jobs:
                   assert len(files[route]) == (7351 if panel["title_histories"] == 10 else 11567)
                   entry = f'id="open-baseline-{panel["title_histories"]}" href="{route}"'.encode("ascii")
                   assert files["index.html"].count(entry) == 1
+              weekday = {"route":"weekday-10-2026-11-28.html","html_sha256":"f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e","source_html_sha256":"179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63","atlas_route":"dayflare-10-2026-11-28.html","source_revision":"935421aa46574d1fd7e9b175600369cae5987cdf","diagnostic_version":"matched-weekday-omission-v1","observation_window_utc":["2026-10-25","2026-11-28"],"title_histories":10,"daily_observations":350,"median_sensitive":3,"adjacent_sensitive":2}
+              assert manifest["auxiliary_weekday_diagnostic"] == weekday
+              assert expected[weekday["route"]] == weekday["html_sha256"] == sha(files[weekday["route"]])
+              assert len(files[weekday["route"]]) == 12027
+              assert expected[weekday["atlas_route"]] == weekday["source_html_sha256"]
+              assert files["index.html"].count(b'id="open-weekday-10" href="weekday-10-2026-11-28.html"') == 1
+              assert files["index.html"].count(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Three separately dated diagnostics; not a trend forecast.') == 1
               for name, content in files.items():
                   if name == "release-manifest.json":
                       continue
@@ -296,7 +303,20 @@ jobs:
               must_reject("broken diagnostic CTA", changed_hero(f'id="open-baseline-{panel}"'.encode(), b'id="broken-diagnostic"'))
           must_reject("missing feedback link with refreshed digest", changed_hero(b'<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>', b""))
           must_reject("wrong feedback destination with refreshed digest", changed_hero(b'<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>', b'<a id="source-feedback" href="/missing">Source and feedback on GitHub</a>'))
-          print("PASS: 28 fail-closed negative controls including all dated reader and diagnostic bytes and CTAs plus feedback link")
+          changed_weekday = dict(files)
+          changed_weekday["weekday-10-2026-11-28.html"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["weekday-10-2026-11-28.html"] = sha(changed_weekday["weekday-10-2026-11-28.html"])
+          changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed weekday report with rehashed inventory", changed_weekday)
+          must_reject("broken weekday CTA", changed_hero(b'id="open-weekday-10"', b'id="broken-weekday"'))
+          must_reject("stale diagnostic introduction", changed_hero(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Three separately dated diagnostics; not a trend forecast.', b'Compare the possible weekly change when one of four prior weeks is omitted. Two separately dated historical diagnostics; not a trend forecast.'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_weekday_diagnostic"]["median_sensitive"] = 4
+          changed_weekday = dict(files)
+          changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("wrong weekday diagnostic metadata", changed_weekday)
+          print("PASS: 32 fail-closed negative controls including exact weekday bytes, metadata, CTA and diagnostic introduction")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1216,6 +1236,78 @@ jobs:
                   finally: browser.close()
           (out/'baseline-release-receipt.json').write_text(json.dumps({'scope':'LOCAL_HTTP_NOT_PUBLISHED','receipts':receipts},indent=2)+'\n',encoding='utf-8')
           PY
+      - name: Checkout accepted weekday diagnostic source (read-only)
+        uses: actions/checkout@v6
+        with:
+          ref: 935421aa46574d1fd7e9b175600369cae5987cdf
+          path: weekday-source
+          persist-credentials: false
+      - name: Replay exact weekday report and exercise root entry at all widths
+        run: |
+          set -euo pipefail
+          python weekday-source/tests/m1/browser_weekday_reader.py "$PWD/release/dayflare-10-2026-11-28.html"
+          python - <<'PY'
+          import json, shutil, sys
+          from hashlib import sha256
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.parse import urljoin, urlsplit
+          from playwright.sync_api import sync_playwright
+          sys.path.insert(0, str(Path('dated-source/tests').resolve()))
+          import browser_dated_niche_pages as gate
+          release = Path('release')
+          route = 'weekday-10-2026-11-28.html'
+          pin = 'f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e'
+          source = Path('weekday-source/artifacts/m1-weekday-reader-browser')
+          raw = (source/'weekday.html').read_bytes()
+          assert raw == (release/route).read_bytes() and sha256(raw).hexdigest() == pin
+          receipt = json.loads((source/'receipt.json').read_text())
+          assert receipt['outputs']['weekday.html'] == pin
+          assert receipt['outputs']['weekday.json'] == '8f437f4aedf831d11fdf1a1187b0041ecc20ee95028e60947654479ed31817cb'
+          assert (receipt['histories'], receipt['observations'], receipt['median_sensitive'], receipt['adjacent_sensitive']) == (10,350,3,2)
+          out = Path('m1-runtime-screenshots').resolve()
+          out.mkdir(exist_ok=True)
+          receipts = []
+          with TemporaryDirectory() as scratch:
+              root = Path(scratch)
+              shutil.copytree(release, root/'Dayflare', ignore=shutil.ignore_patterns('.git','.github'))
+              with gate.server(root) as address, sync_playwright() as p:
+                  browser = gate.launch_chromium(p)
+                  try:
+                      for width in (320,390,1280):
+                          context = browser.new_context(viewport={'width':width,'height':844}, reduced_motion='reduce', java_script_enabled=False)
+                          page = context.new_page()
+                          assert page.goto(address, wait_until='load').status == 200
+                          entry = page.locator('#open-weekday-10')
+                          assert entry.is_visible() and entry.get_attribute('href') == route
+                          assert entry.bounding_box()['height'] >= 44
+                          assert '3 of 10' in entry.inner_text() and '2 of 10' in entry.inner_text()
+                          entry.focus(); page.keyboard.press('Shift+Tab'); page.keyboard.press('Tab')
+                          assert entry.evaluate('e => e.matches(":focus-visible") && parseFloat(getComputedStyle(e).outlineWidth) >= 2')
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                          entry.scroll_into_view_if_needed()
+                          shot = out/f'weekday-{width}-entry.png'; page.screenshot(path=str(shot))
+                          with page.expect_navigation(wait_until='load') as nav: page.keyboard.press('Enter')
+                          assert nav.value.status == 200 and page.url == urljoin(address, route)
+                          assert nav.value.headers['content-type'].startswith('text/html')
+                          assert sha256(nav.value.body()).hexdigest() == pin
+                          assert page.locator('main > section').count() == 10
+                          assert page.locator('tbody tr').count() == 70
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                          report = out/f'weekday-{width}-report.png'; page.screenshot(path=str(report))
+                          links = page.locator('section a').evaluate_all('es => es.map(e => e.href)')
+                          assert len(set(links)) == 10
+                          atlas = (release/'dayflare-10-2026-11-28.html').read_text(encoding='utf-8')
+                          for link in links:
+                              target = urlsplit(link)
+                              assert target.scheme == 'https' and target.netloc == 'drevendev.github.io'
+                              assert target.path == '/Dayflare/dayflare-10-2026-11-28.html' and target.fragment.startswith('detail-')
+                              assert f'id="{target.fragment}"' in atlas
+                          receipts.append({'width':width,'html_sha256':pin,'screenshots':{s.name:sha256(s.read_bytes()).hexdigest() for s in (shot,report)}})
+                          context.close()
+                  finally: browser.close()
+          (out/'weekday-release-receipt.json').write_text(json.dumps({'scope':'LOCAL_HTTP_NOT_PUBLISHED','receipts':receipts},indent=2)+'\n',encoding='utf-8')
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -1328,5 +1420,6 @@ jobs:
             m1-runtime-screenshots/additional-refresh-release-receipt.json
             m1-runtime-screenshots/additional-nov28-release-receipt.json
             m1-runtime-screenshots/baseline-release-receipt.json
+            m1-runtime-screenshots/weekday-release-receipt.json
           if-no-files-found: warn
           retention-days: 7
