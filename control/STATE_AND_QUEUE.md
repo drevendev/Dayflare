@@ -1,12 +1,12 @@
 # Dayflare state and single delivery roadmap
 
-STATE_REVISION: 18
+STATE_REVISION: 19
 PROJECT_STATUS: ACTIVE
 PHASE: ENGINEERING_BOUNDED
 PROFILE: ENGINEERING
 OPERATING_MODEL: drevendev/EndlessZen@89adb273df5300626688866236b82f55949c2e10
-RECONCILIATION_BASE: 6c8546c1f4d4929791831ee9e9e09f2e6870dc48
-RECONCILED_AT: 2026-11-29
+RECONCILIATION_BASE: d5de9a96483178af41a80ec9d0f052976c8a7b3d
+RECONCILED_AT: 2026-12-02
 
 ## Scope and ownership
 
@@ -16,8 +16,11 @@ priority, not duplicate PR/check/deployment facts. GitHub native objects own tho
 Claims live in existing issue/PR conversations and expire as declared there.
 GitHub remains canonical; no parallel Drive queue or worker is authorized.
 
-The next public milestone is a reproducible refresh of selected historical EN/RU
-coverage, with a trustworthy observation window and durable source evidence.
+The next public milestone is broader reproducible historical EN/RU coverage,
+including under-tested signal cases, alongside a trustworthy same-cohort refresh
+and durable source evidence. The Nov 28 publication and weekday diagnostic have
+a dated public visitor receipt in [README](../README.md#public-hosting--verified-dated-atlas);
+no ongoing freshness guarantee follows from that receipt.
 Keep the separately dated hosted editions and their existing share links immutable:
 discover -> inspect evidence -> compare -> share. Do not replace them with a combined ranking.
 Acceptance requires source-bound deterministic build, safe publication, actual HTTP,
@@ -45,10 +48,10 @@ those canonical sources. Its proposed acceptance is tracked in #197 / #198.
 
 | Order | User outcome / acceptance | Canonical work and dependency |
 | --- | --- | --- |
-| 1 | Produce a reproducible ten-title refresh with complete UTC windows, retained exact title/ID/subject cohort, unchanged method/lag and last-valid fallback | #12 / completed #13 and #199 contracts / D03; accepted-master acquisition only; actual verified receipt required |
-| 2 | Independently replay and browser-check new source, then publish a separately reviewed dated refresh | #12; native gh-pages release route; retain old URLs and version-bound shares |
-| 3 | Exercise the published visitor journey on anonymous HTTPS with keyboard, mobile and share restoration | #12; HTTP receipt is not browser proof |
-| 4 | Evaluate low/new/renamed/returning and seasonal examples without unsupported lifecycle labels | #14 / D02 partial, D03 contract; use the retained baseline-sensitivity tool |
+| 1 | Evaluate low/new/renamed/returning and seasonal examples without unsupported lifecycle labels; retain bounded observations and explicit exclusions | #14 / D02 partial, D03 contract; use existing acquisition and sensitivity tools |
+| 2 | Produce a reproducible same-cohort refresh with complete UTC windows, retained exact title/ID/subject cohort, unchanged method/lag and last-valid fallback | #12 / completed #13 and #199 contracts / D03; accepted-master acquisition only; actual verified receipt required |
+| 3 | Independently replay and browser-check new source, then publish a separately reviewed dated edition | #12; native gh-pages release route; retain old URLs and version-bound shares |
+| 4 | Exercise each new published visitor journey on anonymous HTTPS with keyboard, mobile and share restoration; provide a plain source/feedback link on the maintained landing and future editions | #12; preserve historical assets; HTTP receipt is not browser proof |
 
 The [29 November attributed retention handoff](https://github.com/drevendev/Dayflare/pull/374#issuecomment-7257220386)
 reports separate owner-side backup and checksum readback of both browser ZIPs.
@@ -63,7 +66,7 @@ diagnostic without introducing lifecycle labels.
 
 ## Publication and maintenance boundaries
 
-The [29 November maintainer HTTP receipt](../docs/PAGES_HTTP_RECEIPT_2026-11-29.md) records exact served bytes and the static entry href for the additional edition. Production visitor-flow remains NOT_RUN for that revision: #12 owns anonymous browser navigation, filter/CSV/comparison/share replay, mobile and keyboard acceptance when a network-capable browser is available. This evidence gap does not block independent refresh and measurement tasks above.
+The [29 November maintainer HTTP receipt](../docs/PAGES_HTTP_RECEIPT_2026-11-29.md) records exact served bytes and the static entry href for the additional edition. Production visitor-flow remains NOT_RUN for that historical observation. The separate [2 December receipt](https://github.com/drevendev/Dayflare/pull/389#issuecomment-7342262182) records the later Nov 28 publication's actual anonymous browser acceptance; #12 owns verification of new revisions. Do not recast the historical HTTP-only receipt as browser evidence.
 
 Latest accepted publication facts belong to native release PRs, deployment and
 served-revision receipts; the older M1 archive has its own
