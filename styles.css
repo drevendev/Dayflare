@@ -110,11 +110,11 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 #open-niche-atlas:hover{background:#303a33}
 @media(max-width:580px){#open-niche-atlas{width:100%}}
 
-#open-niche-edition,#open-additional-atlas,#open-additional-refresh,#open-additional-nov28{display:inline-flex;flex-direction:column;justify-content:center;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;background:var(--ink);color:#fff;text-decoration:none;line-height:1.35}
-#open-niche-edition strong,#open-additional-atlas strong,#open-additional-refresh strong,#open-additional-nov28 strong{font-size:1.08rem;line-height:1.35}
-#open-niche-edition small,#open-additional-atlas small,#open-additional-refresh small,#open-additional-nov28 small{font-size:.85rem;color:#e1e9df;line-height:1.45;overflow-wrap:anywhere}
-#open-niche-edition:hover,#open-additional-atlas:hover,#open-additional-refresh:hover,#open-additional-nov28:hover{background:#303a33}
-@media(max-width:580px){#open-niche-edition,#open-additional-atlas,#open-additional-refresh,#open-additional-nov28{width:100%}}
+#open-niche-edition,#open-additional-atlas,#open-additional-refresh,#open-additional-nov28,#open-additional-nov29{display:inline-flex;flex-direction:column;justify-content:center;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;background:var(--ink);color:#fff;text-decoration:none;line-height:1.35}
+#open-niche-edition strong,#open-additional-atlas strong,#open-additional-refresh strong,#open-additional-nov28 strong,#open-additional-nov29 strong{font-size:1.08rem;line-height:1.35}
+#open-niche-edition small,#open-additional-atlas small,#open-additional-refresh small,#open-additional-nov28 small,#open-additional-nov29 small{font-size:.85rem;color:#e1e9df;line-height:1.45;overflow-wrap:anywhere}
+#open-niche-edition:hover,#open-additional-atlas:hover,#open-additional-refresh:hover,#open-additional-nov28:hover,#open-additional-nov29:hover{background:#303a33}
+@media(max-width:580px){#open-niche-edition,#open-additional-atlas,#open-additional-refresh,#open-additional-nov28,#open-additional-nov29{width:100%}}
 #dated-niche-entry .niche-archive-label{margin:12px 0 6px;font-size:.85rem}
 
 /* Separate dated diagnostic links; no changes to existing atlas cards. */
