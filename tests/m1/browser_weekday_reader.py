@@ -120,12 +120,21 @@ def main():
                 response = page.goto(origin + "/weekday.html", wait_until="load")
                 assert response.status == 200 and sha256(response.body()).hexdigest() == outputs["weekday.html"]
                 assert page.locator("h1").count() == 1
+                assert page.locator("html").get_attribute("lang") == "en"
+                assert "dated historical diagnostic" in page.locator("main > p").first.inner_text()
                 assert "3/10 median directions; 2/10 adjacent-week directions change." in page.locator("main").inner_text()
                 cards = page.locator("main > section")
                 assert cards.count() == 10
                 for i, row in enumerate(rows):
                     card = cards.nth(i)
-                    assert card.locator("h2").inner_text() == row["title"] + " · " + row["id"].split("-")[1].upper()
+                    heading = card.locator("h2")
+                    edition = row["id"].split("-")[1]
+                    assert heading.inner_text() == row["title"] + " · " + edition.upper()
+                    assert heading.get_attribute("lang") is None
+                    assert heading.locator("span").count() == 1
+                    title = heading.locator("span")
+                    assert title.get_attribute("lang") == edition
+                    assert title.inner_text() == row["title"]
                     assert card.locator("a").get_attribute("href") == ROUTE + "#" + row["id"]
                     assert card.locator("caption").count() == 1
                     assert card.locator("tbody tr").count() == 7

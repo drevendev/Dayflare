@@ -79,13 +79,15 @@ def render(report):
             fields.append(f'<dt>{title}</dt><dd>{fmt(v["original"])} (7 days); {fmt(v["min"])} to {fmt(v["max"])} (6 days). '
                           + ('Direction changes.' if v['direction_sensitive'] else 'Direction unchanged in this test.') + '</dd>')
         details = ''.join(f'<tr><th scope="row">{escape(x["weekday"])}</th><td>{fmt(x["median"])}</td><td>{fmt(x["adjacent"])}</td></tr>' for x in row['omissions'])
-        cards.append(f'<section><h2>{escape(row["title"])} · {row["id"].split("-")[1].upper()}</h2><dl>{"".join(fields)}</dl>'
+        edition = row["id"].split("-")[1]
+        title_text = escape(row["title"])
+        cards.append(f'<section><h2><span lang="{edition}">{title_text}</span> · {edition.upper()}</h2><dl>{"".join(fields)}</dl>'
                      f'<table><caption>Six-day deltas by omitted UTC weekday</caption><thead><tr><th scope="col">Omit</th><th scope="col">Median</th><th scope="col">Prior</th></tr></thead><tbody>{details}</tbody></table>'
                      f'<p><a href="{ROUTE}#{row["id"]}">Inspect exact seven-day history</a></p></section>')
     m, a = (sum(r[k]['direction_sensitive'] for r in report['rows']) for k in ('median', 'adjacent'))
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Dayflare · Weekday sensitivity</title><style>body{font:1rem/1.5 system-ui;background:#f4f7fa;color:#17283b;margin:0}main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.3rem;border-bottom:1px solid #bbcbd9}dd{margin:0 0 .75rem}a{color:#164c85}a:focus-visible{outline:3px solid #164c85;outline-offset:3px}code{overflow-wrap:anywhere}</style><main>'
-            '<h1>Does one weekday change the direction?</h1><p>25 October–28 November 2026 UTC · ten selected EN/RU title histories · offline diagnostic.</p>'
+            '<h1>Does one weekday change the direction?</h1><p>25 October–28 November 2026 UTC · ten selected EN/RU title histories · dated historical diagnostic.</p>'
             f'<p><strong>{m}/10 median directions; {a}/10 adjacent-week directions change.</strong></p>'
             '<p>Remove the same weekday from all five weeks. Compare six-day totals only with other six-day totals. The seven-day atlas metrics remain canonical. Zero is a distinct direction. These are pageview requests, not people; the test is not a confidence interval, seasonal control, causal explanation or lifecycle label.</p>'
             + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{PIN}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')

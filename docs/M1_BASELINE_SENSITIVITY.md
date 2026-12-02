@@ -84,4 +84,7 @@ local IDs and contiguous dates before computing. Each report includes all seven
 omissions, original deltas, exact bounds and links to the dated title histories.
 No network requests during generation, no new observation or upstream authentication.
 The ranges are not confidence intervals, seasonal validation or lifecycle labels.
-This separate local report is not a Pages publication; D02 remains partial.
+The report labels the dated historical scope identically offline and online and marks
+Russian and English title text with its language for assistive technology. The
+surrounding interface and edition suffix remain English. Local generation is not
+a Pages publication; D02 remains partial.
