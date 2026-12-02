@@ -51,7 +51,17 @@ NOV28_DATASET = '49d9d1e546c7f269493b194eb86fc4bcdd04703f66a871ac48d03275a4fc38d
 NOV28_HTML = 'd32497656ea49a745ef1adab9f450be15844b2857fd9e7ebbf5427a62b862305'
 
 
+NOV29_SOURCE = '6ac0e31b18a5b8fa3d05ba3342615da7ea52190e41d8d2c681f0a4ec3351006c'
+NOV29_PREVIEW = '19f7d06a3604e128bb04fc4142bee70848dbd7c17788196372bd7619d60fb35d'
+NOV29_DATASET = 'ec37370cd844033d6299fa72de1422886bec6234327412b280addacf1961a49c'
+NOV29_HTML = 'e3e8ec198640ca1c1d19fbb276cbda4d52413f2e35781e4e867b9daa43337d0b'
+NOV29_HOSTED_HTML = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
+
+
 def pins(refresh):
+    if refresh == 'nov29':
+        return (NOV29_SOURCE, NOV29_PREVIEW, NOV29_DATASET, NOV29_HTML,
+                '2026-11-29', '2026-12-02T14:26:41Z')
     if refresh == 'nov28':
         return (NOV28_SOURCE, NOV28_PREVIEW, NOV28_DATASET, NOV28_HTML,
                 '2026-11-28', '2026-12-01T14:25:53Z')
@@ -91,7 +101,16 @@ def signals(root, *, refresh=False):
         assert key not in rows
         rows[key] = (weeks, 2*weeks[-1]-ordered[1]-ordered[2], weeks[-1]-weeks[-2])
     assert len(rows) == 10
-    assert {k for k, (_, d, s) in rows.items() if d*s < 0} == {'detail-ru-wikipedia-36225'}
+    opposite = 'detail-en-wikipedia-48193' if refresh == 'nov29' else 'detail-ru-wikipedia-36225'
+    assert {k for k, (_, d, s) in rows.items() if d*s < 0} == {opposite}
+    if refresh == 'nov29':
+        assert rows[opposite] == ([4020, 3602, 3787, 3721, 3748], -12, 27)
+        assert rows['detail-en-wikipedia-6644'] == ([3876, 3295, 3221, 3348, 5745], 4847, 2397)
+        curling = next(row for row in candidate['series']
+                       if row['project'] == 'en.wikipedia' and row['page_id'] == 6644)
+        assert [d['date'] for d in curling['daily']][-3:] == ['2026-11-27', '2026-11-28', '2026-11-29']
+        assert curling['daily'][-1]['views'] == 590
+        assert curling['daily'][-3]['views'] == max(d['views'] for d in curling['daily'][-7:]) == 2194
     if refresh == 'nov28':
         assert rows['detail-en-wikipedia-6644'] == ([3664, 3462, 3219, 3316, 5633], 4488, 2317)
         curling = next(row for row in candidate['series']
@@ -121,6 +140,8 @@ def verify_edition(offline, hosted, original, manifest, *, refresh=False):
         assert expected.count(old) == 1
         expected = expected.replace(old, new)
     assert hosted == expected.encode('utf-8')
+    if refresh == 'nov29':
+        assert sha256(hosted).hexdigest() == NOV29_HOSTED_HTML
     assert original['html_sha256'] == offline_pin
     assert original['publication_status'] == 'LOCAL_PREVIEW_NOT_PUBLISHED'
     assert original['candidate_sha256'] == dataset
@@ -179,7 +200,7 @@ def browser(root, *, hosted=False, refresh=False):
     source = pins(refresh)[0]
     archived_html = pins(refresh)[3]
     rows = signals(root, refresh=refresh)
-    opposite = 'detail-ru-wikipedia-36225'
+    opposite = 'detail-en-wikipedia-48193' if refresh == 'nov29' else 'detail-ru-wikipedia-36225'
     left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
     output = root / 'browser'; output.mkdir(exist_ok=False)
     receipts = []
@@ -234,6 +255,15 @@ def browser(root, *, hosted=False, refresh=False):
                         expect(daily.locator('td')).to_have_text('2,194')
                         detail.locator('.daily-curve').scroll_into_view_if_needed(); shot('curling-chart')
                         daily.scroll_into_view_if_needed(); shot('curling-exact-day')
+                    if refresh == 'nov29':
+                        detail = page.locator('#detail-en-wikipedia-6644')
+                        expect(detail.locator('.metrics')).to_contain_text('5,745')
+                        expect(detail.locator('.metrics')).to_contain_text('3,321.5')
+                        expect(detail.locator('.metrics')).to_contain_text('+2,423.5')
+                        daily = detail.locator('#day-detail-en-wikipedia-6644-2026-11-29')
+                        expect(daily.locator('td')).to_have_text('590')
+                        detail.locator('.daily-curve').scroll_into_view_if_needed(); shot('curling-chart')
+                        daily.scroll_into_view_if_needed(); shot('curling-exact-day')
                     page.locator('#atlas-query').fill('no-matching-additional-test-123')
                     expect(page.locator('#atlas-empty')).to_be_visible(); shot('empty')
                     page.locator('#atlas-filters button[type=reset]').click()
@@ -275,7 +305,7 @@ def browser(root, *, hosted=False, refresh=False):
     receipt = {'status': 'LOCAL_HTTP_NOT_PUBLISHED', 'source_zip_sha256': source,
                'dataset_sha256': dataset, 'screenshots': receipts}
     if hosted:
-        assert len(receipts) == (18 if refresh == 'nov28' else 12)
+        assert len(receipts) == (18 if refresh in ('nov28', 'nov29') else 12)
         receipt.update(status='HOSTED_EDITION_LOCAL_HTTP_NOT_PUBLISHED',
                        html_sha256=digest(root / 'edition/index.html'),
                        manifest_sha256=digest(root / 'edition/preview-manifest.json'),
@@ -287,7 +317,7 @@ def browser(root, *, hosted=False, refresh=False):
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28')
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29')
     root = Path(sys.argv[2]).resolve()
     {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
      'browser-hosted': lambda path: browser(path, hosted=True),
@@ -296,4 +326,6 @@ if __name__ == '__main__':
      'prepare-hosted-refresh': build_refresh_hosted,
      'browser-hosted-refresh': lambda path: browser(path, hosted=True, refresh=True),
      'prepare-hosted-nov28': lambda path: build_refresh_hosted(path, refresh='nov28'),
-     'browser-hosted-nov28': lambda path: browser(path, hosted=True, refresh='nov28')}[sys.argv[1]](root)
+     'browser-hosted-nov28': lambda path: browser(path, hosted=True, refresh='nov28'),
+     'prepare-hosted-nov29': lambda path: build_refresh_hosted(path, refresh='nov29'),
+     'browser-hosted-nov29': lambda path: browser(path, hosted=True, refresh='nov29')}[sys.argv[1]](root)
