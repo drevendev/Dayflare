@@ -132,6 +132,7 @@ jobs:
               assert len(files[weekday["route"]]) == 12027
               assert expected[weekday["atlas_route"]] == weekday["source_html_sha256"]
               assert files["index.html"].count(b'id="open-weekday-10" href="weekday-10-2026-11-28.html"') == 1
+              assert files["index.html"].count(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Three separately dated diagnostics; not a trend forecast.') == 1
               for name, content in files.items():
                   if name == "release-manifest.json":
                       continue
@@ -309,12 +310,13 @@ jobs:
           changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed weekday report with rehashed inventory", changed_weekday)
           must_reject("broken weekday CTA", changed_hero(b'id="open-weekday-10"', b'id="broken-weekday"'))
+          must_reject("stale diagnostic introduction", changed_hero(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Three separately dated diagnostics; not a trend forecast.', b'Compare the possible weekly change when one of four prior weeks is omitted. Two separately dated historical diagnostics; not a trend forecast.'))
           altered = parse(files["release-manifest.json"])
           altered["auxiliary_weekday_diagnostic"]["median_sensitive"] = 4
           changed_weekday = dict(files)
           changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong weekday diagnostic metadata", changed_weekday)
-          print("PASS: 31 fail-closed negative controls including exact weekday bytes, metadata and CTA")
+          print("PASS: 32 fail-closed negative controls including exact weekday bytes, metadata, CTA and diagnostic introduction")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
