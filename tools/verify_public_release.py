@@ -51,6 +51,18 @@ V2_SHA256 = '45b96340b06b9fd07f3351cb47806e259dde7603e88d69e10d3b1ec88299e33b'
 V2_RECEIPT = dict(NICHE_RECEIPT, route=V2_ROUTE, html_sha256=V2_SHA256,
                   source_revision='b4ad66e183dc89af63f62f9a68a53220d6e68fcf',
                   provenance_status='runtime_reported_transport_not_independently_authenticated')
+# Exact #388 landed root inventory (not a general future-manifest allowance).
+LATEST_MANIFEST_SHA256 = 'ca948ecaf1eac71ab462ce88fc5eba00f95e319ed24a9108f2c45855c719a648'
+LATEST_ROUTE_PINS = {
+    'dayflare-10-2026-11-24.html': 'd10a88e60547cdcd5f7c2dec0068ea0cde12e4b25a7ae6bae6d438406bf4f521',
+    'dayflare-10-2026-11-26.html': '9639ead21a8e89fbe9d596323a5cf3e4ff022ebcb7137483b801d76b92ea7733',
+    'sensitivity-10-2026-11-24.html': '4e5fa29bc8c9a984ed969d071b2148efc08418be4d9ffe5df19bc0c51bafc627',
+    'sensitivity-19-2026-11-23.html': '13ce6f45fcbd0848ea1d24a6376bf6cdefec096e19a630e3721c416a33ff6023',
+    'dayflare-10-2026-11-28.html': '179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63',
+    'weekday-10-2026-11-28.html': 'f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e',
+}
+LATEST_ATLAS = 'dayflare-10-2026-11-28.html'
+LATEST_DIAGNOSTIC = 'weekday-10-2026-11-28.html'
 MIME = {
     '.html': {'text/html'},
     '.js': {'text/javascript', 'application/javascript', 'application/x-javascript'},
@@ -157,10 +169,13 @@ class Verification:
 
 
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
-    """Keep the old exact inventory and admit only the reviewed v2 manifest pin."""
+    """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    v2 = expected_manifest_sha256 == V2_MANIFEST_SHA256
+    latest = expected_manifest_sha256 == LATEST_MANIFEST_SHA256
+    v2 = latest or expected_manifest_sha256 == V2_MANIFEST_SHA256
     expected_assets = REQUIRED_ASSETS | ({V2_ROUTE} if v2 else set())
+    if latest:
+        expected_assets |= set(LATEST_ROUTE_PINS)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -172,6 +187,28 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or changed versioned 19-title atlas pin')
     elif 'auxiliary_niche_atlas_v2' in manifest:
         raise VerificationError('Unexpected versioned atlas receipt')
+    if latest:
+        for route, digest in LATEST_ROUTE_PINS.items():
+            if assets[route] != digest:
+                raise VerificationError(f'Missing or changed reviewed dated asset pin: {route}')
+        # The independent exact manifest hash binds all receipt metadata. Also
+        # explicitly cross-check the newest diagnostic's source route and digest.
+        atlas = manifest.get('auxiliary_additional_nov28')
+        diagnostic = manifest.get('auxiliary_weekday_diagnostic')
+        if (not isinstance(atlas, dict) or atlas.get('route') != LATEST_ATLAS
+                or atlas.get('html_sha256') != LATEST_ROUTE_PINS[LATEST_ATLAS]
+                or atlas.get('daily_observations') != 350
+                or not isinstance(diagnostic, dict)
+                or diagnostic.get('route') != LATEST_DIAGNOSTIC
+                or diagnostic.get('html_sha256') != LATEST_ROUTE_PINS[LATEST_DIAGNOSTIC]
+                or diagnostic.get('atlas_route') != LATEST_ATLAS
+                or diagnostic.get('source_html_sha256') != LATEST_ROUTE_PINS[LATEST_ATLAS]
+                or diagnostic.get('observation_window_utc') != ['2026-10-25', '2026-11-28']
+                or diagnostic.get('title_histories') != 10
+                or diagnostic.get('daily_observations') != 350
+                or diagnostic.get('median_sensitive') != 3
+                or diagnostic.get('adjacent_sensitive') != 2):
+            raise VerificationError('Missing or inconsistent reviewed Nov 28 receipts')
     return assets
 
 

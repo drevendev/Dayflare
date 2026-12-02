@@ -1,10 +1,11 @@
 # Public visitor evidence only; no deployment or repository mutations.
-# Explicitly pinned to the accepted #365 native Pages release; both dated routes verified.
+# Explicitly pinned to accepted #388; old dated routes and newest atlas/report verified.
 name: Public Pages visitor verification
 on:
   pull_request:
     paths:
       - 'tests/public_pages_browser.py'
+      - 'tools/verify_public_release.py'
       - '.github/workflows/public-pages-verification.yml'
   workflow_dispatch:
 permissions:
@@ -28,7 +29,7 @@ jobs:
       - name: Verify public HTTPS bytes and visitor flow
         run: |
           timeout --signal=TERM --kill-after=10s 360s python tests/public_pages_browser.py \
-            --expected-manifest-sha256 6ed2982d3046682de3f2e95ff54f9f16f2d75e9b353a16b529c13591bee29f62
+            --expected-manifest-sha256 ca948ecaf1eac71ab462ce88fc5eba00f95e319ed24a9108f2c45855c719a648
       - name: Retain public browser screenshots and diagnostic receipt
         if: always()
         uses: actions/upload-artifact@v4

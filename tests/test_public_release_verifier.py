@@ -11,7 +11,9 @@ import unittest
 from tools.build_static_release import bundle_files, digest
 from tools.verify_public_release import (VerificationError, verify, origin,
                                          validate_niche_inventory, V2_MANIFEST_SHA256,
-                                         V2_ROUTE, V2_SHA256, V2_RECEIPT)
+                                         V2_ROUTE, V2_SHA256, V2_RECEIPT,
+                                         LATEST_MANIFEST_SHA256, LATEST_ROUTE_PINS,
+                                         LATEST_ATLAS, LATEST_DIAGNOSTIC)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -101,6 +103,50 @@ class PublicReleaseVerifierTests(unittest.TestCase):
                 changed['files_sha256']['unreviewed.html'] = '0' * 64
             with self.assertRaises(VerificationError, msg=path):
                 validate_niche_inventory(changed, V2_MANIFEST_SHA256)
+
+    def test_latest_inventory_requires_all_reviewed_routes_and_source_binding(self):
+        # Synthetic inventory contract; actual raw manifest and every HTTP body
+        # are independently pinned by the public verifier before browser work.
+        new = json.loads(self.files['release-manifest.json'])
+        new['files_sha256'][V2_ROUTE] = V2_SHA256
+        new['auxiliary_niche_atlas_v2'] = dict(V2_RECEIPT)
+        new['files_sha256'].update(LATEST_ROUTE_PINS)
+        new['auxiliary_additional_nov28'] = {
+            'route': LATEST_ATLAS, 'html_sha256': LATEST_ROUTE_PINS[LATEST_ATLAS],
+            'daily_observations': 350,
+        }
+        new['auxiliary_weekday_diagnostic'] = {
+            'route': LATEST_DIAGNOSTIC,
+            'html_sha256': LATEST_ROUTE_PINS[LATEST_DIAGNOSTIC],
+            'atlas_route': LATEST_ATLAS,
+            'source_html_sha256': LATEST_ROUTE_PINS[LATEST_ATLAS],
+            'observation_window_utc': ['2026-10-25', '2026-11-28'],
+            'title_histories': 10, 'daily_observations': 350,
+            'median_sensitive': 3, 'adjacent_sensitive': 2,
+        }
+        self.assertEqual(len(validate_niche_inventory(new, LATEST_MANIFEST_SHA256)), 24)
+        for old_pin in (self.pin, V2_MANIFEST_SHA256, '0' * 64):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(new, old_pin)
+        for route in LATEST_ROUTE_PINS:
+            for missing in (True, False):
+                changed = copy.deepcopy(new)
+                if missing:
+                    del changed['files_sha256'][route]
+                else:
+                    changed['files_sha256'][route] = '0' * 64
+                with self.assertRaises(VerificationError, msg=route):
+                    validate_niche_inventory(changed, LATEST_MANIFEST_SHA256)
+        for field in ('atlas_route', 'source_html_sha256', 'median_sensitive',
+                      'observation_window_utc'):
+            changed = copy.deepcopy(new)
+            changed['auxiliary_weekday_diagnostic'][field] = 'invalid'
+            with self.assertRaisesRegex(VerificationError, 'Nov 28 receipts'):
+                validate_niche_inventory(changed, LATEST_MANIFEST_SHA256)
+        changed = copy.deepcopy(new)
+        changed['files_sha256']['unreviewed.html'] = '0' * 64
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(changed, LATEST_MANIFEST_SHA256)
 
     def test_exact_candidate_and_subdirectory(self):
         with served(self.files) as url:
