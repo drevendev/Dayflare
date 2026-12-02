@@ -31,7 +31,8 @@ def latest_journey(browser, address, width):
     """Repeat the accepted #388 Nov 28 chart/filter/share and report lane over HTTPS."""
     pin = LATEST_ROUTE_PINS[LATEST_ATLAS]
     dataset = '49d9d1e546c7f269493b194eb86fc4bcdd04703f66a871ac48d03275a4fc38de'
-    rows = {"detail-en-wikipedia-6644":[[3431,3596,3384,3217,3493],171,276],"detail-en-wikipedia-23579":[[3708,3425,3434,3429,3084],-695,-345],"detail-en-wikipedia-48193":[[4400,3580,3755,3812,3564],-439,-248],"detail-en-wikipedia-333987":[[8705,8750,8499,8621,8334],-658,-287],"detail-en-wikipedia-7239234":[[2411,2226,2851,2616,2257],-513,-359],"detail-ru-wikipedia-7817":[[847,791,959,926,783],-207,-143],"detail-ru-wikipedia-36225":[[8402,6996,5336,4989,5317],-1698,328],"detail-ru-wikipedia-83471":[[491,464,465,449,411],-107,-38],"detail-ru-wikipedia-149670":[[493,546,521,502,593],163,91],"detail-ru-wikipedia-1016844":[[233,231,264,226,280],96,54]}
+    # Exact Nov 28 release acceptance vector; do not reuse Nov 26 rows.
+    rows = {"detail-en-wikipedia-6644":[[3664,3462,3219,3316,5633],4488,2317],"detail-en-wikipedia-23579":[[3596,3468,3383,3375,3073],-705,-302],"detail-en-wikipedia-48193":[[4137,3550,3806,3688,3782],70,94],"detail-en-wikipedia-333987":[[9092,8129,8855,8108,8667],350,559],"detail-en-wikipedia-7239234":[[2409,2200,2964,2513,2275],-372,-238],"detail-ru-wikipedia-7817":[[800,927,865,893,778],-202,-115],"detail-ru-wikipedia-36225":[[9193,6321,5094,4971,5550],-315,579],"detail-ru-wikipedia-83471":[[507,473,443,438,485],54,47],"detail-ru-wikipedia-149670":[[561,511,543,496,610],166,114],"detail-ru-wikipedia-1016844":[[229,229,274,239,273],78,34]}
     opposite = 'detail-ru-wikipedia-36225'
     left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
     shots = []
