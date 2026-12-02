@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
+from hashlib import sha256
+from urllib.parse import parse_qs, urljoin, urlsplit
 from dataclasses import asdict
 from datetime import datetime, timezone
 import json
@@ -9,8 +13,11 @@ from pathlib import Path
 
 import browser_dated_niche_pages as dated
 from browser_runner import launch_chromium
-from playwright.sync_api import sync_playwright
-from tools.verify_public_release import verify, V2_MANIFEST_SHA256, V2_ROUTE, V2_SHA256
+from playwright.sync_api import sync_playwright, expect
+from tools.verify_public_release import (
+    verify, V2_MANIFEST_SHA256, V2_ROUTE, V2_SHA256,
+    LATEST_MANIFEST_SHA256, LATEST_ROUTE_PINS, LATEST_ATLAS, LATEST_DIAGNOSTIC,
+)
 
 BASE = "https://drevendev.github.io/Dayflare/"
 OUT = Path(__file__).resolve().parents[1] / "artifacts/public-pages"
@@ -18,6 +25,153 @@ OUT = Path(__file__).resolve().parents[1] / "artifacts/public-pages"
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def latest_journey(browser, address, width):
+    """Repeat the accepted #388 Nov 28 chart/filter/share and report lane over HTTPS."""
+    pin = LATEST_ROUTE_PINS[LATEST_ATLAS]
+    dataset = '49d9d1e546c7f269493b194eb86fc4bcdd04703f66a871ac48d03275a4fc38de'
+    rows = {"detail-en-wikipedia-6644":[[3431,3596,3384,3217,3493],171,276],"detail-en-wikipedia-23579":[[3708,3425,3434,3429,3084],-695,-345],"detail-en-wikipedia-48193":[[4400,3580,3755,3812,3564],-439,-248],"detail-en-wikipedia-333987":[[8705,8750,8499,8621,8334],-658,-287],"detail-en-wikipedia-7239234":[[2411,2226,2851,2616,2257],-513,-359],"detail-ru-wikipedia-7817":[[847,791,959,926,783],-207,-143],"detail-ru-wikipedia-36225":[[8402,6996,5336,4989,5317],-1698,328],"detail-ru-wikipedia-83471":[[491,464,465,449,411],-107,-38],"detail-ru-wikipedia-149670":[[493,546,521,502,593],163,91],"detail-ru-wikipedia-1016844":[[233,231,264,226,280],96,54]}
+    opposite = 'detail-ru-wikipedia-36225'
+    left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
+    shots = []
+
+    def capture(page, name, locator):
+        locator.scroll_into_view_if_needed()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        path = OUT / f'latest-{width}-{name}.png'
+        page.screenshot(path=str(path))
+        shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
+
+    with browser.new_context(viewport={'width': width, 'height': 844},
+                             reduced_motion='reduce', service_workers='block',
+                             accept_downloads=True) as context:
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+
+        def visit(url):
+            response = page.goto(url, wait_until='load')
+            assert response and response.status == 200
+            assert response.headers['content-type'].startswith('text/html')
+            assert sha256(response.body()).hexdigest() == pin
+
+        def visible(selector):
+            return set(page.locator(selector).evaluate_all('els => els.map(e => e.dataset.series)'))
+
+        assert page.goto(address, wait_until='load').status == 200
+        entry = page.locator('#open-additional-nov28')
+        expect(entry).to_be_visible()
+        assert entry.get_attribute('href') == LATEST_ATLAS
+        assert entry.bounding_box()['height'] >= 44
+        assert '350 daily counts' in entry.inner_text() and 'not live' in entry.inner_text()
+        entry.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        expect(entry).to_be_focused()
+        assert entry.evaluate('e => e.matches(":focus-visible") && parseFloat(getComputedStyle(e).outlineWidth) >= 2')
+        capture(page, 'entry', entry)
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        assert nav.value.status == 200 and page.url == urljoin(address, LATEST_ATLAS)
+        assert nav.value.headers['content-type'].startswith('text/html')
+        assert sha256(nav.value.body()).hexdigest() == pin
+        expect(page.locator('.warning')).to_contain_text('not a live feed')
+        assert visible('.card:not([hidden])') == set(rows)
+        expect(page.locator('article .scroll tbody tr')).to_have_count(350)
+        actual = page.locator('.card').evaluate_all('es => es.map(e => ({...e.dataset}))')
+        assert {x['series']: (int(x['delta2']), int(x['weekStep'])) for x in actual} == {
+            k: (d, s) for k, (_, d, s) in rows.items()}
+        detail = page.locator('#detail-en-wikipedia-6644')
+        expect(detail.locator('.metrics')).to_contain_text('5,633')
+        expect(detail.locator('.metrics')).to_contain_text('+2,244')
+        capture(page, 'curling', detail.locator('.daily-curve'))
+        page.locator('#atlas-query').fill('no-matching-additional-test-123')
+        expect(page.locator('#atlas-empty')).to_be_visible()
+        capture(page, 'empty', page.locator('#atlas-empty'))
+        page.locator('#atlas-filters button[type=reset]').click()
+        selector = page.locator('#atlas-step-direction')
+        selector.focus()
+        selector.press('End')
+        expect(selector).to_have_value('opposite')
+        assert visible('.card:not([hidden])') == visible('#compare-table tbody tr:not([hidden])') == {opposite}
+        capture(page, 'opposite', selector)
+        with page.expect_download() as download:
+            page.locator('#compare-week-changes-csv').click()
+        raw = download.value.path().read_bytes()
+        exported = list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))))
+        assert len(exported) == 5 and {r['snapshot_series_key'] for r in exported} == {opposite}
+        assert [int(r['weekly_requests']) for r in exported] == rows[opposite][0]
+        assert all(r['dataset_sha256'] == dataset for r in exported)
+        shared = urljoin(page.url, page.locator('#atlas-filter-link').get_attribute('href'))
+        assert parse_qs(urlsplit(shared).query)['af_step'] == ['opposite']
+        assert urlsplit(shared).path == '/Dayflare/' + LATEST_ATLAS
+        visit(shared)
+        assert visible('.card:not([hidden])') == {opposite}
+        page.locator('#atlas-filters button[type=reset]').click()
+        page.locator('#pair-left').select_option(left)
+        page.locator('#pair-right').select_option(right)
+
+        def pair():
+            table = page.locator('#pair-table tbody tr')
+            expect(table).to_have_count(2)
+            for i, key in enumerate((left, right)):
+                assert table.nth(i).get_attribute('data-series') == key
+                assert [int(s.replace(',', '')) for s in table.nth(i).locator('td').all_inner_texts()[:5]] == rows[key][0]
+            expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5)
+            expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
+
+        pair()
+        capture(page, 'pair', page.locator('#pair-output'))
+        shared = urljoin(page.url, page.locator('#pair-share').get_attribute('href'))
+        assert parse_qs(urlsplit(shared).query)['af_dataset'] == [dataset]
+        assert urlsplit(shared).path == '/Dayflare/' + LATEST_ATLAS
+        visit(shared)
+        pair()
+        visit(shared.replace(dataset, '0' * 64))
+        expect(page.locator('#pair-output')).to_be_hidden()
+        assert not errors, errors
+
+    # The diagnostic works without JavaScript and links to the immutable atlas.
+    with browser.new_context(viewport={'width': width, 'height': 844},
+                             reduced_motion='reduce', java_script_enabled=False,
+                             service_workers='block') as context:
+        page = context.new_page()
+        assert page.goto(address, wait_until='load').status == 200
+        entry = page.locator('#open-weekday-10')
+        assert entry.is_visible() and entry.get_attribute('href') == LATEST_DIAGNOSTIC
+        assert entry.bounding_box()['height'] >= 44
+        assert '3 of 10' in entry.inner_text() and '2 of 10' in entry.inner_text()
+        entry.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        assert entry.evaluate('e => e.matches(":focus-visible") && parseFloat(getComputedStyle(e).outlineWidth) >= 2')
+        capture(page, 'weekday-entry', entry)
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        assert nav.value.status == 200 and page.url == urljoin(address, LATEST_DIAGNOSTIC)
+        assert nav.value.headers['content-type'].startswith('text/html')
+        assert sha256(nav.value.body()).hexdigest() == LATEST_ROUTE_PINS[LATEST_DIAGNOSTIC]
+        assert page.locator('main > section').count() == 10
+        assert page.locator('tbody tr').count() == 70
+        capture(page, 'weekday-report', page.locator('main h1'))
+        links = page.locator('section a').evaluate_all('es => es.map(e => e.href)')
+        assert len(links) == len(set(links)) == 10
+        assert {urlsplit(link).fragment for link in links} == set(rows)
+        assert all(link == urljoin(address, LATEST_ATLAS) + '#' + urlsplit(link).fragment
+                   for link in links)
+        # Exercise a genuine report-to-history click, with all targets verified
+        # against the same immutable returned atlas bytes.
+        link = page.locator('section a').first
+        destination = link.get_attribute('href')
+        with page.expect_navigation(wait_until='load') as nav:
+            link.click()
+        assert nav.value.status == 200 and sha256(nav.value.body()).hexdigest() == pin
+        assert page.url == destination
+        for key in rows:
+            assert page.locator('#' + key).count() == 1
+        capture(page, 'weekday-history', page.locator('#' + urlsplit(destination).fragment))
+    return {'width': width, 'screenshots': shots, 'csv_sha256': sha256(raw).hexdigest()}
 
 
 def main():
@@ -34,6 +188,7 @@ def main():
         "started_utc": utc_now(),
         "journeys": [],
         "versioned_journeys": [],
+        "latest_journeys": [],
     }
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
@@ -42,10 +197,12 @@ def main():
             try:
                 for width in (320, 390, 1280):
                     receipt["journeys"].append(dated.journey(browser, BASE, width))
-                    if args.expected_manifest_sha256 == V2_MANIFEST_SHA256:
+                    if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256):
                         receipt["versioned_journeys"].append(dated.candidate_journey(
                             browser, BASE, width, V2_SHA256, route=V2_ROUTE,
                             entry_selector="#open-niche-edition"))
+                    if args.expected_manifest_sha256 == LATEST_MANIFEST_SHA256:
+                        receipt["latest_journeys"].append(latest_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))
