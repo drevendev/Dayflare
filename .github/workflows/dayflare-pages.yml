@@ -1,7 +1,7 @@
-# Pages publication consumes only the passing, accepted-master M0 release artifact.
-# GitHub Pages must first be enabled with Source=GitHub Actions by an authorized admin.
-# This workflow does not attempt Pages provisioning or use a PAT/hidden credentials.
-name: Dayflare Pages (accepted M0)
+# Retain the verified accepted-master M0 staging directory as offline evidence.
+# Production is published exclusively through the reviewed native gh-pages route.
+# This workflow cannot deploy, provision Pages, or claim a public revision.
+name: M0 accepted-master staging (not deployed)
 
 on:
   workflow_run:
@@ -14,7 +14,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: dayflare-pages-production
+  group: dayflare-m0-accepted-staging
   cancel-in-progress: false
 
 jobs:
@@ -25,39 +25,26 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    outputs:
-      pages_ready: ${{ steps.preflight.outputs.ready }}
     steps:
       - name: Checkout exact accepted master
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - name: Check current master and Pages configuration (read-only)
+      - name: Check current master (read-only)
         id: preflight
         env:
           SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
-          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           current="$(git ls-remote origin refs/heads/master | cut -f1)"
           if [ "$current" != "$SOURCE_COMMIT" ]; then
-            echo "Superseded master CI run; no older Pages deployment."
+            echo "Superseded master CI run; no older staging artifact."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          curl -fsS --retry 0 -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY" > "$RUNNER_TEMP/dayflare-repo.json"
-          python - "$RUNNER_TEMP/dayflare-repo.json" "$GITHUB_OUTPUT" <<'PY'
-          import json, pathlib, sys
-          info = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          enabled = info.get("has_pages") is True
-          with open(sys.argv[2], "a", encoding="utf-8") as f:
-              f.write(f"ready={'true' if enabled else 'false'}\n")
-          print("Pages enabled:" if enabled else "Pages not configured; authorized admin setup required:", enabled)
-          PY
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Download tested, exact-commit master candidate
         if: steps.preflight.outputs.ready == 'true'
         uses: actions/download-artifact@v4
@@ -100,25 +87,12 @@ jobs:
         run: |
           current="$(git ls-remote origin refs/heads/master | cut -f1)"
           test "$current" = "$SOURCE_COMMIT"
-      - name: Upload verified static Pages directory
+      - name: Retain verified M0 staging directory (NOT deployed)
         if: steps.preflight.outputs.ready == 'true'
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
+          name: m0-staged-not-deployed-${{ github.event.workflow_run.head_sha }}
           path: _pages
-
-  deploy:
-    needs: prepare
-    if: needs.prepare.outputs.pages_ready == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy reviewed static release
-        id: deployment
-        uses: actions/deploy-pages@v4
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
