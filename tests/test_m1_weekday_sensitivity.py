@@ -41,6 +41,12 @@ class WeekdayTests(unittest.TestCase):
             self.assertIn('Synthetic &lt;x&gt;', html)
             self.assertNotIn('Synthetic <x>', html)
             self.assertEqual(html.count('<caption>'), 10)
+            self.assertEqual(html.count('<span lang="ru">Synthetic &lt;x&gt;</span> · RU</h2>'), 5)
+            self.assertEqual(html.count('<span lang="en">Synthetic &lt;x&gt;</span> · EN</h2>'), 5)
+            self.assertIn('<html lang="en">', html)
+            self.assertIn('dated historical diagnostic', html)
+            self.assertNotIn('offline diagnostic', html)
+            self.assertEqual(result, extract(raw))
         incomplete = raw.replace(b'<td>1</td>', b'<td>?</td>', 1)
         with patch('tools.m1_weekday_sensitivity.PIN', sha256(incomplete).hexdigest()), self.assertRaises(ValueError):
             extract(incomplete)
