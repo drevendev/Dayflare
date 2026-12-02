@@ -26,14 +26,19 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-10-2026-11-26.html",
+                         [HOSTED, HOSTED + "dayflare-10-2026-11-28.html",
+                          HOSTED + "dayflare-10-2026-11-28.html#detail-en-wikipedia-6644",
+                          HOSTED + "dayflare-10-2026-11-26.html",
                           HOSTED + "dayflare-10-2026-11-24.html",
                           HOSTED + "dayflare-19-2026-11-23-v2.html",
                           HOSTED + "dayflare-19-2026-11-23-summary.html",
                           HOSTED + "sensitivity-19-2026-11-23.html",
-                          HOSTED + "sensitivity-10-2026-11-24.html"])
+                          HOSTED + "sensitivity-10-2026-11-24.html",
+                          HOSTED + "weekday-10-2026-11-28.html"])
         self.assertIn("No installation or download required", section)
         self.assertIn("350 daily request counts across ten selected", section)
+        self.assertIn("25 October–28 November 2026 UTC", section)
+        self.assertIn("5,633 requests on 22–28 November, versus 3,316", section)
         self.assertIn("23 October–26 November 2026 UTC", section)
         self.assertIn("21 October–24 November 2026 UTC", section)
         self.assertIn("665 daily request counts across 19 selected", section)
@@ -48,7 +53,10 @@ class VisitorQuickstartTests(unittest.TestCase):
         for expected in ("4 of 19 direction-sensitive, 20 October–23 November UTC",
                          "0 of 10, 21 October–24 November UTC",
                          "not a confidence interval or forecast",
-                         "24 November edition, not the 26 November refresh"):
+                         "24 November edition, not a later refresh",
+                         "70 omission cases across ten histories",
+                         "Three histories change direction against the prior-four-week median",
+                         "two against the preceding seven-day total"):
             self.assertIn(expected, diagnostic)
         receipt = readme.split("**1 December 2026 — hosted baseline diagnostics.**", 1)[1].split("\n## ", 1)[0]
         for expected in ("6a810635d26098e661c0464fd269e5610b9109f3", "46568444813", "46568446353",
@@ -60,6 +68,22 @@ class VisitorQuickstartTests(unittest.TestCase):
         for route in ("sensitivity-19-2026-11-23.html", "sensitivity-10-2026-11-24.html"):
             self.assertIn(HOSTED + route, method)
         self.assertIn("not itself a Pages deployment when generated locally", method)
+
+    def test_nov28_public_receipt_is_dated_and_source_bound(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("**2 December 2026 — verified public Nov 28 atlas and weekday diagnostic.**", 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            "ec89e1f3d0482f8ab851f4cf0db617d0137ff63e", "46831849849",
+            "46851610069/job/143357485246", "15588557342",
+            "ca948ecaf1eac71ab462ce88fc5eba00f95e319ed24a9108f2c45855c719a648",
+            "179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63",
+            "f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e",
+            "09:31:00–09:31:25 UTC", "23 public assets", "320/390/1280 px",
+            "350 daily title-scoped request counts", "25 October–28 November 2026 UTC",
+            "retrieved 1 December 14:25:53 UTC", "not independently authenticated",
+            "not a continuous availability or freshness guarantee",
+        ):
+            self.assertIn(expected, section)
 
     def test_dated_downloads_precede_reproduction_instructions(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
