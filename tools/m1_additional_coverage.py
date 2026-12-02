@@ -13,10 +13,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / 'examples/m1_curated_additional_10_enru.json'
-# Minimum accepted publication boundary: #377, immutable gh-pages 0155d346434566b5dc93e75788b8dbddab4e8a46,
-# release-manifest.json auxiliary_additional_refresh. This is a fixed reviewed
-# floor, not a live pointer or a replacement for the retained source cohort.
-PUBLISHED_REFRESH_FLOOR = ('2026-11-26', '2026-11-29T15:19:59Z')
+# Minimum accepted publication boundary: #385/#389, immutable gh-pages
+# ec89e1f3d0482f8ab851f4cf0db617d0137ff63e, release-manifest.json
+# auxiliary_additional_nov28 (blob f38da4b0d6eb9a42390992f7fbc27bb72af7786f).
+# Fixed reviewed floor, not a live pointer or a replacement for the retained cohort.
+PUBLISHED_REFRESH_FLOOR = ('2026-11-28', '2026-12-01T14:25:53Z')
 
 
 def require(condition, message):
