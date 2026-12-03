@@ -116,18 +116,36 @@ def display_share(value):
         return f'{Decimal(f.numerator) / Decimal(f.denominator):.4f}'
 
 
+def metric_cell(label, value):
+    return (f'<td role="cell"><span class="mobile-label" aria-hidden="true">{label}</span>'
+            f'<span class="metric-value">{value}</span></td>')
+
+
+def latest_summary(report):
+    rows = []
+    for edition, data in report['editions'].items():
+        week = data['weeks'][-1]
+        rows.append(f'<span class="latest-edition"><strong>{edition.upper()}</strong>: '
+                    f'{week["title_views"]:,} title views · '
+                    f'{display_share(week["per_million_exact"])} per million</span>')
+    return ('<p class="latest-summary"><strong>Latest complete week · 23–29 November UTC</strong>'
+            + ''.join(rows) + '</p>')
+
+
 def render(report):
     sections = []
     for edition, row in report['editions'].items():
         key = f'detail-{edition}-wikipedia-{row["page_id"]}'
         body = ''.join(
-            f'<tr><th scope="row">{w["start"]} to {w["end"]}</th>'
-            f'<td>{w["title_views"]:,}</td><td>{format(w["edition_views"], ",") if w["edition_views"] is not None else "Unavailable"}</td>'
-            f'<td>{display_share(w["per_million_exact"])}</td></tr>' for w in row['weeks'])
+            f'<tr role="row"><th scope="row" role="rowheader">{w["start"]} to {w["end"]}</th>'
+            + metric_cell('Title views', f'{w["title_views"]:,}')
+            + metric_cell('Edition views', format(w["edition_views"], ",") if w["edition_views"] is not None else "Unavailable")
+            + metric_cell('Per million', display_share(w["per_million_exact"])) + '</tr>' for w in row['weeks'])
         sections.append(f'<section><h2><span lang="{edition}">{escape(row["title"])}</span> · {edition.upper()}</h2>'
-                        '<table><caption>Five complete UTC weeks</caption><thead><tr>'
-                        '<th scope="col">Week</th><th scope="col">Title views</th><th scope="col">Edition views</th>'
-                        '<th scope="col">Per million</th></tr></thead><tbody>' + body + '</tbody></table>'
+                        '<table role="table"><caption>Five complete UTC weeks</caption><thead role="rowgroup"><tr role="row">'
+                        '<th scope="col" role="columnheader">Week</th><th scope="col" role="columnheader">Title views</th>'
+                        '<th scope="col" role="columnheader">Edition views</th><th scope="col" role="columnheader">Per million</th>'
+                        '</tr></thead><tbody role="rowgroup">' + body + '</tbody></table>'
                         f'<p><a href="{ROUTE}#{key}">Exact title history</a> · '
                         f'<a href="{endpoint(edition)}">Aggregate source endpoint</a></p>'
                         f'<p>Aggregate input SHA-256: <code>{row["aggregate_sha256"] or "Unavailable"}</code></p></section>')
@@ -136,8 +154,19 @@ def render(report):
             'main{max-width:60rem;margin:auto;padding:.75rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:.65rem;margin:1rem 0}'
             'table{width:100%;border-collapse:collapse;font-size:.85rem;table-layout:fixed;font-variant-numeric:tabular-nums}'
             'th,td{text-align:left;overflow-wrap:anywhere;padding:.35rem .15rem;border-bottom:1px solid #bbcbd9}'
+            '.metric-value{display:inline-block;white-space:nowrap;overflow-wrap:normal;max-width:100%}'
+            '.mobile-label{display:none}.latest-summary{padding:.75rem;background:white;border-left:4px solid #164c85}'
+            '.latest-edition{display:block;margin-top:.25rem}'
+            '@media(max-width:600px){table,caption,tbody{display:block}'
+            'thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}'
+            'tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .5rem;'
+            'border-bottom:1px solid #bbcbd9;padding:.35rem 0}'
+            'tbody th,tbody td:last-child{grid-column:1/-1}'
+            'tbody th,tbody td{display:block;border:0;overflow-wrap:normal;padding:.2rem .1rem}'
+            '.mobile-label{display:block;font-size:.75rem;font-weight:600;color:#40566c}}'
             'a{color:#164c85}a:focus-visible{outline:3px solid #164c85;outline-offset:3px}code{overflow-wrap:anywhere}</style><main>'
-            '<h1>How much of each Wikipedia edition’s attention?</h1><p>26 October–29 November 2026 UTC · one selected title pair · historical diagnostic, not published by this tool.</p>'
+            '<h1>Compare Wikipedia attention by edition</h1><p>26 October–29 November 2026 UTC · one selected title pair · historical diagnostic.</p>'
+            + latest_summary(report) +
             '<p>Per million = sum of title views divided by sum of edition-wide views × 1,000,000. '
             'Both use all-access, user, daily counts. Supplied aggregate inputs are not independently authenticated. '
             'Missing basis is unavailable, not zero. These are title-scoped requests, not unique readers, countries, reading language, causes or lifecycle labels.</p>'
