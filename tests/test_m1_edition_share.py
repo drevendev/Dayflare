@@ -60,6 +60,34 @@ class EditionShareTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             share.aggregate(encoded(doc), 'en')
 
+    def test_duplicate_json_members_are_rejected_before_validation(self):
+        valid = encoded(body())
+        cases = [
+            (b'"views": 1000', b'"views": 0, "views": 1000'),
+            (b'"views": 1000', b'"views": 2000, "views": 1000'),
+            (b'"views": 1000', b'"views": 1000, "views": 1000'),
+            (b'"project": "en.wikipedia"', b'"project": "ru.wikipedia", "project": "en.wikipedia"'),
+            (b'"items": [', b'"items": [], "items": ['),
+            (b'"views": 1000', b'"views": 0, "vie\\u0077s": 1000'),
+            (b'"views": 1000', b'"metadata": {"x": 1, "x": 2}, "views": 1000'),
+        ]
+        for original, duplicate in cases:
+            with self.subTest(duplicate=duplicate):
+                raw = valid.replace(original, duplicate, 1)
+                self.assertNotEqual(raw, valid)
+                self.assertEqual(share.aggregate(valid, 'en'), [1000] * 35)
+                with self.assertRaisesRegex(ValueError, 'duplicate JSON object key'):
+                    share.aggregate(raw, 'en')
+                with self.assertRaisesRegex(ValueError, 'duplicate JSON object key'):
+                    share.compare(self.titles, {'en': raw})
+
+    def test_unique_escaped_key_and_nested_members_remain_valid(self):
+        valid = encoded(body())
+        alternate = valid.replace(b'"views": 1000',
+                                  b'"metadata": {"views": 2}, "vie\\u0077s": 1000', 1)
+        self.assertNotEqual(alternate, valid)
+        self.assertEqual(share.aggregate(alternate, 'en'), share.aggregate(valid, 'en'))
+
     def test_reordered_aggregate_is_keyed_by_date(self):
         doc = body(values=list(range(100, 135)))
         doc['items'].reverse()

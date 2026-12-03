@@ -38,10 +38,19 @@ def extract(raw):
     return result
 
 
+def _unique_members(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate JSON object key')
+        result[key] = value
+    return result
+
+
 def aggregate(raw, edition):
     if len(raw) > 1024 * 1024:
         raise ValueError('aggregate input exceeds 1 MiB')
-    doc = json.loads(raw)
+    doc = json.loads(raw, object_pairs_hook=_unique_members)
     if not isinstance(doc, dict) or not isinstance(doc.get('items'), list):
         raise ValueError('aggregate items missing')
     rows = doc['items']
