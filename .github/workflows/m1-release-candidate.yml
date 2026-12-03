@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 25
+              assert type(expected) is dict and len(expected) == 26
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -141,6 +141,13 @@ jobs:
               assert expected[weekday["atlas_route"]] == weekday["source_html_sha256"]
               assert files["index.html"].count(b'id="open-weekday-10" href="weekday-10-2026-11-28.html"') == 1
               assert files["index.html"].count(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Three separately dated diagnostics; not a trend forecast.') == 1
+              edition_share = {"route":"edition-share-2026-11-29.html","html_sha256":"8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b","source_revision":"66f1ad1af28cf372d22c2ec8a52d6f6488b61a39","atlas_route":"dayflare-10-2026-11-29.html","source_html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","diagnostic_version":"edition-share-weekly-v1","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_utc":"2026-12-03T19:22:50.572361+00:00","title_histories":2,"title_daily_observations":70,"aggregate_daily_observations":70,"source_receipt_sha256":"0c5c8d761613d78103d26e688b439da6f91384cfbee9f2e43e799ed78f9dbf72","report_json_sha256":"5a9806d95c5f9ac6b9138783b6630d78ab390ac3e4568c72e36f1c648349e9a0","evidence_run":47184291221,"source_artifact":15763702503,"browser_artifact":15764558210,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
+              assert manifest["auxiliary_edition_share"] == edition_share
+              assert expected[edition_share["route"]] == edition_share["html_sha256"] == sha(files[edition_share["route"]])
+              assert len(files[edition_share["route"]]) == 8746
+              assert expected[edition_share["atlas_route"]] == edition_share["source_html_sha256"]
+              assert files["index.html"].count(b'id="open-edition-share" href="edition-share-2026-11-29.html"') == 1
+              assert files["index.html"].count(b'id="open-edition-share"') == 1
               for name, content in files.items():
                   if name == "release-manifest.json":
                       continue
@@ -313,7 +320,7 @@ jobs:
           altered['auxiliary_additional_nov29']["daily_observations"] = 349
           changed_receipt["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed Nov 29 manifest receipt", changed_receipt)
-          print("PRE_REVIEW_ONLY: root 25/25, locally bound 20/700 M1, six reader pins")
+          print("PRE_REVIEW_ONLY: root 26/26, locally bound 20/700 M1, six reader pins")
           for route, panel in (("sensitivity-10-2026-11-24.html", 10), ("sensitivity-19-2026-11-23.html", 19)):
               corrupt_diagnostic = dict(files)
               corrupt_diagnostic[route] += b"\n"
@@ -337,7 +344,19 @@ jobs:
           changed_weekday = dict(files)
           changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong weekday diagnostic metadata", changed_weekday)
-          print("PASS: 36 fail-closed negative controls including exact Nov 29 and weekday bytes, metadata, CTA and diagnostic introduction")
+          corrupt_share = dict(files)
+          corrupt_share["edition-share-2026-11-29.html"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["edition-share-2026-11-29.html"] = sha(corrupt_share["edition-share-2026-11-29.html"])
+          corrupt_share["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed edition-share reader with rehashed inventory", corrupt_share)
+          must_reject("broken edition-share CTA", changed_hero(b'id="open-edition-share"', b'id="broken-edition-share"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_edition_share"]["aggregate_daily_observations"] = 69
+          corrupt_share = dict(files)
+          corrupt_share["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed edition-share metadata", corrupt_share)
+          print("PASS: 39 fail-closed negative controls including existing release checks and edition-share bytes, CTA and metadata")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1528,6 +1547,73 @@ jobs:
               server.shutdown()
               thread.join(timeout=5)
           print("PASS: compact archive size, exact link order, no-JS keyboard and retained destination")
+          PY
+      - name: Verify exact edition-share report from actual root
+        shell: bash
+        run: |
+          python - <<'PY'
+          from functools import partial
+          from hashlib import sha256
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          import threading
+          from playwright.sync_api import sync_playwright
+
+          route = "edition-share-2026-11-29.html"
+          pin = "8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b"
+          expected = ["9,023","1,331,343,547","6.7774","8,222","1,346,054,603","6.1082","8,970","1,343,281,978","6.6777","7,939","1,281,915,052","6.1931","8,942","1,255,704,842","7.1211","6,973","119,186,537","58.5049","5,944","120,188,256","49.4557","5,053","116,948,420","43.2071","4,947","112,844,588","43.8391","5,804","111,859,051","51.8867"]
+          handler = partial(SimpleHTTPRequestHandler, directory=str(Path("release").resolve()))
+          server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch(headless=True)
+                  for width, height in ((320,700),(390,844),(1280,850)):
+                      context = browser.new_context(viewport={"width":width,"height":height},
+                                                    java_script_enabled=False, reduced_motion="reduce")
+                      page = context.new_page()
+                      url = f"http://127.0.0.1:{server.server_port}/"
+                      response = page.goto(url, wait_until="load")
+                      assert response and response.status == 200
+                      link = page.locator("#open-edition-share")
+                      assert link.count() == 1 and link.is_visible() and link.get_attribute("href") == route
+                      page.locator("#open-niche-atlas").focus()
+                      page.keyboard.press("Tab")
+                      assert link.evaluate("el => el === document.activeElement && el.matches(':focus-visible')")
+                      assert link.evaluate("""el => {
+                          const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+                          return r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth &&
+                                 el.scrollWidth<=el.clientWidth && s.outlineStyle!=='none' &&
+                                 parseFloat(s.outlineWidth)>=2;
+                      }""")
+                      assert page.evaluate("document.documentElement.scrollWidth") <= width
+                      page.locator("#edition-share-entry").screenshot(path=f"m1-runtime-screenshots/edition-share-entry-{width}.png")
+                      with page.expect_navigation(wait_until="load") as nav:
+                          page.keyboard.press("Enter")
+                      response = nav.value
+                      assert response and response.status == 200 and page.url == url+route
+                      assert sha256(response.body()).hexdigest() == pin
+                      assert page.locator(".metric-value").all_inner_texts() == expected
+                      assert page.locator("tbody tr").count() == 10
+                      assert page.locator(".latest-summary").is_visible()
+                      assert "7.1211" in page.locator(".latest-summary").inner_text()
+                      assert "51.8867" in page.locator(".latest-summary").inner_text()
+                      assert page.evaluate("document.documentElement.scrollWidth") <= width
+                      assert page.locator(".metric-value").evaluate_all("""els => els.every(el => {
+                          const r=el.getBoundingClientRect();
+                          return el.scrollWidth<=el.clientWidth && r.left>=0 && r.right<=innerWidth;
+                      })""")
+                      page.screenshot(path=f"m1-runtime-screenshots/edition-share-report-{width}.png")
+                      assert page.locator("a").count() == 5
+                      page.keyboard.press("Tab")
+                      assert page.locator("a").first.evaluate("el => el === document.activeElement && el.matches(':focus-visible')")
+                      context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              thread.join(timeout=5)
+          print("PASS: exact edition-share report, 10 rows/30 values, no-JS root link and keyboard at 320/390/1280")
           PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
