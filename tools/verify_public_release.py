@@ -65,6 +65,10 @@ LATEST_ATLAS = 'dayflare-10-2026-11-28.html'
 LATEST_DIAGNOSTIC = 'weekday-10-2026-11-28.html'
 # Exact #393 deployed tree; retain the earlier #388 admission unchanged.
 NOV29_MANIFEST_SHA256 = '9e52fb1f7843baa5b55ff0c05ed8f903f43b8acd1b0d04dd4855e05fd9e51605'
+# Exact #397 compact archive: same inventory and historical receipts, new CSS only.
+COMPACT_MANIFEST_SHA256 = 'b91b3a69b56819f129ee9b23414a54f4f665c1756594c1c71c89f1e2de3cd3e5'
+COMPACT_CSS_SHA256 = 'b1ae3a00d7f42bc149c0c2928da920475523e227c567f53f53e78787909cfa51'
+COMPACT_ROOT_SHA256 = 'a02caca7582e75578a9d39680eb5a3ebb21e1de2b30ea11ae73ceb05f336be5c'
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -192,7 +196,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    nov29 = expected_manifest_sha256 == NOV29_MANIFEST_SHA256
+    compact = expected_manifest_sha256 == COMPACT_MANIFEST_SHA256
+    nov29 = compact or expected_manifest_sha256 == NOV29_MANIFEST_SHA256
     latest = nov29 or expected_manifest_sha256 == LATEST_MANIFEST_SHA256
     v2 = latest or expected_manifest_sha256 == V2_MANIFEST_SHA256
     expected_assets = REQUIRED_ASSETS | ({V2_ROUTE} if v2 else set())
@@ -239,6 +244,9 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or inconsistent reviewed Nov 29 receipt')
     elif 'auxiliary_additional_nov29' in manifest:
         raise VerificationError('Unexpected Nov 29 receipt')
+    if compact and (assets['styles.css'] != COMPACT_CSS_SHA256
+                    or assets['index.html'] != COMPACT_ROOT_SHA256):
+        raise VerificationError('Missing or changed compact archive root/CSS pin')
     return assets
 
 

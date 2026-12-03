@@ -15,7 +15,9 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          LATEST_MANIFEST_SHA256, LATEST_ROUTE_PINS,
                                          LATEST_ATLAS, LATEST_DIAGNOSTIC,
                                          NOV29_MANIFEST_SHA256, NOV29_ROUTE,
-                                         NOV29_SHA256, NOV29_RECEIPT)
+                                         NOV29_SHA256, NOV29_RECEIPT,
+                                         COMPACT_MANIFEST_SHA256, COMPACT_CSS_SHA256,
+                                         COMPACT_ROOT_SHA256)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -188,6 +190,28 @@ class PublicReleaseVerifierTests(unittest.TestCase):
             changed['files_sha256'][path] = '0' * 64
             with self.subTest(path=path), self.assertRaises(VerificationError):
                 validate_niche_inventory(changed, NOV29_MANIFEST_SHA256)
+
+        # #397 changes no historical inventory entries. The exact new root/CSS
+        # pins must be present in addition to the unchanged Nov 29 receipt.
+        compact = copy.deepcopy(new)
+        compact['files_sha256']['styles.css'] = COMPACT_CSS_SHA256
+        compact['files_sha256']['index.html'] = COMPACT_ROOT_SHA256
+        self.assertEqual(len(validate_niche_inventory(compact, COMPACT_MANIFEST_SHA256)), 25)
+        for path in ('styles.css', 'index.html', NOV29_ROUTE, LATEST_ATLAS, V2_ROUTE):
+            changed = copy.deepcopy(compact)
+            changed['files_sha256'][path] = '0' * 64
+            with self.subTest(compact_path=path), self.assertRaises(VerificationError):
+                validate_niche_inventory(changed, COMPACT_MANIFEST_SHA256)
+        changed = copy.deepcopy(compact)
+        changed['files_sha256']['styles.css'] = '47ba5672a5f4056683c7bdab17ec45e1f3ad3fd6a74762dbb43595f29f7c9e9e'
+        with self.assertRaisesRegex(VerificationError, 'compact archive root/CSS pin'):
+            validate_niche_inventory(changed, COMPACT_MANIFEST_SHA256)
+        changed = copy.deepcopy(compact)
+        changed['auxiliary_additional_nov29']['daily_observations'] = 349
+        with self.assertRaisesRegex(VerificationError, 'Nov 29 receipt'):
+            validate_niche_inventory(changed, COMPACT_MANIFEST_SHA256)
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(compact, '0' * 64)
 
     def test_exact_candidate_and_subdirectory(self):
         with served(self.files) as url:

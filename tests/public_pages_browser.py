@@ -18,6 +18,8 @@ from tools.verify_public_release import (
     verify, V2_MANIFEST_SHA256, V2_ROUTE, V2_SHA256,
     LATEST_MANIFEST_SHA256, LATEST_ROUTE_PINS, LATEST_ATLAS, LATEST_DIAGNOSTIC,
     NOV29_MANIFEST_SHA256, NOV29_ROUTE, NOV29_SHA256, NOV29_RECEIPT,
+    COMPACT_MANIFEST_SHA256, COMPACT_CSS_SHA256, COMPACT_ROOT_SHA256,
+    NICHE_ROUTE, NICHE_SHA256,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -197,6 +199,80 @@ def latest_journey(browser, address, width, *, nov29=False):
     return {'width': width, 'screenshots': shots, 'csv_sha256': sha256(raw).hexdigest()}
 
 
+def compact_archive_journey(browser, address, width):
+    """Check the actual served compact layout, including the browser-loaded CSS."""
+    routes = [
+        NOV29_ROUTE, LATEST_ATLAS, 'dayflare-10-2026-11-26.html',
+        V2_ROUTE, 'dayflare-10-2026-11-24.html', NICHE_ROUTE,
+    ]
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    with browser.new_context(viewport={'width': width, 'height': height},
+                             java_script_enabled=False, reduced_motion='reduce',
+                             service_workers='block') as context:
+        page = context.new_page()
+        css_url = urljoin(address, 'styles.css')
+        with page.expect_response(lambda response: response.url == css_url) as css:
+            response = page.goto(address, wait_until='load')
+        assert response and response.status == 200 and response.url == address
+        assert response.headers['content-type'].startswith('text/html')
+        assert sha256(response.body()).hexdigest() == COMPACT_ROOT_SHA256
+        assert css.value.status == 200
+        assert css.value.headers['content-type'].startswith('text/css')
+        assert sha256(css.value.body()).hexdigest() == COMPACT_CSS_SHA256
+        links = page.locator('#dated-niche-entry > a.hero-explore')
+        assert links.count() == 6
+        assert [a.get_attribute('href') for a in links.all()] == routes
+        assert all(a.is_visible() and 'not live' in a.inner_text() for a in links.all())
+        # Same actual-root comparison as the independently accepted #397 gate.
+        # Delete only the compact rule temporarily, then restore before interaction.
+        sizes = page.evaluate("""() => {
+            const group = document.querySelector('#dated-niche-entry');
+            const sheet = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css'));
+            const marker = '#dated-niche-entry > a.hero-explore:not(#open-additional-nov29)';
+            const matches = [...sheet.cssRules].map((r,i) => [r,i]).filter(([r]) =>
+                r.conditionText && r.cssText.includes(marker));
+            if (matches.length !== 1) throw Error('missing/ambiguous compact CSS rule');
+            const [rule,index] = matches[0], saved = rule.cssText;
+            const current = group.getBoundingClientRect().height;
+            const first = group.firstElementChild.getBoundingClientRect().height;
+            sheet.deleteRule(index);
+            const previous = group.getBoundingClientRect().height;
+            const previousFirst = group.firstElementChild.getBoundingClientRect().height;
+            sheet.insertRule(saved,index);
+            return {current,previous,first,previousFirst};
+        }""")
+        assert abs(sizes['first'] - sizes['previousFirst']) < 1, sizes
+        if width <= 580:
+            assert sizes['previous'] - sizes['current'] >= 60, (width, sizes)
+        else:
+            assert abs(sizes['previous'] - sizes['current']) < 1, sizes
+        assert page.evaluate('document.documentElement.scrollWidth') <= width
+        links.first.focus()
+        for i, link in enumerate(links.all()):
+            if i:
+                page.keyboard.press('Tab')
+            assert link.evaluate("el => el === document.activeElement && el.matches(':focus-visible')")
+            assert link.evaluate("""el => {
+                const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+                return r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth &&
+                       el.scrollWidth<=el.clientWidth && s.outlineStyle!=='none' &&
+                       parseFloat(s.outlineWidth)>=2;
+            }""")
+        group = page.locator('#dated-niche-entry')
+        group.scroll_into_view_if_needed()
+        path = OUT / f'compact-archive-{width}.png'
+        group.screenshot(path=str(path))
+        assert page.locator('#source-feedback').get_attribute('href') == 'https://github.com/drevendev/Dayflare'
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        assert nav.value and nav.value.status == 200 and page.url == urljoin(address, NICHE_ROUTE)
+        assert nav.value.headers['content-type'].startswith('text/html')
+        assert sha256(nav.value.body()).hexdigest() == NICHE_SHA256
+        return {'width': width, 'height': height, 'sizes': sizes, 'routes': routes,
+                'root_sha256': COMPACT_ROOT_SHA256, 'css_sha256': COMPACT_CSS_SHA256,
+                'screenshots': [{'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()}]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-manifest-sha256", required=True)
@@ -213,6 +289,7 @@ def main():
         "versioned_journeys": [],
         "latest_journeys": [],
         "nov29_journeys": [],
+        "compact_archive_journeys": [],
     }
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
@@ -221,14 +298,18 @@ def main():
             try:
                 for width in (320, 390, 1280):
                     receipt["journeys"].append(dated.journey(browser, BASE, width))
-                    if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256):
+                    if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256,
+                                                        NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256):
                         receipt["versioned_journeys"].append(dated.candidate_journey(
                             browser, BASE, width, V2_SHA256, route=V2_ROUTE,
                             entry_selector="#open-niche-edition"))
-                    if args.expected_manifest_sha256 in (LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256):
+                    if args.expected_manifest_sha256 in (LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256,
+                                                        COMPACT_MANIFEST_SHA256):
                         receipt["latest_journeys"].append(latest_journey(browser, BASE, width))
-                    if args.expected_manifest_sha256 == NOV29_MANIFEST_SHA256:
+                    if args.expected_manifest_sha256 in (NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256):
                         receipt["nov29_journeys"].append(latest_journey(browser, BASE, width, nov29=True))
+                    if args.expected_manifest_sha256 == COMPACT_MANIFEST_SHA256:
+                        receipt["compact_archive_journeys"].append(compact_archive_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))
