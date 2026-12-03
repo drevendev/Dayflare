@@ -1444,6 +1444,91 @@ jobs:
                   finally: browser.close()
           (out/'weekday-release-receipt.json').write_text(json.dumps({'scope':'LOCAL_HTTP_NOT_PUBLISHED','receipts':receipts},indent=2)+'\n',encoding='utf-8')
           PY
+      - name: Verify compact mobile archive navigation without JavaScript
+        shell: bash
+        run: |
+          python - <<'PY'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          import threading
+          from playwright.sync_api import sync_playwright
+
+          routes = [
+              "dayflare-10-2026-11-29.html",
+              "dayflare-10-2026-11-28.html",
+              "dayflare-10-2026-11-26.html",
+              "dayflare-19-2026-11-23-v2.html",
+              "dayflare-10-2026-11-24.html",
+              "dayflare-19-2026-11-23-summary.html",
+          ]
+          handler = partial(SimpleHTTPRequestHandler, directory=str(Path("release").resolve()))
+          server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch(headless=True)
+                  for width, height in ((320,700),(390,844),(1280,850)):
+                      context = browser.new_context(viewport={"width":width,"height":height},
+                                                    java_script_enabled=False, reduced_motion="reduce")
+                      page = context.new_page()
+                      url = f"http://127.0.0.1:{server.server_port}/"
+                      response = page.goto(url, wait_until="load")
+                      assert response and response.status == 200
+                      links = page.locator("#dated-niche-entry > a.hero-explore")
+                      assert links.count() == 6
+                      assert [a.get_attribute("href") for a in links.all()] == routes
+                      assert all(a.is_visible() and "not live" in a.inner_text() for a in links.all())
+                      # Remove only the new mobile CSS rule to measure the previous layout
+                      # against the same actual root, content and viewport, then restore it.
+                      sizes = page.evaluate("""() => {
+                          const group = document.querySelector('#dated-niche-entry');
+                          const sheet = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css'));
+                          const marker = '#dated-niche-entry > a.hero-explore:not(#open-additional-nov29)';
+                          const matches = [...sheet.cssRules].map((r,i) => [r,i]).filter(([r]) =>
+                              r.conditionText && r.cssText.includes(marker));
+                          if (matches.length !== 1) throw Error('missing/ambiguous compact CSS rule');
+                          const [rule,index] = matches[0], saved = rule.cssText;
+                          const current = group.getBoundingClientRect().height;
+                          const first = group.firstElementChild.getBoundingClientRect().height;
+                          sheet.deleteRule(index);
+                          const previous = group.getBoundingClientRect().height;
+                          const previousFirst = group.firstElementChild.getBoundingClientRect().height;
+                          sheet.insertRule(saved,index);
+                          return {current,previous,first,previousFirst};
+                      }""")
+                      assert abs(sizes["first"]-sizes["previousFirst"]) < 1, sizes
+                      if width <= 580:
+                          assert sizes["previous"]-sizes["current"] >= 60, (width,sizes)
+                      else:
+                          assert abs(sizes["previous"]-sizes["current"]) < 1, sizes
+                      assert page.evaluate("document.documentElement.scrollWidth") <= width
+                      links.first.focus()
+                      for i, link in enumerate(links.all()):
+                          if i:
+                              page.keyboard.press("Tab")
+                          assert link.evaluate("el => el === document.activeElement && el.matches(':focus-visible')")
+                          assert link.evaluate("""el => {
+                              const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+                              return r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth &&
+                                     el.scrollWidth<=el.clientWidth && s.outlineStyle!=='none' &&
+                                     parseFloat(s.outlineWidth)>=2;
+                          }""")
+                      page.locator("#dated-niche-entry").scroll_into_view_if_needed()
+                      page.locator("#dated-niche-entry").screenshot(path=f"m1-runtime-screenshots/compact-archive-{width}.png")
+                      assert page.locator('#source-feedback').get_attribute('href') == 'https://github.com/drevendev/Dayflare'
+                      with page.expect_navigation(wait_until="load") as nav:
+                          page.keyboard.press("Enter")
+                      assert nav.value and nav.value.status == 200 and page.url == url+routes[-1]
+                      print(width, sizes)
+                      context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              thread.join(timeout=5)
+          print("PASS: compact archive size, exact link order, no-JS keyboard and retained destination")
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:

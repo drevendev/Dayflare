@@ -124,3 +124,21 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 #open-baseline-19 small,#open-baseline-10 small,#open-weekday-10 small{font-size:.85rem;line-height:1.45}
 #open-baseline-19:focus-visible,#open-baseline-10:focus-visible,#open-weekday-10:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @media(max-width:580px){#open-baseline-19,#open-baseline-10,#open-weekday-10{width:100%}}
+
+/* Compact archive navigation on the maintained landing only. All dates,
+   scope descriptions and native links stay visible, including without JS. */
+@media(max-width:580px){
+  #dated-niche-entry > a.hero-explore:not(#open-additional-nov29){
+    width:100%;padding:8px 12px;gap:4px;
+    background:var(--surface);color:var(--ink);border-color:#8f9c91;
+  }
+  #dated-niche-entry > a.hero-explore:not(#open-additional-nov29) strong{
+    font-size:1rem;line-height:1.25;
+  }
+  #dated-niche-entry > a.hero-explore:not(#open-additional-nov29) small{
+    font-size:.8rem;line-height:1.35;color:var(--muted);
+  }
+  #dated-niche-entry > a.hero-explore:not(#open-additional-nov29):hover{
+    background:var(--soft);border-color:var(--ink);
+  }
+}
