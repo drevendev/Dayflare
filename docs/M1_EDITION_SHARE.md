@@ -35,3 +35,19 @@ real aggregate responses, reconcile all 70 title days and 70 denominator days,
 inspect real 320/390/1280 browser layouts, keyboard and source links. Only then
 consider a separately reviewed historical Pages route; no existing release gate
 changes. D02 remains PARTIAL.
+
+## Accepted-master evidence job
+
+The proposed `m1-edition-share-evidence.yml` is read-only and has no schedule.
+On an accepted master change to the diagnostic/evidence files (or explicit master
+manual dispatch), the fixed Nov 29 reader is checked out by immutable commit.
+Four sequential Wikimedia GETs use the existing bounded, identified transport;
+new title responses must equal all 70 retained title days, and both aggregate
+responses must provide 70 complete positive-denominator days. Any mismatch fails
+closed without replacing historical bytes. The two CLI formats are built twice;
+weekly totals and exact ratios are independently reduced from the validated rows.
+Source artifacts retain decoded original bodies, transport metadata and output
+hashes before the separate Chromium check, for 30 days. Browser acceptance covers
+320/390/1280 widths, exact table values, no JavaScript, keyboard source links and
+missing RU basis. This is runtime-reported local HTTP evidence, not publication.
+Independent artifact and screenshot inspection precedes any Pages release.

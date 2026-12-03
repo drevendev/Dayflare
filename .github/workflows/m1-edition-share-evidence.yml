@@ -1,0 +1,63 @@
+# Fixed historical evidence, no schedule or deployment.
+name: M1 Nov 29 edition-share evidence (unpublished)
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/m1-edition-share-evidence.yml
+      - tools/m1_edition_share_evidence.py
+      - tools/m1_edition_share.py
+      - tests/m1/browser_edition_share.py
+      - tests/test_m1_edition_share_evidence.py
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: m1-edition-share-evidence
+  cancel-in-progress: false
+jobs:
+  evidence:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Run existing and evidence-specific offline regressions
+        run: python -m unittest discover -s tests -p 'test_m1_edition_share*.py' -v
+      - name: Checkout exact immutable Nov 29 reader
+        uses: actions/checkout@v6
+        with:
+          ref: 09557600bf8d778af764bcd2469388523a254375
+          path: artifacts/pinned-nov29-reader
+          persist-credentials: false
+          sparse-checkout: dayflare-10-2026-11-29.html
+          sparse-checkout-cone-mode: false
+      - name: Collect and reconcile four bounded historical series
+        run: |
+          python -m tools.m1_edition_share_evidence artifacts/pinned-nov29-reader/dayflare-10-2026-11-29.html artifacts/edition-share
+      - name: Retain validated source and deterministic CLI output before browser checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-edition-share-source-${{ github.sha }}-${{ github.run_attempt }}
+          path: artifacts/edition-share/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Install pinned Chromium
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Exercise actual historical report and missing-basis state
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_edition_share.py artifacts/edition-share
+      - name: Retain browser-checked candidate for independent inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-edition-share-browser-${{ github.sha }}-${{ github.run_attempt }}
+          path: artifacts/edition-share/
+          if-no-files-found: error
+          retention-days: 30
