@@ -26,7 +26,9 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-10-2026-11-28.html",
+                         [HOSTED, HOSTED + "dayflare-10-2026-11-29.html",
+                          HOSTED + "dayflare-10-2026-11-29.html#detail-en-wikipedia-6644",
+                          HOSTED + "dayflare-10-2026-11-28.html",
                           HOSTED + "dayflare-10-2026-11-28.html#detail-en-wikipedia-6644",
                           HOSTED + "dayflare-10-2026-11-26.html",
                           HOSTED + "dayflare-10-2026-11-24.html",
@@ -37,6 +39,8 @@ class VisitorQuickstartTests(unittest.TestCase):
                           HOSTED + "weekday-10-2026-11-28.html"])
         self.assertIn("No installation or download required", section)
         self.assertIn("350 daily request counts across ten selected", section)
+        self.assertIn("26 October–29 November 2026 UTC", section)
+        self.assertIn("5,745 requests on 23–29 November, versus 3,348", section)
         self.assertIn("25 October–28 November 2026 UTC", section)
         self.assertIn("5,633 requests on 22–28 November, versus 3,316", section)
         self.assertIn("23 October–26 November 2026 UTC", section)
@@ -81,6 +85,21 @@ class VisitorQuickstartTests(unittest.TestCase):
             "09:31:00–09:31:25 UTC", "23 public assets", "320/390/1280 px",
             "350 daily title-scoped request counts", "25 October–28 November 2026 UTC",
             "retrieved 1 December 14:25:53 UTC", "not independently authenticated",
+            "not a continuous availability or freshness guarantee",
+        ):
+            self.assertIn(expected, section)
+
+    def test_nov29_public_receipt_is_dated_and_source_bound(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("**3 December 2026 — verified public Nov 29 atlas.**", 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            "09557600bf8d778af764bcd2469388523a254375", "47002450660",
+            "47019926579/job/143958764790", "15678557922",
+            "9e52fb1f7843baa5b55ff0c05ed8f903f43b8acd1b0d04dd4855e05fd9e51605",
+            "825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e",
+            "02:29:16–02:30:05 UTC", "24 public assets", "320/390/1280 px",
+            "350 daily title-scoped request counts", "26 October–29 November 2026 UTC",
+            "retrieved 2 December 14:26:41 UTC", "not independently authenticated",
             "not a continuous availability or freshness guarantee",
         ):
             self.assertIn(expected, section)
