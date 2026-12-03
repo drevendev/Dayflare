@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 24
+              assert type(expected) is dict and len(expected) == 25
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -114,10 +114,18 @@ jobs:
               assert expected[nov28_route] == nov28_pin
               assert len(files[nov28_route]) == 218790 and sha(files[nov28_route]) == nov28_pin
               assert manifest['auxiliary_additional_nov28'] == {"route":"dayflare-10-2026-11-28.html","html_sha256":"179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63","candidate_sha256":"49d9d1e546c7f269493b194eb86fc4bcdd04703f66a871ac48d03275a4fc38de","candidate_manifest_sha256":"95cb52c077a0ab900dcb0f58eeae3f0355b80720a071c9a6c119552d32e845a1","source_revision":"d14c3d896ef51533e9f866eb65655c0d6617b9cd","dataset_id":"run-20261201-142553-2bc1a4466fd7","method_version":"v0-empirical-35d","observation_window_utc":["2026-10-25","2026-11-28"],"retrieved_at":"2026-12-01T14:25:53Z","measured_series":10,"daily_observations":350,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
-              nov28_entry = '<a class="hero-explore" id="open-additional-nov28" href="dayflare-10-2026-11-28.html"><strong>Explore the latest 10-title atlas</strong><small class="niche-window">25 Oct–28 Nov 2026 UTC · 350 daily counts</small><small class="niche-scope">Five subject areas, EN/RU · historical snapshot, not live · same selection, later window.</small></a>'.encode("utf-8")
+              nov28_entry = '<a class="hero-explore" id="open-additional-nov28" href="dayflare-10-2026-11-28.html"><strong>Explore the 10-title atlas · 28 November</strong><small class="niche-window">25 Oct–28 Nov 2026 UTC · 350 daily counts</small><small class="niche-scope">Five subject areas, EN/RU · historical snapshot, not live · same selection, later window.</small></a>'.encode("utf-8")
               assert files["index.html"].count(nov28_entry) == 1
               assert files["index.html"].count(b'id="open-additional-nov28"') == 1
-              assert b'<div id="dated-niche-entry">' + nov28_entry in files["index.html"]
+              nov29_route = 'dayflare-10-2026-11-29.html'
+              nov29_pin = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
+              assert expected[nov29_route] == nov29_pin
+              assert len(files[nov29_route]) == 218679 and sha(files[nov29_route]) == nov29_pin
+              assert manifest['auxiliary_additional_nov29'] == {"route":"dayflare-10-2026-11-29.html","html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","candidate_sha256":"ec37370cd844033d6299fa72de1422886bec6234327412b280addacf1961a49c","candidate_manifest_sha256":"f109c8a2edc1d539a9d04ec09be8ea6f9084dbc26916d5787058c7d179ccd115","source_revision":"315bc7ca4049b21388b8c3c99804244c5f83769b","dataset_id":"run-20261202-142641-08edd1da53a4","method_version":"v0-empirical-35d","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_at":"2026-12-02T14:26:41Z","measured_series":10,"daily_observations":350,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
+              nov29_entry = '<a class="hero-explore" id="open-additional-nov29" href="dayflare-10-2026-11-29.html"><strong>Explore the latest 10-title atlas</strong><small class="niche-window">26 Oct–29 Nov 2026 UTC · 350 daily counts</small><small class="niche-scope">Five subject areas, EN/RU · historical snapshot, not live · same selection, later window.</small></a>'.encode("utf-8")
+              assert files["index.html"].count(nov29_entry) == 1
+              assert files["index.html"].count(b'id="open-additional-nov29"') == 1
+              assert b'<div id="dated-niche-entry">' + nov29_entry + nov28_entry in files["index.html"]
               diagnostic = {"source_revision":"1e604dde7629f77ec6f07d5432e9263253a9ebd8","diagnostic_version":"leave-one-prior-week-out-v1","panels":[{"route":"sensitivity-10-2026-11-24.html","html_sha256":"4e5fa29bc8c9a984ed969d071b2148efc08418be4d9ffe5df19bc0c51bafc627","source_csv_sha256":"d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6","atlas_route":"dayflare-10-2026-11-24.html","observation_window_utc":["2026-10-21","2026-11-24"],"title_histories":10,"direction_sensitive":0},{"route":"sensitivity-19-2026-11-23.html","html_sha256":"13ce6f45fcbd0848ea1d24a6376bf6cdefec096e19a630e3721c416a33ff6023","source_csv_sha256":"7099eeb63b7db35411f349a332b852f1371b8d1b44f6f6e164fed903dea8a79d","atlas_route":"dayflare-19-2026-11-23-v2.html","observation_window_utc":["2026-10-20","2026-11-23"],"title_histories":19,"direction_sensitive":4}]}
               assert manifest["auxiliary_baseline_diagnostic"] == diagnostic
               for panel in diagnostic["panels"]:
@@ -292,7 +300,20 @@ jobs:
           altered['auxiliary_additional_nov28']["daily_observations"] = 349
           changed_receipt["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed Nov 28 manifest receipt", changed_receipt)
-          print("PRE_REVIEW_ONLY: root 23/23, locally bound 20/700 M1, five reader pins")
+          changed_nov29 = dict(files)
+          changed_nov29['dayflare-10-2026-11-29.html'] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]['dayflare-10-2026-11-29.html'] = sha(changed_nov29['dayflare-10-2026-11-29.html'])
+          changed_nov29["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed Nov 29 reader with rehashed inventory", changed_nov29)
+          must_reject("broken Nov 29 CTA", changed_hero(b'id="open-additional-nov29"', b'id="broken-nov29"'))
+          must_reject("incorrect Nov 29 caption", changed_hero("26 Oct–29 Nov 2026 UTC".encode(), "26 Oct–30 Nov 2026 UTC".encode()))
+          changed_receipt = dict(files)
+          altered = parse(files["release-manifest.json"])
+          altered['auxiliary_additional_nov29']["daily_observations"] = 349
+          changed_receipt["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed Nov 29 manifest receipt", changed_receipt)
+          print("PRE_REVIEW_ONLY: root 25/25, locally bound 20/700 M1, six reader pins")
           for route, panel in (("sensitivity-10-2026-11-24.html", 10), ("sensitivity-19-2026-11-23.html", 19)):
               corrupt_diagnostic = dict(files)
               corrupt_diagnostic[route] += b"\n"
@@ -316,7 +337,7 @@ jobs:
           changed_weekday = dict(files)
           changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong weekday diagnostic metadata", changed_weekday)
-          print("PASS: 32 fail-closed negative controls including exact weekday bytes, metadata, CTA and diagnostic introduction")
+          print("PASS: 36 fail-closed negative controls including exact Nov 29 and weekday bytes, metadata, CTA and diagnostic introduction")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1001,7 +1022,7 @@ jobs:
                           const next = document.querySelector('#open-niche-edition').getBoundingClientRect();
                           return {display:s.display, direction:s.flexDirection, rects:el.getClientRects().length,
                                   width:r.width, height:r.height, left:r.left, right:r.right,
-                                  first:el.parentElement.firstElementChild.id==='open-additional-nov28' && el.previousElementSibling.id==='open-additional-nov28', before:r.top-el.previousElementSibling.getBoundingClientRect().bottom, after:next.top-r.bottom,
+                                  first:el.parentElement.firstElementChild.id==='open-additional-nov29' && el.previousElementSibling.id==='open-additional-nov28', before:r.top-el.previousElementSibling.getBoundingClientRect().bottom, after:next.top-r.bottom,
                                   childGaps:children.slice(1).map((c,i)=>c.top-children[i].bottom),
                                   childWidths:children.map(c=>c.width), childCount:children.length,
                                   focus:el.matches(':focus-visible'), outline:s.outlineStyle,
@@ -1108,7 +1129,7 @@ jobs:
                           const next = document.querySelector('#open-additional-refresh').getBoundingClientRect();
                           return {display:s.display, direction:s.flexDirection, rects:el.getClientRects().length,
                                   width:r.width, height:r.height, left:r.left, right:r.right,
-                                  first:el.parentElement.firstElementChild===el, before:r.top-parent.top, after:next.top-r.bottom,
+                                  first:el.parentElement.firstElementChild.id==='open-additional-nov29' && el.previousElementSibling.id==='open-additional-nov29', before:r.top-el.previousElementSibling.getBoundingClientRect().bottom, after:next.top-r.bottom,
                                   childGaps:children.slice(1).map((c,i)=>c.top-children[i].bottom),
                                   childWidths:children.map(c=>c.width), childCount:children.length,
                                   focus:el.matches(':focus-visible'), outline:s.outlineStyle,
@@ -1117,7 +1138,7 @@ jobs:
                       }''')
                       assert layout['display'] in ('flex','inline-flex') and layout['direction']=='column', layout
                       assert layout['rects']==1 and layout['height']>=44 and layout['width']>=44, layout
-                      assert layout['first'] and layout['before']>=0 and layout['after']>=8, layout
+                      assert layout['first'] and layout['before']>=8 and layout['after']>=8, layout
                       assert layout['childCount']==3 and all(g>=4 for g in layout['childGaps']), layout
                       assert all(0 < n <= layout['width'] for n in layout['childWidths']), layout
                       assert layout['focus'] and layout['outline']!='none' and layout['outlineWidth']>=2 and layout['outlineOffset']>=0, layout
@@ -1165,6 +1186,121 @@ jobs:
                       assert not errors,errors; receipts.append({'width':width,'entry_layout':layout,'fit':fit,'csv_sha256':sha256(raw).hexdigest(),'screenshots':shots}); context.close()
               finally: browser.close()
           (out/'additional-nov28-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
+          PY
+      - name: Exercise exact accepted Nov 29 refresh from actual release root
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          export ADDITIONAL_WORK="$work"
+          python - <<'PY'
+          import csv, io, json, os, shutil, sys
+          from hashlib import sha256
+          from pathlib import Path
+          from urllib.parse import parse_qs, urljoin, urlsplit
+          from playwright.sync_api import sync_playwright, expect
+          sys.path.insert(0, str(Path('dated-source/tests').resolve()))
+          import browser_dated_niche_pages as gate
+          root = Path(os.environ['ADDITIONAL_WORK'])
+          route = 'dayflare-10-2026-11-29.html'
+          pin = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
+          dataset = 'ec37370cd844033d6299fa72de1422886bec6234327412b280addacf1961a49c'
+          # Exact values recomputed from the accepted Nov 29 HTML, reconciled to source artifact 15615044635 by #392.
+          rows = {"detail-en-wikipedia-6644":[[3876,3295,3221,3348,5745],4847,2397],"detail-en-wikipedia-23579":[[3636,3372,3403,3342,3151],-473,-191],"detail-en-wikipedia-48193":[[4020,3602,3787,3721,3748],-12,27],"detail-en-wikipedia-333987":[[9023,8222,8970,7939,8942],692,1003],"detail-en-wikipedia-7239234":[[2361,2203,2976,2539,2252],-396,-287],"detail-ru-wikipedia-7817":[[807,921,903,873,762],-252,-111],"detail-ru-wikipedia-36225":[[6973,5944,5053,4947,5804],611,857],"detail-ru-wikipedia-83471":[[508,463,445,431,521],134,90],"detail-ru-wikipedia-149670":[[562,496,550,494,625],204,131],"detail-ru-wikipedia-1016844":[[213,232,280,252,252],20,0]}
+          assert {k for k, (_, d, s) in rows.items() if d*s < 0} == {'detail-en-wikipedia-48193'}
+          opposite = 'detail-en-wikipedia-48193'
+          left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
+          out = Path('m1-runtime-screenshots').resolve(); out.mkdir(exist_ok=True)
+          receipts = []
+          shutil.copytree('release', root/'Dayflare', ignore=shutil.ignore_patterns('.git','.github'))
+          with gate.server(root) as address, sync_playwright() as p:
+              browser = gate.launch_chromium(p)
+              try:
+                  for width in (320,390,1280):
+                      context = browser.new_context(viewport={'width':width,'height':844}, reduced_motion='reduce', service_workers='block', accept_downloads=True)
+                      page = context.new_page(); errors = []; shots = []
+                      page.on('pageerror', lambda e: errors.append(str(e)))
+                      def capture(name, locator):
+                          locator.scroll_into_view_if_needed()
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                          path = out/f'additional-nov29-{width}-{name}.png'; page.screenshot(path=str(path))
+                          shots.append({'file':path.name,'sha256':sha256(path.read_bytes()).hexdigest()})
+                      def visit(url):
+                          response=page.goto(url,wait_until='load'); assert response and response.status==200
+                          assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==pin
+                      def visible(selector):
+                          return set(page.locator(selector).evaluate_all('els => els.map(e => e.dataset.series)'))
+                      root_response=page.goto(address,wait_until='load'); assert root_response and root_response.status==200
+                      entry=page.locator('#open-additional-nov29'); expect(entry).to_be_visible()
+                      assert entry.get_attribute('href')==route and entry.bounding_box()['height']>=44
+                      assert '350 daily counts' in entry.inner_text() and '26 Oct–29 Nov 2026 UTC' in entry.inner_text() and 'not live' in entry.inner_text()
+                      assert entry.evaluate('el => el.scrollWidth <= el.clientWidth')
+                      entry.focus()
+                      page.keyboard.press('Shift+Tab'); page.keyboard.press('Tab'); expect(entry).to_be_focused()
+                      layout = entry.evaluate('''el => {
+                          const s = getComputedStyle(el), r = el.getBoundingClientRect();
+                          const children = [...el.children].map(c => c.getBoundingClientRect());
+                          const parent = el.parentElement.getBoundingClientRect();
+                          const next = document.querySelector('#open-additional-nov28').getBoundingClientRect();
+                          return {display:s.display, direction:s.flexDirection, rects:el.getClientRects().length,
+                                  width:r.width, height:r.height, left:r.left, right:r.right,
+                                  first:el.parentElement.firstElementChild===el, before:r.top-parent.top, after:next.top-r.bottom,
+                                  childGaps:children.slice(1).map((c,i)=>c.top-children[i].bottom),
+                                  childWidths:children.map(c=>c.width), childCount:children.length,
+                                  focus:el.matches(':focus-visible'), outline:s.outlineStyle,
+                                  outlineWidth:parseFloat(s.outlineWidth), outlineOffset:parseFloat(s.outlineOffset),
+                                  overflow:el.scrollWidth>el.clientWidth || document.documentElement.scrollWidth>innerWidth};
+                      }''')
+                      assert layout['display'] in ('flex','inline-flex') and layout['direction']=='column', layout
+                      assert layout['rects']==1 and layout['height']>=44 and layout['width']>=44, layout
+                      assert layout['first'] and layout['before']>=0 and layout['after']>=8, layout
+                      assert layout['childCount']==3 and all(g>=4 for g in layout['childGaps']), layout
+                      assert all(0 < n <= layout['width'] for n in layout['childWidths']), layout
+                      assert layout['focus'] and layout['outline']!='none' and layout['outlineWidth']>=2 and layout['outlineOffset']>=0, layout
+                      assert layout['left']>=0 and layout['right']<=width and not layout['overflow'], layout
+                      capture('entry',entry)
+                      with page.expect_navigation(wait_until='load') as nav: page.keyboard.press('Enter')
+                      assert nav.value.status==200 and nav.value.headers['content-type'].startswith('text/html')
+                      assert sha256(nav.value.body()).hexdigest()==pin and page.url==urljoin(address,route)
+                      warning=page.locator('.warning'); expect(warning).to_contain_text('HISTORICAL SNAPSHOT'); expect(warning).to_contain_text('UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED'); expect(warning).to_contain_text('not a live feed')
+                      assert visible('.card:not([hidden])')==set(rows)
+                      expect(page.locator('article .scroll tbody tr')).to_have_count(350)
+                      actual=page.locator('.card').evaluate_all('es => es.map(e => ({...e.dataset}))')
+                      assert {x['series']:(int(x['delta2']),int(x['weekStep'])) for x in actual}=={k:(d,s) for k,(_,d,s) in rows.items()}
+                      capture('all',warning)
+                      detail = page.locator('#detail-en-wikipedia-6644')
+                      expect(detail.locator('.metrics')).to_contain_text('5,745')
+                      expect(detail.locator('.metrics')).to_contain_text('3,321.5')
+                      expect(detail.locator('.metrics')).to_contain_text('+2,423.5')
+                      daily = detail.locator('#day-detail-en-wikipedia-6644-2026-11-29')
+                      expect(daily.locator('td')).to_have_text('590')
+                      capture('curling-chart',detail.locator('.daily-curve'))
+                      capture('curling-exact-day',daily)
+                      page.locator('#atlas-query').fill('no-matching-additional-test-123'); expect(page.locator('#atlas-empty')).to_be_visible(); capture('empty',page.locator('#atlas-empty'))
+                      page.locator('#atlas-filters button[type=reset]').click()
+                      selector=page.locator('#atlas-step-direction'); selector.focus(); selector.press('End'); expect(selector).to_have_value('opposite'); expect(selector).to_be_focused()
+                      assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')=={opposite}
+                      fit=selector.evaluate('''el => {const s=getComputedStyle(el), c=document.createElement('canvas').getContext('2d'); c.font=[s.fontStyle,s.fontWeight,s.fontSize,s.fontFamily].join(' '); return {text:el.selectedOptions[0].textContent, measured:c.measureText(el.selectedOptions[0].textContent).width, available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-24};}''')
+                      assert fit['text']=='Opposite signs' and fit['measured']<=fit['available']; capture('opposite',selector)
+                      with page.expect_download() as download: page.locator('#compare-week-changes-csv').click()
+                      raw=download.value.path().read_bytes(); exported=list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))))
+                      assert len(exported)==5 and {r['snapshot_series_key'] for r in exported}=={opposite}
+                      assert [int(r['weekly_requests']) for r in exported]==rows[opposite][0] and all(r['dataset_sha256']==dataset for r in exported)
+                      shared=urljoin(page.url,page.locator('#atlas-filter-link').get_attribute('href')); assert parse_qs(urlsplit(shared).query)['af_step']==['opposite']; visit(shared)
+                      assert urlsplit(shared).path=='/Dayflare/'+route and visible('.card:not([hidden])')=={opposite}
+                      page.locator('#atlas-filters button[type=reset]').click(); page.locator('#pair-left').select_option(left); page.locator('#pair-right').select_option(right)
+                      def pair():
+                          table=page.locator('#pair-table tbody tr'); expect(table).to_have_count(2)
+                          for i,k in enumerate((left,right)):
+                              assert table.nth(i).get_attribute('data-series')==k
+                              assert [int(s.replace(',','')) for s in table.nth(i).locator('td').all_inner_texts()[:5]]==rows[k][0]
+                          expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5); expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
+                      pair(); capture('pair',page.locator('#pair-output'))
+                      shared=urljoin(page.url,page.locator('#pair-share').get_attribute('href')); assert parse_qs(urlsplit(shared).query)['af_dataset']==[dataset] and urlsplit(shared).path=='/Dayflare/'+route
+                      visit(shared); pair(); visit(shared.replace(dataset,'0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
+                      assert not errors,errors; receipts.append({'width':width,'entry_layout':layout,'fit':fit,'csv_sha256':sha256(raw).hexdigest(),'screenshots':shots}); context.close()
+              finally: browser.close()
+          (out/'additional-nov29-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
           PY
       - name: Checkout accepted baseline diagnostic source (read-only)
         uses: actions/checkout@v6
@@ -1419,6 +1555,7 @@ jobs:
             m1-runtime-screenshots/additional-release-receipt.json
             m1-runtime-screenshots/additional-refresh-release-receipt.json
             m1-runtime-screenshots/additional-nov28-release-receipt.json
+            m1-runtime-screenshots/additional-nov29-release-receipt.json
             m1-runtime-screenshots/baseline-release-receipt.json
             m1-runtime-screenshots/weekday-release-receipt.json
           if-no-files-found: warn
