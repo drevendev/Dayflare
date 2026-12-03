@@ -119,3 +119,15 @@ class EditionShareTests(unittest.TestCase):
         self.assertIn(share.PIN, html)
         self.assertIn(share.endpoint('en'), html)
         self.assertIn('scope="col"', html)
+
+    def test_mobile_value_labels_and_latest_summary(self):
+        result = share.compare(self.titles, {'en': encoded(body())})
+        html = share.render(result)
+        self.assertIn('Latest complete week · 23–29 November UTC', html)
+        self.assertIn('<strong>EN</strong>: 70 title views · 10000.0000 per million', html)
+        self.assertIn('<strong>RU</strong>: 35 title views · Unavailable per million', html)
+        self.assertEqual(html.count('class="metric-value"'), 30)
+        self.assertEqual(html.count('class="mobile-label" aria-hidden="true"'), 30)
+        self.assertEqual(html.count('<table role="table">'), 2)
+        self.assertIn('white-space:nowrap;overflow-wrap:normal', html)
+        self.assertIn('grid-template-columns:repeat(2,minmax(0,1fr))', html)

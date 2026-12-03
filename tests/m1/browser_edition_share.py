@@ -85,14 +85,32 @@ def main():
                             row = rows.nth(j)
                             assert row.locator('th').inner_text() == week['start'] + ' to ' + week['end']
                             basis = week['edition_views']
-                            assert row.locator('td').all_inner_texts() == [f"{week['title_views']:,}",
+                            assert row.locator('td .metric-value').all_inner_texts() == [f"{week['title_views']:,}",
                                 'Unavailable' if basis is None else f'{basis:,}', display(week['per_million_exact'])]
                         links.extend([model['source'] + f"#detail-{edition}-wikipedia-{data['page_id']}",
                                       data['aggregate_endpoint']])
+                    latest = page.locator('.latest-summary .latest-edition')
+                    assert latest.count() == 2
+                    for i, (edition, data) in enumerate(model['editions'].items()):
+                        week = data['weeks'][-1]
+                        assert latest.nth(i).inner_text() == (f"{edition.upper()}: {week['title_views']:,} title views · "
+                                                            f"{display(week['per_million_exact'])} per million")
+                    assert page.get_by_role('table').count() == 2
+                    assert page.get_by_role('columnheader').count() == 8
+                    assert page.evaluate('''() => [...document.querySelectorAll('.metric-value')].every(e => {
+                        const range = document.createRange(); range.selectNodeContents(e);
+                        const cell = e.closest('td').getBoundingClientRect();
+                        const r = e.getBoundingClientRect();
+                        return range.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1 &&
+                            r.left >= cell.left - 1 && r.right <= cell.right + 1;
+                    })''')
+                    assert page.locator('.mobile-label').evaluate_all(
+                        '(nodes) => nodes.every(e => (getComputedStyle(e).display !== "none") === (innerWidth <= 600))')
                     links.append('https://github.com/drevendev/Dayflare')
                     assert page.locator('a').evaluate_all('(nodes) => nodes.map(n => n.href)') == links
                     assert page.evaluate('''() => document.documentElement.scrollWidth <= innerWidth &&
-                        [...document.querySelectorAll('section, table, td, th, code')].every(e => {
+                        [...document.querySelectorAll('section, table, td, th, code')].filter(e =>
+                          innerWidth > 600 || !e.closest('thead')).every(e => {
                           const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 &&
                           (e.tagName === 'CODE' || e.scrollWidth <= e.clientWidth + 1);
                         })''')
