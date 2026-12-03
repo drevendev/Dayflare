@@ -63,6 +63,27 @@ LATEST_ROUTE_PINS = {
 }
 LATEST_ATLAS = 'dayflare-10-2026-11-28.html'
 LATEST_DIAGNOSTIC = 'weekday-10-2026-11-28.html'
+# Exact #393 deployed tree; retain the earlier #388 admission unchanged.
+NOV29_MANIFEST_SHA256 = '9e52fb1f7843baa5b55ff0c05ed8f903f43b8acd1b0d04dd4855e05fd9e51605'
+NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
+NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
+NOV29_RECEIPT = {
+    "route": "dayflare-10-2026-11-29.html",
+    "html_sha256": "825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e",
+    "candidate_sha256": "ec37370cd844033d6299fa72de1422886bec6234327412b280addacf1961a49c",
+    "candidate_manifest_sha256": "f109c8a2edc1d539a9d04ec09be8ea6f9084dbc26916d5787058c7d179ccd115",
+    "source_revision": "315bc7ca4049b21388b8c3c99804244c5f83769b",
+    "dataset_id": "run-20261202-142641-08edd1da53a4",
+    "method_version": "v0-empirical-35d",
+    "observation_window_utc": [
+        "2026-10-26",
+        "2026-11-29"
+    ],
+    "retrieved_at": "2026-12-02T14:26:41Z",
+    "measured_series": 10,
+    "daily_observations": 350,
+    "provenance_status": "runtime_reported_transport_not_independently_authenticated"
+}
 MIME = {
     '.html': {'text/html'},
     '.js': {'text/javascript', 'application/javascript', 'application/x-javascript'},
@@ -171,11 +192,14 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    latest = expected_manifest_sha256 == LATEST_MANIFEST_SHA256
+    nov29 = expected_manifest_sha256 == NOV29_MANIFEST_SHA256
+    latest = nov29 or expected_manifest_sha256 == LATEST_MANIFEST_SHA256
     v2 = latest or expected_manifest_sha256 == V2_MANIFEST_SHA256
     expected_assets = REQUIRED_ASSETS | ({V2_ROUTE} if v2 else set())
     if latest:
         expected_assets |= set(LATEST_ROUTE_PINS)
+    if nov29:
+        expected_assets.add(NOV29_ROUTE)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -209,6 +233,12 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
                 or diagnostic.get('median_sensitive') != 3
                 or diagnostic.get('adjacent_sensitive') != 2):
             raise VerificationError('Missing or inconsistent reviewed Nov 28 receipts')
+    if nov29:
+        if (assets[NOV29_ROUTE] != NOV29_SHA256
+                or manifest.get('auxiliary_additional_nov29') != NOV29_RECEIPT):
+            raise VerificationError('Missing or inconsistent reviewed Nov 29 receipt')
+    elif 'auxiliary_additional_nov29' in manifest:
+        raise VerificationError('Unexpected Nov 29 receipt')
     return assets
 
 
