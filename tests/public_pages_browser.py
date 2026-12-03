@@ -17,6 +17,7 @@ from playwright.sync_api import sync_playwright, expect
 from tools.verify_public_release import (
     verify, V2_MANIFEST_SHA256, V2_ROUTE, V2_SHA256,
     LATEST_MANIFEST_SHA256, LATEST_ROUTE_PINS, LATEST_ATLAS, LATEST_DIAGNOSTIC,
+    NOV29_MANIFEST_SHA256, NOV29_ROUTE, NOV29_SHA256, NOV29_RECEIPT,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -27,20 +28,26 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def latest_journey(browser, address, width):
-    """Repeat the accepted #388 Nov 28 chart/filter/share and report lane over HTTPS."""
+def latest_journey(browser, address, width, *, nov29=False):
+    """Replay the selected exact dated chart/filter/share lane over public HTTPS."""
     pin = LATEST_ROUTE_PINS[LATEST_ATLAS]
     dataset = '49d9d1e546c7f269493b194eb86fc4bcdd04703f66a871ac48d03275a4fc38de'
     # Exact Nov 28 release acceptance vector; do not reuse Nov 26 rows.
     rows = {"detail-en-wikipedia-6644":[[3664,3462,3219,3316,5633],4488,2317],"detail-en-wikipedia-23579":[[3596,3468,3383,3375,3073],-705,-302],"detail-en-wikipedia-48193":[[4137,3550,3806,3688,3782],70,94],"detail-en-wikipedia-333987":[[9092,8129,8855,8108,8667],350,559],"detail-en-wikipedia-7239234":[[2409,2200,2964,2513,2275],-372,-238],"detail-ru-wikipedia-7817":[[800,927,865,893,778],-202,-115],"detail-ru-wikipedia-36225":[[9193,6321,5094,4971,5550],-315,579],"detail-ru-wikipedia-83471":[[507,473,443,438,485],54,47],"detail-ru-wikipedia-149670":[[561,511,543,496,610],166,114],"detail-ru-wikipedia-1016844":[[229,229,274,239,273],78,34]}
     opposite = 'detail-ru-wikipedia-36225'
+    route, entry_id, prefix = LATEST_ATLAS, '#open-additional-nov28', 'latest'
+    if nov29:
+        route, entry_id, prefix = NOV29_ROUTE, '#open-additional-nov29', 'nov29'
+        pin, dataset = NOV29_SHA256, NOV29_RECEIPT['candidate_sha256']
+        rows = {"detail-en-wikipedia-6644":[[3876,3295,3221,3348,5745],4847,2397],"detail-en-wikipedia-23579":[[3636,3372,3403,3342,3151],-473,-191],"detail-en-wikipedia-48193":[[4020,3602,3787,3721,3748],-12,27],"detail-en-wikipedia-333987":[[9023,8222,8970,7939,8942],692,1003],"detail-en-wikipedia-7239234":[[2361,2203,2976,2539,2252],-396,-287],"detail-ru-wikipedia-7817":[[807,921,903,873,762],-252,-111],"detail-ru-wikipedia-36225":[[6973,5944,5053,4947,5804],611,857],"detail-ru-wikipedia-83471":[[508,463,445,431,521],134,90],"detail-ru-wikipedia-149670":[[562,496,550,494,625],204,131],"detail-ru-wikipedia-1016844":[[213,232,280,252,252],20,0]}
+        opposite = 'detail-en-wikipedia-48193'
     left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
     shots = []
 
     def capture(page, name, locator):
         locator.scroll_into_view_if_needed()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        path = OUT / f'latest-{width}-{name}.png'
+        path = OUT / f'{prefix}-{width}-{name}.png'
         page.screenshot(path=str(path))
         shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
 
@@ -61,9 +68,12 @@ def latest_journey(browser, address, width):
             return set(page.locator(selector).evaluate_all('els => els.map(e => e.dataset.series)'))
 
         assert page.goto(address, wait_until='load').status == 200
-        entry = page.locator('#open-additional-nov28')
+        entry = page.locator(entry_id)
         expect(entry).to_be_visible()
-        assert entry.get_attribute('href') == LATEST_ATLAS
+        assert entry.get_attribute('href') == route
+        if nov29:
+            assert entry.evaluate('el => el.parentElement.firstElementChild === el && el.scrollWidth <= el.clientWidth')
+            assert '26 Oct–29 Nov 2026 UTC' in entry.inner_text()
         assert entry.bounding_box()['height'] >= 44
         assert '350 daily counts' in entry.inner_text() and 'not live' in entry.inner_text()
         entry.focus()
@@ -74,7 +84,7 @@ def latest_journey(browser, address, width):
         capture(page, 'entry', entry)
         with page.expect_navigation(wait_until='load') as nav:
             page.keyboard.press('Enter')
-        assert nav.value.status == 200 and page.url == urljoin(address, LATEST_ATLAS)
+        assert nav.value.status == 200 and page.url == urljoin(address, route)
         assert nav.value.headers['content-type'].startswith('text/html')
         assert sha256(nav.value.body()).hexdigest() == pin
         expect(page.locator('.warning')).to_contain_text('not a live feed')
@@ -84,8 +94,16 @@ def latest_journey(browser, address, width):
         assert {x['series']: (int(x['delta2']), int(x['weekStep'])) for x in actual} == {
             k: (d, s) for k, (_, d, s) in rows.items()}
         detail = page.locator('#detail-en-wikipedia-6644')
-        expect(detail.locator('.metrics')).to_contain_text('5,633')
-        expect(detail.locator('.metrics')).to_contain_text('+2,244')
+        if nov29:
+            expect(page.locator('.warning')).to_contain_text('UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED')
+            for value in ('5,745', '3,321.5', '+2,423.5'):
+                expect(detail.locator('.metrics')).to_contain_text(value)
+            daily = detail.locator('#day-detail-en-wikipedia-6644-2026-11-29')
+            expect(daily.locator('td')).to_have_text('590')
+            capture(page, 'exact-day', daily)
+        else:
+            expect(detail.locator('.metrics')).to_contain_text('5,633')
+            expect(detail.locator('.metrics')).to_contain_text('+2,244')
         capture(page, 'curling', detail.locator('.daily-curve'))
         page.locator('#atlas-query').fill('no-matching-additional-test-123')
         expect(page.locator('#atlas-empty')).to_be_visible()
@@ -106,7 +124,7 @@ def latest_journey(browser, address, width):
         assert all(r['dataset_sha256'] == dataset for r in exported)
         shared = urljoin(page.url, page.locator('#atlas-filter-link').get_attribute('href'))
         assert parse_qs(urlsplit(shared).query)['af_step'] == ['opposite']
-        assert urlsplit(shared).path == '/Dayflare/' + LATEST_ATLAS
+        assert urlsplit(shared).path == '/Dayflare/' + route
         visit(shared)
         assert visible('.card:not([hidden])') == {opposite}
         page.locator('#atlas-filters button[type=reset]').click()
@@ -126,12 +144,16 @@ def latest_journey(browser, address, width):
         capture(page, 'pair', page.locator('#pair-output'))
         shared = urljoin(page.url, page.locator('#pair-share').get_attribute('href'))
         assert parse_qs(urlsplit(shared).query)['af_dataset'] == [dataset]
-        assert urlsplit(shared).path == '/Dayflare/' + LATEST_ATLAS
+        assert urlsplit(shared).path == '/Dayflare/' + route
         visit(shared)
         pair()
         visit(shared.replace(dataset, '0' * 64))
         expect(page.locator('#pair-output')).to_be_hidden()
         assert not errors, errors
+
+    if nov29:
+        return {'width': width, 'route': route, 'screenshots': shots,
+                'csv_sha256': sha256(raw).hexdigest()}
 
     # The diagnostic works without JavaScript and links to the immutable atlas.
     with browser.new_context(viewport={'width': width, 'height': 844},
@@ -190,6 +212,7 @@ def main():
         "journeys": [],
         "versioned_journeys": [],
         "latest_journeys": [],
+        "nov29_journeys": [],
     }
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
@@ -198,12 +221,14 @@ def main():
             try:
                 for width in (320, 390, 1280):
                     receipt["journeys"].append(dated.journey(browser, BASE, width))
-                    if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256):
+                    if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256):
                         receipt["versioned_journeys"].append(dated.candidate_journey(
                             browser, BASE, width, V2_SHA256, route=V2_ROUTE,
                             entry_selector="#open-niche-edition"))
-                    if args.expected_manifest_sha256 == LATEST_MANIFEST_SHA256:
+                    if args.expected_manifest_sha256 in (LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256):
                         receipt["latest_journeys"].append(latest_journey(browser, BASE, width))
+                    if args.expected_manifest_sha256 == NOV29_MANIFEST_SHA256:
+                        receipt["nov29_journeys"].append(latest_journey(browser, BASE, width, nov29=True))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))

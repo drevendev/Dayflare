@@ -13,7 +13,9 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          validate_niche_inventory, V2_MANIFEST_SHA256,
                                          V2_ROUTE, V2_SHA256, V2_RECEIPT,
                                          LATEST_MANIFEST_SHA256, LATEST_ROUTE_PINS,
-                                         LATEST_ATLAS, LATEST_DIAGNOSTIC)
+                                         LATEST_ATLAS, LATEST_DIAGNOSTIC,
+                                         NOV29_MANIFEST_SHA256, NOV29_ROUTE,
+                                         NOV29_SHA256, NOV29_RECEIPT)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -147,6 +149,45 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed['files_sha256']['unreviewed.html'] = '0' * 64
         with self.assertRaises(VerificationError):
             validate_niche_inventory(changed, LATEST_MANIFEST_SHA256)
+
+    def test_nov29_inventory_requires_exact_new_receipt_and_preserves_nov28(self):
+        # Synthetic inventory, not an HTTPS receipt.
+        previous = json.loads(self.files['release-manifest.json'])
+        previous['files_sha256'][V2_ROUTE] = V2_SHA256
+        previous['auxiliary_niche_atlas_v2'] = dict(V2_RECEIPT)
+        previous['files_sha256'].update(LATEST_ROUTE_PINS)
+        previous['auxiliary_additional_nov28'] = {
+            'route': LATEST_ATLAS, 'html_sha256': LATEST_ROUTE_PINS[LATEST_ATLAS],
+            'daily_observations': 350,
+        }
+        previous['auxiliary_weekday_diagnostic'] = {
+            'route': LATEST_DIAGNOSTIC,
+            'html_sha256': LATEST_ROUTE_PINS[LATEST_DIAGNOSTIC],
+            'atlas_route': LATEST_ATLAS,
+            'source_html_sha256': LATEST_ROUTE_PINS[LATEST_ATLAS],
+            'observation_window_utc': ['2026-10-25', '2026-11-28'],
+            'title_histories': 10, 'daily_observations': 350,
+            'median_sensitive': 3, 'adjacent_sensitive': 2,
+        }
+        self.assertEqual(len(validate_niche_inventory(previous, LATEST_MANIFEST_SHA256)), 24)
+        new = copy.deepcopy(previous)
+        new['files_sha256'][NOV29_ROUTE] = NOV29_SHA256
+        new['auxiliary_additional_nov29'] = copy.deepcopy(NOV29_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(new, NOV29_MANIFEST_SHA256)), 25)
+        for invalid, wrong_pin in ((previous, NOV29_MANIFEST_SHA256),
+                                   (new, LATEST_MANIFEST_SHA256), (new, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for field in NOV29_RECEIPT:
+            changed = copy.deepcopy(new)
+            changed['auxiliary_additional_nov29'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaisesRegex(VerificationError, 'Nov 29 receipt'):
+                validate_niche_inventory(changed, NOV29_MANIFEST_SHA256)
+        for path in (NOV29_ROUTE, LATEST_ATLAS, LATEST_DIAGNOSTIC, V2_ROUTE):
+            changed = copy.deepcopy(new)
+            changed['files_sha256'][path] = '0' * 64
+            with self.subTest(path=path), self.assertRaises(VerificationError):
+                validate_niche_inventory(changed, NOV29_MANIFEST_SHA256)
 
     def test_exact_candidate_and_subdirectory(self):
         with served(self.files) as url:
