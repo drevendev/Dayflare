@@ -22,6 +22,7 @@ from tools.verify_public_release import (
     NICHE_ROUTE, NICHE_SHA256,
     EDITION_SHARE_MANIFEST_SHA256, EDITION_SHARE_ROUTE, EDITION_SHARE_SHA256,
     EDITION_SHARE_ROOT_SHA256, EDITION_SHARE_CSS_SHA256,
+    SIGNAL_MANIFEST_SHA256, SIGNAL_ROUTE, SIGNAL_SHA256, SIGNAL_ROOT_SHA256, SIGNAL_CSS_SHA256,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -201,14 +202,14 @@ def latest_journey(browser, address, width, *, nov29=False):
     return {'width': width, 'screenshots': shots, 'csv_sha256': sha256(raw).hexdigest()}
 
 
-def compact_archive_journey(browser, address, width, *, edition_share=False):
+def compact_archive_journey(browser, address, width, *, edition_share=False, signal=False):
     """Check the actual served compact layout, including the browser-loaded CSS."""
     routes = [
         NOV29_ROUTE, LATEST_ATLAS, 'dayflare-10-2026-11-26.html',
         V2_ROUTE, 'dayflare-10-2026-11-24.html', NICHE_ROUTE,
     ]
-    root_pin = EDITION_SHARE_ROOT_SHA256 if edition_share else COMPACT_ROOT_SHA256
-    css_pin = EDITION_SHARE_CSS_SHA256 if edition_share else COMPACT_CSS_SHA256
+    root_pin = SIGNAL_ROOT_SHA256 if signal else (EDITION_SHARE_ROOT_SHA256 if edition_share else COMPACT_ROOT_SHA256)
+    css_pin = SIGNAL_CSS_SHA256 if signal else (EDITION_SHARE_CSS_SHA256 if edition_share else COMPACT_CSS_SHA256)
     height = {320: 700, 390: 844, 1280: 850}[width]
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -277,7 +278,7 @@ def compact_archive_journey(browser, address, width, *, edition_share=False):
                 'screenshots': [{'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()}]}
 
 
-def edition_share_journey(browser, address, width):
+def edition_share_journey(browser, address, width, *, signal=False):
     """Actual anonymous root -> report -> exact title histories, without JS."""
     expected = [
         ('en', '333987', [
@@ -320,7 +321,7 @@ def edition_share_journey(browser, address, width):
                              java_script_enabled=False, reduced_motion='reduce',
                              service_workers='block') as context:
         page = context.new_page()
-        check_response(page.goto(address, wait_until='load'), EDITION_SHARE_ROOT_SHA256)
+        check_response(page.goto(address, wait_until='load'), SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)
         entry = page.locator('#open-edition-share')
         assert entry.count() == 1 and entry.is_visible()
         assert entry.get_attribute('href') == EDITION_SHARE_ROUTE
@@ -377,6 +378,113 @@ def edition_share_journey(browser, address, width):
             'history_links': 2, 'report_sha256': EDITION_SHARE_SHA256, 'screenshots': shots}
 
 
+def signal_journey(browser, address, width):
+    """Replay the accepted #406 specialist journey over actual anonymous HTTPS."""
+    route = 'dayflare-10-2026-12-01-signal.html'
+    pin = '6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1'
+    dataset = '9541891b7f2146affe2e6d72866b68d17fde3f2c165c29f4b037a8e3d6ea7544'
+    rows = {"detail-en-wikipedia-4444":[[3464,3283,4278,2979,2997],-753,18],"detail-en-wikipedia-7021":[[490,569,608,561,917],704,356],"detail-en-wikipedia-316480":[[431,446,479,484,474],23,-10],"detail-en-wikipedia-506291":[[790,894,971,734,778],-128,44],"detail-en-wikipedia-758512":[[810,728,800,809,726],-157,-83],"detail-ru-wikipedia-125662":[[760,812,940,828,760],-120,-68],"detail-ru-wikipedia-267579":[[72,80,75,68,52],-43,-16],"detail-ru-wikipedia-1809884":[[128,99,118,121,112],-15,-9],"detail-ru-wikipedia-2019476":[[92,32,62,52,48],-18,-4],"detail-ru-wikipedia-2214990":[[56,49,55,62,73],35,11]}
+    matches = {k for k, (_, d, s) in rows.items() if d*s < 0}
+    assert matches == {'detail-en-wikipedia-316480','detail-en-wikipedia-4444','detail-en-wikipedia-506291'}
+    left, right = 'detail-en-wikipedia-4444', 'detail-ru-wikipedia-125662'
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    with browser.new_context(viewport={'width':width,'height':height}, reduced_motion='reduce', service_workers='block', accept_downloads=True) as context:
+        page = context.new_page(); errors = []; shots = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        def capture(name, locator):
+            expect(locator).to_be_visible()
+            locator.scroll_into_view_if_needed()
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            path = OUT/f'signal-atlas-{width}-{name}.png'
+            locator.screenshot(path=str(path))
+            shots.append({'file':path.name,'sha256':sha256(path.read_bytes()).hexdigest()})
+        def visit(url):
+            response=page.goto(url,wait_until='load')
+            assert response and response.status==200 and response.headers['content-type'].startswith('text/html')
+            assert sha256(response.body()).hexdigest()==pin
+        def visible(selector):
+            return set(page.locator(selector).evaluate_all('els => els.map(e => e.dataset.series)'))
+        def reset():
+            page.locator('#atlas-filters button[type=reset]').click()
+            expect(page.locator('#atlas-query')).to_have_value('')
+            expect(page.locator('#atlas-edition')).to_have_value('all')
+            expect(page.locator('#atlas-step-direction')).to_have_value('all')
+            expect(page.locator('.card:not([hidden])')).to_have_count(10)
+            expect(page.locator('#compare-table tbody tr:not([hidden])')).to_have_count(10)
+            assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==set(rows)
+        response=page.goto(address,wait_until='load'); assert response and response.status==200 and response.url==address
+        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==SIGNAL_ROOT_SHA256
+        entry=page.locator('#open-signal-atlas'); expect(entry).to_have_count(1)
+        assert entry.get_attribute('href')==route and '28 Oct–1 Dec 2026 UTC' in entry.inner_text()
+        assert '350 daily counts' in entry.inner_text() and 'different selection' in entry.inner_text()
+        entry.focus(); page.keyboard.press('Shift+Tab'); page.keyboard.press('Tab'); expect(entry).to_be_focused()
+        layout=entry.evaluate("""el => {
+            const r=el.getBoundingClientRect(),s=getComputedStyle(el),next=document.querySelector('#dated-niche-entry').getBoundingClientRect();
+            return {focus:el.matches(':focus-visible'),outline:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),height:r.height,width:r.width,left:r.left,right:r.right,rects:el.getClientRects().length,display:s.display,direction:s.flexDirection,after:next.top-r.bottom,overflow:el.scrollWidth>el.clientWidth};
+        }""")
+        assert layout['focus'] and layout['outline']!='none' and layout['outlineWidth']>=2
+        assert layout['height']>=44 and layout['width']>=44 and layout['left']>=0 and layout['right']<=width and layout['rects']==1 and not layout['overflow']
+        assert layout['display'] in ('flex','inline-flex') and layout['direction']=='column' and layout['after']>=8
+        capture('entry',page.locator('#signal-atlas-entry'))
+        with page.expect_navigation(wait_until='load') as nav: page.keyboard.press('Enter')
+        assert nav.value.status==200 and nav.value.headers['content-type'].startswith('text/html')
+        assert sha256(nav.value.body()).hexdigest()==pin and page.url==urljoin(address,route)
+        warning=page.locator('.warning')
+        expect(warning).to_contain_text('HISTORICAL SNAPSHOT'); expect(warning).to_contain_text('UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED'); expect(warning).to_contain_text('not a live feed')
+        assert visible('.card:not([hidden])')==set(rows)
+        expect(page.locator('article .scroll tbody tr')).to_have_count(350)
+        actual=page.locator('.card').evaluate_all('es => es.map(e => ({...e.dataset}))')
+        assert {x['series']:(int(x['delta2']),int(x['weekStep'])) for x in actual}=={k:(d,s) for k,(_,d,s) in rows.items()}
+        capture('overview',warning)
+        page.locator('#atlas-query').fill('no-matching-signal-test-123')
+        expect(page.locator('#atlas-empty')).to_be_visible()
+        expect(page.locator('.card:not([hidden])')).to_have_count(0)
+        capture('empty',page.locator('#atlas-empty'))
+        reset()
+        page.locator('#atlas-edition').select_option('ru.wikipedia')
+        expect(page.locator('.card:not([hidden])')).to_have_count(5)
+        assert visible('.card:not([hidden])')=={k for k in rows if k.startswith('detail-ru-')}
+        reset()
+        selector=page.locator('#atlas-step-direction'); selector.focus(); selector.press('End')
+        expect(selector).to_have_value('opposite'); expect(selector).to_be_focused()
+        assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==matches
+        capture('opposite',selector)
+        with page.expect_download() as download: page.locator('#compare-week-changes-csv').click()
+        exported=list(csv.DictReader(io.StringIO(download.value.path().read_bytes().decode('utf-8-sig'))))
+        assert len(exported)==15 and {r['snapshot_series_key'] for r in exported}==matches
+        for key in matches: assert [int(r['weekly_requests']) for r in exported if r['snapshot_series_key']==key]==rows[key][0]
+        assert all(r['dataset_sha256']==dataset for r in exported)
+        shared=urljoin(page.url,page.locator('#atlas-filter-link').get_attribute('href'))
+        assert parse_qs(urlsplit(shared).query)['af_step']==['opposite']
+        visit(shared); assert visible('.card:not([hidden])')==matches
+        reset()
+        page.locator('#pair-left').select_option(left); page.locator('#pair-right').select_option(right)
+        def pair():
+            table=page.locator('#pair-table tbody tr'); expect(table).to_have_count(2)
+            for i,key in enumerate((left,right)):
+                assert table.nth(i).get_attribute('data-series')==key
+                assert [int(s.replace(',','')) for s in table.nth(i).locator('td').all_inner_texts()[:5]]==rows[key][0]
+            expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5)
+            expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
+            expect(page.locator('#pair-status')).to_contain_text('does not establish cross-edition entity equivalence')
+        pair()
+        capture('pair-charts',page.locator('#pair-daily-charts'))
+        with page.expect_download() as download: page.locator('#pair-daily-csv').click()
+        daily=list(csv.DictReader(io.StringIO(download.value.path().read_bytes().decode('utf-8-sig'))))
+        assert len(daily)==70 and {r['snapshot_series_key'] for r in daily}=={left,right}
+        assert all(r['dataset_sha256']==dataset for r in daily)
+        for key in (left,right):
+            actual=page.locator('#'+key+' .scroll tbody tr').evaluate_all("els => els.map(e => [e.id.slice(-10), Number(e.querySelector('td').textContent.replaceAll(',',''))])")
+            assert len(actual)==35
+            assert [[r['utc_date'],int(r['daily_requests'])] for r in daily if r['snapshot_series_key']==key]==actual
+        shared=urljoin(page.url,page.locator('#pair-share').get_attribute('href')); params=parse_qs(urlsplit(shared).query)
+        assert params['af_dataset']==[dataset] and params['af_left']==[left] and params['af_right']==[right] and urlsplit(shared).path=='/Dayflare/'+route
+        visit(shared); pair()
+        visit(shared.replace(dataset,'0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
+        assert not errors,errors
+        return {'width':width,'entry_layout':layout,'screenshots':shots,'pair_daily_export_rows':70,'html_sha256':pin}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-manifest-sha256", required=True)
@@ -395,6 +503,7 @@ def main():
         "nov29_journeys": [],
         "compact_archive_journeys": [],
         "edition_share_journeys": [],
+        "signal_journeys": [],
     }
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
@@ -405,22 +514,26 @@ def main():
                     receipt["journeys"].append(dated.journey(browser, BASE, width))
                     if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256,
                                                         NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
-                                                        EDITION_SHARE_MANIFEST_SHA256):
+                                                        EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
                         receipt["versioned_journeys"].append(dated.candidate_journey(
                             browser, BASE, width, V2_SHA256, route=V2_ROUTE,
                             entry_selector="#open-niche-edition"))
                     if args.expected_manifest_sha256 in (LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256,
-                                                        COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256):
+                                                        COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
                         receipt["latest_journeys"].append(latest_journey(browser, BASE, width))
                     if args.expected_manifest_sha256 in (NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
-                                                        EDITION_SHARE_MANIFEST_SHA256):
+                                                        EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
                         receipt["nov29_journeys"].append(latest_journey(browser, BASE, width, nov29=True))
-                    if args.expected_manifest_sha256 in (COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256):
+                    if args.expected_manifest_sha256 in (COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
                         receipt["compact_archive_journeys"].append(compact_archive_journey(
                             browser, BASE, width,
-                            edition_share=args.expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256))
-                    if args.expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256:
-                        receipt["edition_share_journeys"].append(edition_share_journey(browser, BASE, width))
+                            edition_share=args.expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256,
+                            signal=args.expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256))
+                    if args.expected_manifest_sha256 in (EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
+                        receipt["edition_share_journeys"].append(edition_share_journey(
+                            browser, BASE, width, signal=args.expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256))
+                    if args.expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256:
+                        receipt["signal_journeys"].append(signal_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))

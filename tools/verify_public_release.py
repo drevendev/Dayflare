@@ -97,6 +97,29 @@ EDITION_SHARE_RECEIPT = {
     "browser_artifact": 15764558210,
     "provenance_status": "runtime_reported_transport_not_independently_authenticated"
 }
+# Exact #406 deployed inventory, preserving all prior admissions.
+SIGNAL_MANIFEST_SHA256 = 'd74506ac115fbdc2f187741955447f4c9218b2d6e83ba7b5d163963310a75b09'
+SIGNAL_ROUTE = 'dayflare-10-2026-12-01-signal.html'
+SIGNAL_SHA256 = '6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1'
+SIGNAL_ROOT_SHA256 = 'b9f755cae94efed52ee10f72439d0327d9b5813cd46c0026abb9d2b7da1daf42'
+SIGNAL_CSS_SHA256 = 'c503f513b01041938d2b8ce7dd82261f25cebdd1f51a79e005e39e64d499cf36'
+SIGNAL_RECEIPT = {
+    "route": "dayflare-10-2026-12-01-signal.html",
+    "html_sha256": "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1",
+    "candidate_sha256": "9541891b7f2146affe2e6d72866b68d17fde3f2c165c29f4b037a8e3d6ea7544",
+    "candidate_manifest_sha256": "a97b70b0d7947199ec0e48da6190993e12eeafab49d4a99988e11367118873dc",
+    "source_revision": "394f2fa22fa5c846ee8f226f178623d7a6af83b8",
+    "dataset_id": "run-20261204-052552-d6eff7620d99",
+    "method_version": "v0-empirical-35d",
+    "observation_window_utc": [
+        "2026-10-28",
+        "2026-12-01"
+    ],
+    "retrieved_at": "2026-12-04T05:25:52Z",
+    "measured_series": 10,
+    "daily_observations": 350,
+    "provenance_status": "runtime_reported_transport_not_independently_authenticated"
+}
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -224,7 +247,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    edition_share = expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256
+    signal = expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256
+    edition_share = signal or expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256
     compact = expected_manifest_sha256 == COMPACT_MANIFEST_SHA256
     nov29 = edition_share or compact or expected_manifest_sha256 == NOV29_MANIFEST_SHA256
     latest = nov29 or expected_manifest_sha256 == LATEST_MANIFEST_SHA256
@@ -236,6 +260,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets.add(NOV29_ROUTE)
     if edition_share:
         expected_assets.add(EDITION_SHARE_ROUTE)
+    if signal:
+        expected_assets.add(SIGNAL_ROUTE)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -282,11 +308,17 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
                 or assets[NOV29_ROUTE] != EDITION_SHARE_RECEIPT['source_html_sha256']
-                or assets['index.html'] != EDITION_SHARE_ROOT_SHA256
-                or assets['styles.css'] != EDITION_SHARE_CSS_SHA256):
+                or assets['index.html'] != (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)
+                or assets['styles.css'] != (SIGNAL_CSS_SHA256 if signal else EDITION_SHARE_CSS_SHA256)):
             raise VerificationError('Missing or changed edition-share release pin')
     elif 'auxiliary_edition_share' in manifest:
         raise VerificationError('Unexpected edition-share receipt')
+    if signal:
+        if (assets[SIGNAL_ROUTE] != SIGNAL_SHA256
+                or manifest.get('auxiliary_signal_atlas') != SIGNAL_RECEIPT):
+            raise VerificationError('Missing or changed specialist atlas pin')
+    elif 'auxiliary_signal_atlas' in manifest:
+        raise VerificationError('Unexpected specialist atlas receipt')
     return assets
 
 
