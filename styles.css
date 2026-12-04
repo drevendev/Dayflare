@@ -142,3 +142,12 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
     background:var(--soft);border-color:var(--ink);
   }
 }
+
+/* Separate specialist cohort; keep the prior refresh/archive group intact. */
+#signal-atlas-entry{margin:24px 0 0}
+#open-signal-atlas{display:inline-flex;flex-direction:column;justify-content:center;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;background:var(--ink);color:#fff;text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
+#open-signal-atlas strong{font-size:1.08rem;line-height:1.35}
+#open-signal-atlas small{font-size:.85rem;color:#e1e9df;line-height:1.45}
+#open-signal-atlas:hover{background:#303a33}
+#open-signal-atlas:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-width:580px){#open-signal-atlas{width:100%}}
