@@ -1,12 +1,12 @@
 # Dayflare state and single delivery roadmap
 
-STATE_REVISION: 20
+STATE_REVISION: 21
 PROJECT_STATUS: ACTIVE
 PHASE: ENGINEERING_BOUNDED
 PROFILE: ENGINEERING
 OPERATING_MODEL: drevendev/EndlessZen@89adb273df5300626688866236b82f55949c2e10
-RECONCILIATION_BASE: 24f388e16917009cc113b5d1ae65d4619b772ba1
-RECONCILED_AT: 2026-12-03
+RECONCILIATION_BASE: 7c223c54512dc967d74ddbdab9e34ae57a539219
+RECONCILED_AT: 2026-12-04
 
 ## Scope and ownership
 
@@ -18,9 +18,10 @@ GitHub remains canonical; no parallel Drive queue or worker is authorized.
 
 The next public milestone is broader reproducible historical EN/RU coverage,
 including under-tested signal cases, alongside a trustworthy same-cohort refresh
-and durable source evidence. The Nov 29 atlas and earlier Nov 28 atlas/weekday diagnostic have
-dated public visitor receipts in [README](../README.md#public-hosting--verified-dated-atlas);
-no ongoing freshness guarantee follows from that receipt.
+and durable source evidence. The Dec 1 specialist atlas and edition-share diagnostic now have a
+[dated public visitor receipt](../docs/PAGES_VISITOR_RECEIPT_2026-12-04.md). Earlier Nov 29 and Nov 28 editions retain
+separate evidence in [README](../README.md#public-hosting--verified-dated-atlas);
+no ongoing freshness guarantee follows from those receipts.
 Keep the separately dated hosted editions and their existing share links immutable:
 discover -> inspect evidence -> compare -> share. Do not replace them with a combined ranking.
 Acceptance requires source-bound deterministic build, safe publication, actual HTTP,
