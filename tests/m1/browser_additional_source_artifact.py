@@ -58,7 +58,46 @@ NOV29_HTML = 'e3e8ec198640ca1c1d19fbb276cbda4d52413f2e35781e4e867b9daa43337d0b'
 NOV29_HOSTED_HTML = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 
 
+# Separate #404 signal cohort. Pins come from accepted-master artifacts and the
+# independent replay in #14, never from untrusted archive metadata.
+SIGNAL_PINS = (
+    'aa5b195a5aea5980d67759ee97513f6d45e0f8e69cb4daa566ce80439bc2a37c',
+    'bcc768d6e98426537ae1585a717959995483572e7b21f6f00ff8d9b4d36fd08f',
+    '9541891b7f2146affe2e6d72866b68d17fde3f2c165c29f4b037a8e3d6ea7544',
+    '4edacbfe5bfa90084322dc4e58b7f8d71d1f4795f68cd71eca9c109973da8248',
+    '2026-12-01', '2026-12-04T05:25:52Z',
+)
+SIGNAL_IDS = {'en.wikipedia': (4444, 7021, 316480, 506291, 758512),
+              'ru.wikipedia': (125662, 267579, 1809884, 2019476, 2214990)}
+SIGNAL_WEEKS = {
+    'detail-en-wikipedia-4444': [3464, 3283, 4278, 2979, 2997],
+    'detail-en-wikipedia-7021': [490, 569, 608, 561, 917],
+    'detail-en-wikipedia-316480': [431, 446, 479, 484, 474],
+    'detail-en-wikipedia-506291': [790, 894, 971, 734, 778],
+    'detail-en-wikipedia-758512': [810, 728, 800, 809, 726],
+    'detail-ru-wikipedia-125662': [760, 812, 940, 828, 760],
+    'detail-ru-wikipedia-267579': [72, 80, 75, 68, 52],
+    'detail-ru-wikipedia-1809884': [128, 99, 118, 121, 112],
+    'detail-ru-wikipedia-2019476': [92, 32, 62, 52, 48],
+    'detail-ru-wikipedia-2214990': [56, 49, 55, 62, 73],
+}
+SIGNAL_OPPOSITE = {'detail-en-wikipedia-4444', 'detail-en-wikipedia-316480',
+                   'detail-en-wikipedia-506291'}
+
+
+def cohort_ids(refresh):
+    return SIGNAL_IDS if refresh == 'signal' else IDS
+
+
+def opposite_ids(refresh):
+    if refresh == 'signal':
+        return SIGNAL_OPPOSITE
+    return {'detail-en-wikipedia-48193' if refresh == 'nov29' else 'detail-ru-wikipedia-36225'}
+
+
 def pins(refresh):
+    if refresh == 'signal':
+        return SIGNAL_PINS
     if refresh == 'nov29':
         return (NOV29_SOURCE, NOV29_PREVIEW, NOV29_DATASET, NOV29_HTML,
                 '2026-11-29', '2026-12-02T14:26:41Z')
@@ -76,7 +115,7 @@ def pins(refresh):
 def prepare(root, *, refresh=False):
     source, preview, dataset, html, _, _ = pins(refresh)
     unpack(root / 'source.zip', source, {'candidate.json', 'seeds.json', 'source-receipt.json'} |
-           {f'raw/{p}.{i}.json' for p, ids in IDS.items() for i in ids}, root / 'source')
+           {f'raw/{p}.{i}.json' for p, ids in cohort_ids(refresh).items() for i in ids}, root / 'source')
     unpack(root / 'preview.zip', preview, {'index.html', 'preview-manifest.json'}, root / 'archived')
     assert digest(root / 'source/candidate.json') == dataset
     assert digest(root / 'archived/index.html') == html
@@ -92,7 +131,7 @@ def signals(root, *, refresh=False):
     rows = {}
     for row in candidate['series']:
         p, i = row['project'], row['page_id']
-        assert i in IDS[p] and row['access'] == 'all-access' and row['agent'] == 'user'
+        assert i in cohort_ids(refresh)[p] and row['access'] == 'all-access' and row['agent'] == 'user'
         daily = [d['views'] for d in row['daily']]
         assert len(daily) == 35 and all(type(x) is int and x >= 0 for x in daily)
         weeks = [sum(daily[j:j+7]) for j in range(0, 35, 7)]
@@ -101,9 +140,11 @@ def signals(root, *, refresh=False):
         assert key not in rows
         rows[key] = (weeks, 2*weeks[-1]-ordered[1]-ordered[2], weeks[-1]-weeks[-2])
     assert len(rows) == 10
-    opposite = 'detail-en-wikipedia-48193' if refresh == 'nov29' else 'detail-ru-wikipedia-36225'
-    assert {k for k, (_, d, s) in rows.items() if d*s < 0} == {opposite}
+    assert {k for k, (_, d, s) in rows.items() if d*s < 0} == opposite_ids(refresh)
+    if refresh == 'signal':
+        assert {k: weeks for k, (weeks, _, _) in rows.items()} == SIGNAL_WEEKS
     if refresh == 'nov29':
+        opposite = next(iter(opposite_ids(refresh)))
         assert rows[opposite] == ([4020, 3602, 3787, 3721, 3748], -12, 27)
         assert rows['detail-en-wikipedia-6644'] == ([3876, 3295, 3221, 3348, 5745], 4847, 2397)
         curling = next(row for row in candidate['series']
@@ -200,8 +241,16 @@ def browser(root, *, hosted=False, refresh=False):
     source = pins(refresh)[0]
     archived_html = pins(refresh)[3]
     rows = signals(root, refresh=refresh)
-    opposite = 'detail-en-wikipedia-48193' if refresh == 'nov29' else 'detail-ru-wikipedia-36225'
-    left, right = 'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579'
+    matches = opposite_ids(refresh)
+    left, right = ('detail-en-wikipedia-4444', 'detail-ru-wikipedia-125662') if refresh == 'signal' else (
+        'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579')
+    if refresh == 'signal':
+        candidate = json.loads((root / 'source/candidate.json').read_bytes())
+        daily_expected = {
+            f"detail-{row['project'].replace('.', '-')}-{row['page_id']}":
+                [(point['date'], point['views']) for point in row['daily']]
+            for row in candidate['series']
+        }
     output = root / 'browser'; output.mkdir(exist_ok=False)
     receipts = []
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(root.parent if hosted else root)))
@@ -267,9 +316,17 @@ def browser(root, *, hosted=False, refresh=False):
                     page.locator('#atlas-query').fill('no-matching-additional-test-123')
                     expect(page.locator('#atlas-empty')).to_be_visible(); shot('empty')
                     page.locator('#atlas-filters button[type=reset]').click()
+                    if refresh == 'signal':
+                        page.locator('#atlas-edition').select_option('ru.wikipedia')
+                        assert visible('.card:not([hidden])') == {k for k in rows if k.startswith('detail-ru-')}
+                        page.locator('#atlas-edition').select_option('en.wikipedia')
+                        page.locator('#atlas-query').fill('Bandy')
+                        assert visible('.card:not([hidden])') == {left}
+                        page.locator('#atlas-filters button[type=reset]').click()
+                        assert visible('.card:not([hidden])') == set(rows)
                     selector = page.locator('#atlas-step-direction'); selector.focus(); selector.press('End')
                     expect(selector).to_have_value('opposite')
-                    assert visible('.card:not([hidden])') == visible('#compare-table tbody tr:not([hidden])') == {opposite}
+                    assert visible('.card:not([hidden])') == visible('#compare-table tbody tr:not([hidden])') == matches
                     fit = selector.evaluate('''el => {const s=getComputedStyle(el), c=document.createElement('canvas').getContext('2d'); c.font=[s.fontStyle,s.fontWeight,s.fontSize,s.fontFamily].join(' '); return {text:el.selectedOptions[0].textContent, measured:c.measureText(el.selectedOptions[0].textContent).width, available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-24};}''')
                     print(edition, width, 'label', fit)
                     if edition in ('rebuilt', 'edition'):
@@ -279,12 +336,15 @@ def browser(root, *, hosted=False, refresh=False):
                         page.locator('#compare-week-changes-csv').click()
                     with download.value.path().open(encoding='utf-8-sig', newline='') as stream:
                         exported = list(csv.DictReader(stream))
-                    assert len(exported) == 5 and {r['snapshot_series_key'] for r in exported} == {opposite}
-                    assert [int(r['weekly_requests']) for r in exported] == rows[opposite][0]
+                    assert len(exported) == 5 * len(matches)
+                    assert {r['snapshot_series_key'] for r in exported} == matches
+                    for key in matches:
+                        assert [int(r['weekly_requests']) for r in exported
+                                if r['snapshot_series_key'] == key] == rows[key][0]
                     assert all(r['dataset_sha256'] == dataset for r in exported)
                     shared = urljoin(page.url, page.locator('#atlas-filter-link').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_step'] == ['opposite']; visit(shared)
-                    assert visible('.card:not([hidden])') == {opposite}
+                    assert visible('.card:not([hidden])') == matches
                     page.locator('#atlas-filters button[type=reset]').click()
                     page.locator('#pair-left').select_option(left); page.locator('#pair-right').select_option(right)
                     def pair():
@@ -295,8 +355,24 @@ def browser(root, *, hosted=False, refresh=False):
                         expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5)
                         expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
                     pair(); page.locator('#pair-output').scroll_into_view_if_needed(); shot('pair')
+                    if refresh == 'signal':
+                        expect(page.locator('#pair-status')).to_contain_text(
+                            'does not establish cross-edition entity equivalence')
+                        with page.expect_download() as download:
+                            page.locator('#pair-daily-csv').click()
+                        with download.value.path().open(encoding='utf-8-sig', newline='') as stream:
+                            daily = list(csv.DictReader(stream))
+                        assert len(daily) == 70
+                        assert {r['snapshot_series_key'] for r in daily} == {left, right}
+                        assert all(r['dataset_sha256'] == dataset for r in daily)
+                        for key in (left, right):
+                            assert [(r['utc_date'], int(r['daily_requests'])) for r in daily
+                                    if r['snapshot_series_key'] == key] == daily_expected[key]
                     shared = urljoin(page.url, page.locator('#pair-share').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_dataset'] == [dataset]; visit(shared); pair()
+                    if refresh == 'signal':
+                        params = parse_qs(urlsplit(shared).query)
+                        assert params['af_left'] == [left] and params['af_right'] == [right]
                     visit(shared.replace(dataset, '0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
                     assert not errors and not external, (errors,external); context.close()
             b.close()
@@ -313,11 +389,15 @@ def browser(root, *, hosted=False, refresh=False):
                        route='/Dayflare/edition/index.html')
     else:
         receipt.update(archived_html_sha256=archived_html, rebuilt_html_sha256=digest(root/'rebuilt/index.html'))
+    if refresh == 'signal':
+        receipt.update(opposite_matches=sorted(matches), filtered_export_rows=15,
+                       pair=[left, right], pair_daily_export_rows=70,
+                       weekly_counts=SIGNAL_WEEKS)
     (output/'receipt.json').write_text(json.dumps(receipt, sort_keys=True)+'\n')
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29')
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29','prepare-hosted-signal','browser-hosted-signal')
     root = Path(sys.argv[2]).resolve()
     {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
      'browser-hosted': lambda path: browser(path, hosted=True),
@@ -328,4 +408,6 @@ if __name__ == '__main__':
      'prepare-hosted-nov28': lambda path: build_refresh_hosted(path, refresh='nov28'),
      'browser-hosted-nov28': lambda path: browser(path, hosted=True, refresh='nov28'),
      'prepare-hosted-nov29': lambda path: build_refresh_hosted(path, refresh='nov29'),
-     'browser-hosted-nov29': lambda path: browser(path, hosted=True, refresh='nov29')}[sys.argv[1]](root)
+     'browser-hosted-nov29': lambda path: browser(path, hosted=True, refresh='nov29'),
+     'prepare-hosted-signal': lambda path: build_refresh_hosted(path, refresh='signal'),
+     'browser-hosted-signal': lambda path: browser(path, hosted=True, refresh='signal')}[sys.argv[1]](root)
