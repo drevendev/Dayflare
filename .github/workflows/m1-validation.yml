@@ -85,6 +85,24 @@ jobs:
           path: artifacts/m1-weekday-reader-browser/
           if-no-files-found: error
           retention-days: 7
+      - name: Checkout only the immutable Dec 1 reader for diagnostic replay
+        uses: actions/checkout@v6
+        with:
+          ref: 6a65a80d31bde7ba644505a91b904ee1c5b94d0a
+          path: artifacts/pinned-dec1-reader
+          persist-credentials: false
+          sparse-checkout: dayflare-10-2026-12-01-signal.html
+          sparse-checkout-cone-mode: false
+      - name: Replay exact Dec 1 diagnostic and verify native HTTP Chromium
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_weekday_reader.py artifacts/pinned-dec1-reader/dayflare-10-2026-12-01-signal.html --panel dec1-signal
+      - name: Retain Dec 1 weekday diagnostic HTML, JSON, screenshots and receipt (not deployed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-dec1-weekday-reader-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-dec1-weekday-reader-browser/
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify pinned baseline sensitivity readers in native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_baseline_reader.py
       - name: Retain baseline reader HTML, screenshots and receipt (not deployed)
