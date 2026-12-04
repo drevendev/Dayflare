@@ -20,6 +20,8 @@ from tools.verify_public_release import (
     NOV29_MANIFEST_SHA256, NOV29_ROUTE, NOV29_SHA256, NOV29_RECEIPT,
     COMPACT_MANIFEST_SHA256, COMPACT_CSS_SHA256, COMPACT_ROOT_SHA256,
     NICHE_ROUTE, NICHE_SHA256,
+    EDITION_SHARE_MANIFEST_SHA256, EDITION_SHARE_ROUTE, EDITION_SHARE_SHA256,
+    EDITION_SHARE_ROOT_SHA256, EDITION_SHARE_CSS_SHA256,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -199,12 +201,14 @@ def latest_journey(browser, address, width, *, nov29=False):
     return {'width': width, 'screenshots': shots, 'csv_sha256': sha256(raw).hexdigest()}
 
 
-def compact_archive_journey(browser, address, width):
+def compact_archive_journey(browser, address, width, *, edition_share=False):
     """Check the actual served compact layout, including the browser-loaded CSS."""
     routes = [
         NOV29_ROUTE, LATEST_ATLAS, 'dayflare-10-2026-11-26.html',
         V2_ROUTE, 'dayflare-10-2026-11-24.html', NICHE_ROUTE,
     ]
+    root_pin = EDITION_SHARE_ROOT_SHA256 if edition_share else COMPACT_ROOT_SHA256
+    css_pin = EDITION_SHARE_CSS_SHA256 if edition_share else COMPACT_CSS_SHA256
     height = {320: 700, 390: 844, 1280: 850}[width]
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -215,10 +219,10 @@ def compact_archive_journey(browser, address, width):
             response = page.goto(address, wait_until='load')
         assert response and response.status == 200 and response.url == address
         assert response.headers['content-type'].startswith('text/html')
-        assert sha256(response.body()).hexdigest() == COMPACT_ROOT_SHA256
+        assert sha256(response.body()).hexdigest() == root_pin
         assert css.value.status == 200
         assert css.value.headers['content-type'].startswith('text/css')
-        assert sha256(css.value.body()).hexdigest() == COMPACT_CSS_SHA256
+        assert sha256(css.value.body()).hexdigest() == css_pin
         links = page.locator('#dated-niche-entry > a.hero-explore')
         assert links.count() == 6
         assert [a.get_attribute('href') for a in links.all()] == routes
@@ -269,8 +273,108 @@ def compact_archive_journey(browser, address, width):
         assert nav.value.headers['content-type'].startswith('text/html')
         assert sha256(nav.value.body()).hexdigest() == NICHE_SHA256
         return {'width': width, 'height': height, 'sizes': sizes, 'routes': routes,
-                'root_sha256': COMPACT_ROOT_SHA256, 'css_sha256': COMPACT_CSS_SHA256,
+                'root_sha256': root_pin, 'css_sha256': css_pin,
                 'screenshots': [{'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()}]}
+
+
+def edition_share_journey(browser, address, width):
+    """Actual anonymous root -> report -> exact title histories, without JS."""
+    expected = [
+        ('en', '333987', [
+            ('9,023', '1,331,343,547', '6.7774'),
+            ('8,222', '1,346,054,603', '6.1082'),
+            ('8,970', '1,343,281,978', '6.6777'),
+            ('7,939', '1,281,915,052', '6.1931'),
+            ('8,942', '1,255,704,842', '7.1211'),
+        ]),
+        ('ru', '36225', [
+            ('6,973', '119,186,537', '58.5049'),
+            ('5,944', '120,188,256', '49.4557'),
+            ('5,053', '116,948,420', '43.2071'),
+            ('4,947', '112,844,588', '43.8391'),
+            ('5,804', '111,859,051', '51.8867'),
+        ]),
+    ]
+    weeks = [
+        '2026-10-26 to 2026-11-01', '2026-11-02 to 2026-11-08',
+        '2026-11-09 to 2026-11-15', '2026-11-16 to 2026-11-22',
+        '2026-11-23 to 2026-11-29',
+    ]
+    report_url = urljoin(address, EDITION_SHARE_ROUTE)
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    shots = []
+
+    def capture(page, name, locator):
+        locator.scroll_into_view_if_needed()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        path = OUT / f'edition-share-{width}-{name}.png'
+        page.screenshot(path=str(path))
+        shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
+
+    def check_response(response, digest):
+        assert response and response.status == 200
+        assert response.headers['content-type'].startswith('text/html')
+        assert sha256(response.body()).hexdigest() == digest
+
+    with browser.new_context(viewport={'width': width, 'height': height},
+                             java_script_enabled=False, reduced_motion='reduce',
+                             service_workers='block') as context:
+        page = context.new_page()
+        check_response(page.goto(address, wait_until='load'), EDITION_SHARE_ROOT_SHA256)
+        entry = page.locator('#open-edition-share')
+        assert entry.count() == 1 and entry.is_visible()
+        assert entry.get_attribute('href') == EDITION_SHARE_ROUTE
+        assert 'historical, not live' in entry.inner_text()
+        assert entry.bounding_box()['height'] >= 44
+        entry.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        assert entry.evaluate('e => e === document.activeElement && e.matches(":focus-visible") && parseFloat(getComputedStyle(e).outlineWidth) >= 2')
+        capture(page, 'entry', entry)
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        check_response(nav.value, EDITION_SHARE_SHA256)
+        assert page.url == report_url
+        assert page.locator('main h1').inner_text() == 'Compare Wikipedia attention by edition'
+        summary = page.locator('.latest-summary')
+        assert '8,942 title views · 7.1211 per million' in summary.inner_text()
+        assert '5,804 title views · 51.8867 per million' in summary.inner_text()
+        capture(page, 'summary', summary)
+        assert page.locator('main section').count() == 2
+        for index, (edition, page_id, values) in enumerate(expected):
+            section = page.locator('main section').nth(index)
+            assert section.locator('h2 span').get_attribute('lang') == edition
+            assert section.locator('tbody th').all_inner_texts() == weeks
+            rows = section.locator('tbody tr')
+            assert rows.count() == 5
+            for row, exact in zip(rows.all(), values):
+                cells = row.locator('.metric-value')
+                assert cells.all_inner_texts() == list(exact)
+                assert cells.evaluate_all("""es => es.every(e => {
+                    const r=e.getBoundingClientRect(), range=document.createRange();
+                    range.selectNodeContents(e);
+                    const rects=[...range.getClientRects()];
+                    return rects.length===1 && r.left>=0 && r.right<=innerWidth &&
+                           rects[0].right<=r.right+1 && rects[0].left>=r.left-1;
+                })""")
+            capture(page, edition + '-table', rows.last)
+            detail = 'detail-' + edition + '-wikipedia-' + page_id
+            target = urljoin(address, NOV29_ROUTE) + '#' + detail
+            link = section.get_by_role('link', name='Exact title history')
+            assert link.get_attribute('href') == target
+            link.focus()
+            page.keyboard.press('Shift+Tab')
+            page.keyboard.press('Tab')
+            assert link.evaluate('e => e === document.activeElement && e.matches(":focus-visible")')
+            with page.expect_navigation(wait_until='load') as nav:
+                page.keyboard.press('Enter')
+            check_response(nav.value, NOV29_SHA256)
+            assert page.url == target and page.locator('#' + detail).count() == 1
+            capture(page, edition + '-history', page.locator('#' + detail))
+            if index == 0:
+                check_response(page.goto(report_url, wait_until='load'), EDITION_SHARE_SHA256)
+    return {'width': width, 'height': height, 'weekly_rows': 10, 'exact_values': 30,
+            'history_links': 2, 'report_sha256': EDITION_SHARE_SHA256, 'screenshots': shots}
 
 
 def main():
@@ -290,6 +394,7 @@ def main():
         "latest_journeys": [],
         "nov29_journeys": [],
         "compact_archive_journeys": [],
+        "edition_share_journeys": [],
     }
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
@@ -299,17 +404,23 @@ def main():
                 for width in (320, 390, 1280):
                     receipt["journeys"].append(dated.journey(browser, BASE, width))
                     if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256,
-                                                        NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256):
+                                                        NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
+                                                        EDITION_SHARE_MANIFEST_SHA256):
                         receipt["versioned_journeys"].append(dated.candidate_journey(
                             browser, BASE, width, V2_SHA256, route=V2_ROUTE,
                             entry_selector="#open-niche-edition"))
                     if args.expected_manifest_sha256 in (LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256,
-                                                        COMPACT_MANIFEST_SHA256):
+                                                        COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256):
                         receipt["latest_journeys"].append(latest_journey(browser, BASE, width))
-                    if args.expected_manifest_sha256 in (NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256):
+                    if args.expected_manifest_sha256 in (NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
+                                                        EDITION_SHARE_MANIFEST_SHA256):
                         receipt["nov29_journeys"].append(latest_journey(browser, BASE, width, nov29=True))
-                    if args.expected_manifest_sha256 == COMPACT_MANIFEST_SHA256:
-                        receipt["compact_archive_journeys"].append(compact_archive_journey(browser, BASE, width))
+                    if args.expected_manifest_sha256 in (COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256):
+                        receipt["compact_archive_journeys"].append(compact_archive_journey(
+                            browser, BASE, width,
+                            edition_share=args.expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256))
+                    if args.expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256:
+                        receipt["edition_share_journeys"].append(edition_share_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))
