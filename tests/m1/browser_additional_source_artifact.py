@@ -277,6 +277,16 @@ def browser(root, *, hosted=False, refresh=False):
                         assert sha256(res.body()).hexdigest() == pin
                     def visible(selector):
                         return set(page.locator(selector).evaluate_all('es => es.map(e => e.dataset.series)'))
+                    def reset_signal_filters():
+                        # Native reset restores controls first; the renderer schedules
+                        # changed() on the next task. Wait for the observable full cohort.
+                        page.locator('#atlas-filters button[type=reset]').click()
+                        expect(page.locator('#atlas-query')).to_have_value('')
+                        expect(page.locator('#atlas-edition')).to_have_value('all')
+                        expect(page.locator('#atlas-step-direction')).to_have_value('all')
+                        expect(page.locator('.card:not([hidden])')).to_have_count(len(rows))
+                        expect(page.locator('#compare-table tbody tr:not([hidden])')).to_have_count(len(rows))
+                        assert visible('.card:not([hidden])') == visible('#compare-table tbody tr:not([hidden])') == set(rows)
                     def shot(name):
                         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                         file = output / f'{edition}-{width}-{name}.png'; page.screenshot(path=str(file))
@@ -315,15 +325,16 @@ def browser(root, *, hosted=False, refresh=False):
                         daily.scroll_into_view_if_needed(); shot('curling-exact-day')
                     page.locator('#atlas-query').fill('no-matching-additional-test-123')
                     expect(page.locator('#atlas-empty')).to_be_visible(); shot('empty')
-                    page.locator('#atlas-filters button[type=reset]').click()
                     if refresh == 'signal':
+                        reset_signal_filters()
                         page.locator('#atlas-edition').select_option('ru.wikipedia')
                         assert visible('.card:not([hidden])') == {k for k in rows if k.startswith('detail-ru-')}
                         page.locator('#atlas-edition').select_option('en.wikipedia')
                         page.locator('#atlas-query').fill('Bandy')
                         assert visible('.card:not([hidden])') == {left}
+                        reset_signal_filters()
+                    else:
                         page.locator('#atlas-filters button[type=reset]').click()
-                        assert visible('.card:not([hidden])') == set(rows)
                     selector = page.locator('#atlas-step-direction'); selector.focus(); selector.press('End')
                     expect(selector).to_have_value('opposite')
                     assert visible('.card:not([hidden])') == visible('#compare-table tbody tr:not([hidden])') == matches
@@ -345,7 +356,10 @@ def browser(root, *, hosted=False, refresh=False):
                     shared = urljoin(page.url, page.locator('#atlas-filter-link').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_step'] == ['opposite']; visit(shared)
                     assert visible('.card:not([hidden])') == matches
-                    page.locator('#atlas-filters button[type=reset]').click()
+                    if refresh == 'signal':
+                        reset_signal_filters()
+                    else:
+                        page.locator('#atlas-filters button[type=reset]').click()
                     page.locator('#pair-left').select_option(left); page.locator('#pair-right').select_option(right)
                     def pair():
                         table = page.locator('#pair-table tbody tr'); expect(table).to_have_count(2)
