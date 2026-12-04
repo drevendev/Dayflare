@@ -69,6 +69,34 @@ NOV29_MANIFEST_SHA256 = '9e52fb1f7843baa5b55ff0c05ed8f903f43b8acd1b0d04dd4855e05
 COMPACT_MANIFEST_SHA256 = 'b91b3a69b56819f129ee9b23414a54f4f665c1756594c1c71c89f1e2de3cd3e5'
 COMPACT_CSS_SHA256 = 'b1ae3a00d7f42bc149c0c2928da920475523e227c567f53f53e78787909cfa51'
 COMPACT_ROOT_SHA256 = 'a02caca7582e75578a9d39680eb5a3ebb21e1de2b30ea11ae73ceb05f336be5c'
+# Exact #402 deployed inventory; historical #397 admission remains unchanged.
+EDITION_SHARE_MANIFEST_SHA256 = 'b51b0938845455b78e4f38d251ca25df572db70ab0413f6db683748802aafd31'
+EDITION_SHARE_ROUTE = 'edition-share-2026-11-29.html'
+EDITION_SHARE_SHA256 = '8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b'
+EDITION_SHARE_ROOT_SHA256 = '52e7486d9eede4eaa3a6bb67ff88d018e0db8b9f7ea2b8fde55cc76b3b7f18f8'
+EDITION_SHARE_CSS_SHA256 = '6aaac5095f4c1a3c764547705e14b5c5b96a54d33915a06a271eafd69f6931cb'
+EDITION_SHARE_RECEIPT = {
+    "route": "edition-share-2026-11-29.html",
+    "html_sha256": "8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b",
+    "source_revision": "66f1ad1af28cf372d22c2ec8a52d6f6488b61a39",
+    "atlas_route": "dayflare-10-2026-11-29.html",
+    "source_html_sha256": "825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e",
+    "diagnostic_version": "edition-share-weekly-v1",
+    "observation_window_utc": [
+        "2026-10-26",
+        "2026-11-29"
+    ],
+    "retrieved_utc": "2026-12-03T19:22:50.572361+00:00",
+    "title_histories": 2,
+    "title_daily_observations": 70,
+    "aggregate_daily_observations": 70,
+    "source_receipt_sha256": "0c5c8d761613d78103d26e688b439da6f91384cfbee9f2e43e799ed78f9dbf72",
+    "report_json_sha256": "5a9806d95c5f9ac6b9138783b6630d78ab390ac3e4568c72e36f1c648349e9a0",
+    "evidence_run": 47184291221,
+    "source_artifact": 15763702503,
+    "browser_artifact": 15764558210,
+    "provenance_status": "runtime_reported_transport_not_independently_authenticated"
+}
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -196,8 +224,9 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
+    edition_share = expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256
     compact = expected_manifest_sha256 == COMPACT_MANIFEST_SHA256
-    nov29 = compact or expected_manifest_sha256 == NOV29_MANIFEST_SHA256
+    nov29 = edition_share or compact or expected_manifest_sha256 == NOV29_MANIFEST_SHA256
     latest = nov29 or expected_manifest_sha256 == LATEST_MANIFEST_SHA256
     v2 = latest or expected_manifest_sha256 == V2_MANIFEST_SHA256
     expected_assets = REQUIRED_ASSETS | ({V2_ROUTE} if v2 else set())
@@ -205,6 +234,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets |= set(LATEST_ROUTE_PINS)
     if nov29:
         expected_assets.add(NOV29_ROUTE)
+    if edition_share:
+        expected_assets.add(EDITION_SHARE_ROUTE)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -247,6 +278,15 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
     if compact and (assets['styles.css'] != COMPACT_CSS_SHA256
                     or assets['index.html'] != COMPACT_ROOT_SHA256):
         raise VerificationError('Missing or changed compact archive root/CSS pin')
+    if edition_share:
+        if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
+                or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
+                or assets[NOV29_ROUTE] != EDITION_SHARE_RECEIPT['source_html_sha256']
+                or assets['index.html'] != EDITION_SHARE_ROOT_SHA256
+                or assets['styles.css'] != EDITION_SHARE_CSS_SHA256):
+            raise VerificationError('Missing or changed edition-share release pin')
+    elif 'auxiliary_edition_share' in manifest:
+        raise VerificationError('Unexpected edition-share receipt')
     return assets
 
 

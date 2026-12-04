@@ -17,7 +17,10 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          NOV29_MANIFEST_SHA256, NOV29_ROUTE,
                                          NOV29_SHA256, NOV29_RECEIPT,
                                          COMPACT_MANIFEST_SHA256, COMPACT_CSS_SHA256,
-                                         COMPACT_ROOT_SHA256)
+                                         COMPACT_ROOT_SHA256,
+                                         EDITION_SHARE_MANIFEST_SHA256, EDITION_SHARE_ROUTE,
+                                         EDITION_SHARE_SHA256, EDITION_SHARE_RECEIPT,
+                                         EDITION_SHARE_ROOT_SHA256, EDITION_SHARE_CSS_SHA256)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -212,6 +215,47 @@ class PublicReleaseVerifierTests(unittest.TestCase):
             validate_niche_inventory(changed, COMPACT_MANIFEST_SHA256)
         with self.assertRaises(VerificationError):
             validate_niche_inventory(compact, '0' * 64)
+
+        # #402 adds exactly one immutable report and changes only root/CSS pins.
+        edition_share = copy.deepcopy(compact)
+        edition_share['files_sha256'].update({
+            EDITION_SHARE_ROUTE: EDITION_SHARE_SHA256,
+            'styles.css': EDITION_SHARE_CSS_SHA256,
+            'index.html': EDITION_SHARE_ROOT_SHA256,
+        })
+        edition_share['auxiliary_edition_share'] = copy.deepcopy(EDITION_SHARE_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(
+            edition_share, EDITION_SHARE_MANIFEST_SHA256)), 26)
+        for previous_pin in (self.pin, V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256,
+                             NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256, '0' * 64):
+            with self.subTest(previous_pin=previous_pin), self.assertRaises(VerificationError):
+                validate_niche_inventory(edition_share, previous_pin)
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(compact, EDITION_SHARE_MANIFEST_SHA256)
+        for path in (EDITION_SHARE_ROUTE, 'styles.css', 'index.html', NOV29_ROUTE,
+                     LATEST_ATLAS, V2_ROUTE):
+            for missing in (True, False):
+                changed = copy.deepcopy(edition_share)
+                if missing:
+                    del changed['files_sha256'][path]
+                else:
+                    changed['files_sha256'][path] = '0' * 64
+                with self.subTest(path=path, missing=missing), self.assertRaises(VerificationError):
+                    validate_niche_inventory(changed, EDITION_SHARE_MANIFEST_SHA256)
+        for field in EDITION_SHARE_RECEIPT:
+            changed = copy.deepcopy(edition_share)
+            changed['auxiliary_edition_share'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaisesRegex(
+                    VerificationError, 'edition-share release pin'):
+                validate_niche_inventory(changed, EDITION_SHARE_MANIFEST_SHA256)
+        changed = copy.deepcopy(compact)
+        changed['auxiliary_edition_share'] = copy.deepcopy(EDITION_SHARE_RECEIPT)
+        with self.assertRaisesRegex(VerificationError, 'Unexpected edition-share receipt'):
+            validate_niche_inventory(changed, COMPACT_MANIFEST_SHA256)
+        changed = copy.deepcopy(edition_share)
+        changed['files_sha256']['unreviewed.html'] = '0' * 64
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(changed, EDITION_SHARE_MANIFEST_SHA256)
 
     def test_exact_candidate_and_subdirectory(self):
         with served(self.files) as url:
