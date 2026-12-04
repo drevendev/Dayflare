@@ -26,7 +26,8 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-10-2026-11-29.html",
+                         [HOSTED, HOSTED + "dayflare-10-2026-12-01-signal.html",
+                          HOSTED + "dayflare-10-2026-11-29.html",
                           HOSTED + "dayflare-10-2026-11-29.html#detail-en-wikipedia-6644",
                           HOSTED + "dayflare-10-2026-11-28.html",
                           HOSTED + "dayflare-10-2026-11-28.html#detail-en-wikipedia-6644",
@@ -36,7 +37,8 @@ class VisitorQuickstartTests(unittest.TestCase):
                           HOSTED + "dayflare-19-2026-11-23-summary.html",
                           HOSTED + "sensitivity-19-2026-11-23.html",
                           HOSTED + "sensitivity-10-2026-11-24.html",
-                          HOSTED + "weekday-10-2026-11-28.html"])
+                          HOSTED + "weekday-10-2026-11-28.html",
+                          HOSTED + "edition-share-2026-11-29.html"])
         self.assertIn("No installation or download required", section)
         self.assertIn("350 daily request counts across ten selected", section)
         self.assertIn("26 October–29 November 2026 UTC", section)
@@ -103,6 +105,35 @@ class VisitorQuickstartTests(unittest.TestCase):
             "not a continuous availability or freshness guarantee",
         ):
             self.assertIn(expected, section)
+
+    def test_dec1_public_visitor_receipt_preserves_distinct_cohorts_and_pins(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        path = "docs/PAGES_VISITOR_RECEIPT_2026-12-04.md"
+        receipt = (ROOT / path).read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        self.assertIn("28 October–1 December 2026 UTC", section)
+        self.assertIn("three matching histories", section)
+        self.assertIn("not lifecycle labels", section)
+        self.assertIn("requests per million edition-wide views", section)
+        self.assertIn("not a population or unique-reader comparison", section)
+        self.assertIn("](" + path + ")", readme)
+        self.assertIn("](../" + path + ")", state)
+        for expected in (
+            "6a65a80d31bde7ba644505a91b904ee1c5b94d0a",
+            "47353940622", "47364134281/job/145149227245", "15856283142",
+            "0f4c55f507e733394fb329f7427828730070552a", "6191909527",
+            "d74506ac115fbdc2f187741955447f4c9218b2d6e83ba7b5d163963310a75b09",
+            "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1",
+            "f9b2bb77312aab1d409fcf4bc8acbe9e5c93c4b31ad3e283fab696d1fa59dba7",
+            "26 public assets", "27 inventory entries", "21 browser journeys",
+            "320/390/1280 px", "350 daily", "15 weekly", "70 paired daily",
+            "15 specialist screenshots", "HTTP_AND_BROWSER_PASS_REVIEW_PENDING",
+            "not a continuous availability or freshness guarantee",
+            "not independently authenticated", "47242979446", "6181763869",
+            "8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b",
+        ):
+            self.assertIn(expected, receipt)
 
     def test_dated_downloads_precede_reproduction_instructions(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

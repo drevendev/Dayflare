@@ -1,0 +1,23 @@
+# Public Pages visitor receipt — 4 December 2026
+
+**Evidence type:** source-free maintainer summary of the original hosted public HTTPS/Chromium run and separate native exact-head visual review; not a new local request, screenshot inspection or deployment by this documentation change.
+
+## Dec 1 signal atlas — dated LIVE_VERIFIED
+
+- Public reader: [10 selected EN/RU title histories](https://drevendev.github.io/Dayflare/dayflare-10-2026-12-01-signal.html), 350 daily title-scoped request counts, 28 October–1 December 2026 UTC, retrieved 4 December 05:25:52 UTC. Dataset `run-20261204-052552-d6eff7620d99`; method `v0-empirical-35d`.
+- [Release PR #406](https://github.com/drevendev/Dayflare/pull/406), [native deployment 47353940622](https://github.com/drevendev/Dayflare/actions/runs/47353940622), [landed gh-pages revision](https://github.com/drevendev/Dayflare/commit/6a65a80d31bde7ba644505a91b904ee1c5b94d0a).
+- Original [public HTTPS/Chromium job 145149227245](https://github.com/drevendev/Dayflare/actions/runs/47364134281/job/145149227245), 4 December 2026 approximately 15:23–15:24 UTC; original log records PASS at 15:24:18 UTC. The verifier PR #407 exact head `0f4c55f507e733394fb329f7427828730070552a` was subsequently merged at `7c223c54512dc967d74ddbdab9e34ae57a539219`.
+- Before/after public manifest SHA-256 `d74506ac115fbdc2f187741955447f4c9218b2d6e83ba7b5d163963310a75b09`; 26 public assets matched in both passes (2,189,294 bytes each; 27 inventory entries including deliberately unfetched .nojekyll). See the [landed inventory](https://github.com/drevendev/Dayflare/blob/6a65a80d31bde7ba644505a91b904ee1c5b94d0a/release-manifest.json).
+- Reader: 218,292 bytes; SHA-256 `6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1`. Root HTML SHA-256 `b9f755cae94efed52ee10f72439d0327d9b5813cd46c0026abb9d2b7da1daf42`; stylesheet SHA-256 `c503f513b01041938d2b8ce7dd82261f25cebdd1f51a79e005e39e64d499cf36`.
+
+The hosted job passed 21 browser journeys (seven families at each of 320/390/1280 px). The specialist checks include entry from the actual public root, exact reader digest, 350 daily rows, three opposite-sign histories, empty/reset, keyboard focus, 15 weekly export rows, 70 paired daily CSV rows, and dataset-bound share restoration/foreign dataset refusal.
+
+[Original artifact 15856283142](https://github.com/drevendev/Dayflare/actions/runs/47364134281/artifacts/15856283142) (temporary, sign-in may be required; expires 3 January 2027 at 15:24:18 UTC). ZIP SHA-256 `f9b2bb77312aab1d409fcf4bc8acbe9e5c93c4b31ad3e283fab696d1fa59dba7`. The original receipt status is `HTTP_AND_BROWSER_PASS_REVIEW_PENDING`. The [separate native review 6191909527](https://github.com/drevendev/Dayflare/pull/407#pullrequestreview-6191909527) reports independent ZIP verification and inspection of all 15 specialist screenshots (not all 109 archive members). It confirms readable historical warning, empty message and filter, mobile stacked charts on a shared 0–832 request scale, no overflow and solid 3px focus by DOM evidence; the mobile screenshot crop does not show the entire focus outline. The accepted [handoff](https://github.com/drevendev/Dayflare/pull/407#issuecomment-7417179292) records the dated public acceptance after that review.
+
+## Separate Nov 29 edition-share diagnostic
+
+The [public report](https://drevendev.github.io/Dayflare/edition-share-2026-11-29.html) compares two selected edition-specific Master and Margarita histories over 26 October–29 November 2026 UTC. Its SHA-256 is `8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b`. [Public run 47242979446](https://github.com/drevendev/Dayflare/actions/runs/47242979446), [native review 6181763869](https://github.com/drevendev/Dayflare/pull/403#pullrequestreview-6181763869) and [accepted handoff](https://github.com/drevendev/Dayflare/pull/403#issuecomment-7399978765) retain its separate 4 December public acceptance. The earlier cohort and raw values are not replaced by the Dec 1 specialist atlas. Ratios are article requests per million edition-wide requests, not population measurements; the [method](M1_EDITION_SHARE.md) describes the source and computation.
+
+## Boundaries
+
+This is dated production evidence, not a continuous availability or freshness guarantee. Upstream Wikimedia transport provenance is runtime-reported, not independently authenticated; historical page-ID continuity, unique readers, causes and lifecycle thresholds are not established. D02 remains PARTIAL. The documentation run did not independently repeat browser execution or screenshot review. No raw provider bodies, private records or credentials are included. Historical receipts, dated URLs and their bytes remain immutable.
