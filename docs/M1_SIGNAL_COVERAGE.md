@@ -46,3 +46,18 @@ history requests, 30-day artifact retention, read-only permissions, no
 deployment, no recurring trigger. Prior historical releases remain immutable.
 
 Offline regression: `python -m unittest discover -s tests -p 'test_m1_signal_coverage.py' -v`.
+
+## Dated visitor acceptance (Dec 1 observations)
+
+Accepted-master acquisition [47273633226](https://github.com/drevendev/Dayflare/actions/runs/47273633226)
+retained ten histories, 350 observations (28 Oct–1 Dec UTC), with no exclusions.
+The [independent replay](https://github.com/drevendev/Dayflare/issues/14#issuecomment-7403487323)
+pins source ZIP 15812830799 and preview ZIP 15812132094. The new signal-visitor
+job in the existing read-only M1 visitor workflow replays those exact bytes,
+requires ten stable local IDs, all 50 weekly totals and three opposite-sign cards,
+and builds a distinct historical candidate twice. It checks keyboard, narrow
+layout, empty/search/edition filters, 15 filtered weekly CSV rows and a Bandy
+EN/RU pair with 70 daily CSV rows and dataset-bound share restoration at
+320/390/1280 px. This is a local HTTP candidate, not publication; separate
+review, served-byte verification and visual acceptance are still required.
+No new observations or lifecycle threshold are implied.
