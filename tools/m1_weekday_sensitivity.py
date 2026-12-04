@@ -1,4 +1,4 @@
-"""Matched-weekday omission on the immutable Nov 28 reader; no network."""
+"""Matched-weekday omission on a pinned historical reader; no network."""
 import argparse
 from datetime import date, timedelta
 from fractions import Fraction
@@ -14,6 +14,12 @@ START = date(2026, 10, 25)
 IDS = {'detail-en-wikipedia-' + str(i) for i in (6644, 23579, 48193, 333987, 7239234)} | {
     'detail-ru-wikipedia-' + str(i) for i in (7817, 36225, 83471, 149670, 1016844)}
 VERSION = 'matched-weekday-omission-v1'
+SIGNAL_PIN = '6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1'
+SIGNAL_ROUTE = 'https://drevendev.github.io/Dayflare/dayflare-10-2026-12-01-signal.html'
+SIGNAL_START = date(2026, 10, 28)
+SIGNAL_IDS = {'detail-en-wikipedia-' + str(i) for i in (4444, 7021, 316480, 506291, 758512)} | {
+    'detail-ru-wikipedia-' + str(i) for i in (125662, 267579, 1809884, 2019476, 2214990)}
+WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
 
 def sign(x):
@@ -25,7 +31,7 @@ def deltas(weeks):
     return Fraction(weeks[4]) - Fraction(prior[1] + prior[2], 2), weeks[4] - weeks[3]
 
 
-def diagnose(daily):
+def diagnose(daily, start=START):
     if len(daily) != 35 or any(type(n) is not int or n < 0 for n in daily):
         raise ValueError('expected 35 complete nonnegative integer days')
     weeks = [sum(daily[i:i+7]) for i in range(0, 35, 7)]
@@ -36,33 +42,45 @@ def diagnose(daily):
         values = [pair[i] for pair in omissions]
         result[label] = {'original': str(original[i]), 'min': str(min(values)), 'max': str(max(values)),
                          'direction_sensitive': any(sign(v) != sign(original[i]) for v in values)}
-    result['omissions'] = [{'weekday': ('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')[j],
+    result['omissions'] = [{'weekday': WEEKDAYS[(start.weekday() + j) % 7],
                             'median': str(a), 'adjacent': str(b)} for j, (a, b) in enumerate(omissions)]
     return result
 
 
-def extract(raw):
-    if sha256(raw).hexdigest() != PIN:
-        raise ValueError('accepted Nov 28 HTML SHA-256 mismatch')
+def extract(raw, panel='nov28'):
+    if panel == 'nov28':
+        pin, route, start, ids = PIN, ROUTE, START, IDS
+    elif panel == 'dec1-signal':
+        pin, route, start, ids = SIGNAL_PIN, SIGNAL_ROUTE, SIGNAL_START, SIGNAL_IDS
+    else:
+        raise ValueError('unknown historical panel')
+    if sha256(raw).hexdigest() != pin:
+        raise ValueError('accepted HTML SHA-256 mismatch')
     html = raw.decode('utf-8')
     rows = {}
     pattern = r'<tr id="day-(detail-(?:en|ru)-wikipedia-\d+)-(\d{4}-\d{2}-\d{2})"><th scope="row">([^<]+)</th><td>([\d,]+)</td></tr>'
     for key, stamp, label, count in re.findall(pattern, html):
         entries = rows.setdefault(key, [])
-        expected = (START + timedelta(days=len(entries))).isoformat()
+        expected = (start + timedelta(days=len(entries))).isoformat()
         if stamp != expected or label != stamp:
             raise ValueError('unexpected daily date or order')
         entries.append(int(count.replace(',', '')))
-    if set(rows) != IDS or any(len(v) != 35 for v in rows.values()):
+    if set(rows) != ids or any(len(v) != 35 for v in rows.values()):
         raise ValueError('unexpected cohort or incomplete daily table')
     result = []
     for key, daily in sorted(rows.items()):
         titles = re.findall(r'<h3 id="heading-' + key + r'"(?: lang="ru")?>([^<]+)</h3>', html)
         if len(titles) != 1:
             raise ValueError('missing or ambiguous title heading')
-        result.append({'id': key, 'title': unescape(titles[0]), **diagnose(daily)})
-    return {'version': VERSION, 'source_html_sha256': PIN, 'source': ROUTE,
-            'observation_start': START.isoformat(), 'observation_end': '2026-11-28', 'rows': result}
+        row = {'id': key, 'title': unescape(titles[0]), **diagnose(daily, start)}
+        if panel == 'dec1-signal':
+            weeks = [sum(daily[i:i+7]) for i in range(0, 35, 7)]
+            row['latest_views'] = weeks[-1]
+            row['prior_median_exact'] = str(weeks[-1] - deltas(weeks)[0])
+        result.append(row)
+    return {'version': VERSION, 'source_html_sha256': pin, 'source': route,
+            'observation_start': start.isoformat(),
+            'observation_end': (start + timedelta(days=34)).isoformat(), 'rows': result}
 
 
 def render(report):
@@ -81,25 +99,34 @@ def render(report):
         details = ''.join(f'<tr><th scope="row">{escape(x["weekday"])}</th><td>{fmt(x["median"])}</td><td>{fmt(x["adjacent"])}</td></tr>' for x in row['omissions'])
         edition = row["id"].split("-")[1]
         title_text = escape(row["title"])
-        cards.append(f'<section><h2><span lang="{edition}">{title_text}</span> · {edition.upper()}</h2><dl>{"".join(fields)}</dl>'
+        volume = ''
+        if 'latest_views' in row:
+            volume = (f'<p>Latest complete week: {row["latest_views"]:,} requests; '
+                      f'prior four-week median: {fmt(row["prior_median_exact"])} requests.</p>')
+        cards.append(f'<section><h2><span lang="{edition}">{title_text}</span> · {edition.upper()}</h2>{volume}<dl>{"".join(fields)}</dl>'
                      f'<table><caption>Six-day deltas by omitted UTC weekday</caption><thead><tr><th scope="col">Omit</th><th scope="col">Median</th><th scope="col">Prior</th></tr></thead><tbody>{details}</tbody></table>'
-                     f'<p><a href="{ROUTE}#{row["id"]}">Inspect exact seven-day history</a></p></section>')
+                     f'<p><a href="{report["source"]}#{row["id"]}">Inspect exact seven-day history</a></p></section>')
     m, a = (sum(r[k]['direction_sensitive'] for r in report['rows']) for k in ('median', 'adjacent'))
+    start, end = (date.fromisoformat(report[k]) for k in ('observation_start', 'observation_end'))
+    months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+    window = f'{start.day} {months[start.month-1]}–{end.day} {months[end.month-1]} {end.year}'
+    count = len(report['rows'])
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Dayflare · Weekday sensitivity</title><style>body{font:1rem/1.5 system-ui;background:#f4f7fa;color:#17283b;margin:0}main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.3rem;border-bottom:1px solid #bbcbd9}dd{margin:0 0 .75rem}a{color:#164c85}a:focus-visible{outline:3px solid #164c85;outline-offset:3px}code{overflow-wrap:anywhere}</style><main>'
-            '<h1>Does one weekday change the direction?</h1><p>25 October–28 November 2026 UTC · ten selected EN/RU title histories · dated historical diagnostic.</p>'
-            f'<p><strong>{m}/10 median directions; {a}/10 adjacent-week directions change.</strong></p>'
+            f'<h1>Does one weekday change the direction?</h1><p>{window} UTC · ten selected EN/RU title histories · dated historical diagnostic.</p>'
+            f'<p><strong>{m}/{count} median directions; {a}/{count} adjacent-week directions change.</strong></p>'
             '<p>Remove the same weekday from all five weeks. Compare six-day totals only with other six-day totals. The seven-day atlas metrics remain canonical. Zero is a distinct direction. These are pageview requests, not people; the test is not a confidence interval, seasonal control, causal explanation or lifecycle label.</p>'
-            + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{PIN}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
+            + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reader', type=Path)
     parser.add_argument('--html', action='store_true')
+    parser.add_argument('--panel', choices=('nov28', 'dec1-signal'), default='nov28')
     args = parser.parse_args()
     try:
-        result = extract(args.reader.read_bytes())
+        result = extract(args.reader.read_bytes(), args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f'WEEKDAY_DIAGNOSTIC_REJECTED: {exc}\n')
     print(render(result) if args.html else json.dumps(result, ensure_ascii=True, indent=2), end='\n')

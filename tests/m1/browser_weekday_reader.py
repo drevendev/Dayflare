@@ -1,4 +1,5 @@
 """Full immutable reader replay and native HTTP diagnostic acceptance; no deployment."""
+import argparse
 from fractions import Fraction
 from functools import partial
 from hashlib import sha256
@@ -34,8 +35,50 @@ ORACLE = {
 }
 
 
-def cli(source, *args):
-    return [sys.executable, "-m", "tools.m1_weekday_sensitivity", str(source), *args]
+# Independent arithmetic on Git-retained Dec 1 HTML blob 9dce658072d64e01151366fef77abf64912be9d3.
+# Original followed by Wednesday through Tuesday, all deltas doubled exactly.
+SIGNAL_ORACLE = {
+    "en-4444": [(-753,36),(-601,258),(-624,198),(-604,76),(-548,36),(-655,-250),(-889,-88),(-597,-14)],
+    "en-7021": [(704,712),(659,666),(662,674),(712,712),(700,700),(649,658),(274,268),(568,594)],
+    "en-316480": [(23,-20),(16,-22),(56,26),(10,-54),(47,30),(-2,-38),(13,-22),(-15,-40)],
+    "en-506291": [(-128,88),(-99,100),(-60,74),(-61,128),(-121,64),(-76,102),(-159,74),(-192,-14)],
+    "en-758512": [(-157,-166),(-88,-94),(-110,-112),(-124,-112),(-152,-170),(-92,-148),(-168,-202),(-142,-158)],
+    "ru-125662": [(-120,-136),(-100,-78),(-87,-104),(-114,-118),(-105,-126),(-63,-66),(-103,-130),(-148,-194)],
+    "ru-267579": [(-43,-32),(-44,-42),(-29,-28),(-30,-28),(-48,-32),(-37,-24),(-40,-24),(-28,-14)],
+    "ru-1809884": [(-15,-18),(-1,4),(-9,-16),(-38,-46),(-16,-32),(7,12),(-17,-8),(-9,-22)],
+    "ru-2019476": [(-18,-8),(-8,4),(-16,2),(-9,-10),(-13,-2),(-14,-4),(-27,-22),(-21,-16)],
+    "ru-2214990": [(35,22),(32,22),(28,18),(27,18),(35,32),(14,6),(42,18),(28,18)],
+}
+# Latest seven-day count and twice the prior-four-week median.
+SIGNAL_VOLUMES = {
+    "en-4444": (2997, 6747),
+    "en-7021": (917, 1130),
+    "en-316480": (474, 925),
+    "en-506291": (778, 1684),
+    "en-758512": (726, 1609),
+    "ru-125662": (760, 1640),
+    "ru-267579": (52, 147),
+    "ru-1809884": (112, 239),
+    "ru-2019476": (48, 114),
+    "ru-2214990": (73, 111),
+}
+LEGACY_HTML_PIN = "f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e"
+PANELS = {
+    "nov28": (PIN, ROUTE, OUT, WEEKDAYS, ORACLE, ("2026-10-25", "2026-11-28"), (3, 2), {}),
+    "dec1-signal": (
+        "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1",
+        "https://drevendev.github.io/Dayflare/dayflare-10-2026-12-01-signal.html",
+        ROOT / "artifacts/m1-dec1-weekday-reader-browser",
+        ("Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"),
+        SIGNAL_ORACLE, ("2026-10-28", "2026-12-01"), (2, 5), SIGNAL_VOLUMES,
+    ),
+}
+
+
+def cli(source, panel, *args):
+    # Exercise the unchanged implicit default as well as the new explicit panel.
+    options = () if panel == "nov28" else ("--panel", panel)
+    return [sys.executable, "-m", "tools.m1_weekday_sensitivity", str(source), *options, *args]
 
 
 def twice(value):
@@ -46,20 +89,25 @@ def sign(value):
     return (value > 0) - (value < 0)
 
 
-def verify_json(report):
-    assert report["source_html_sha256"] == PIN
-    assert report["source"] == ROUTE
+def verify_json(report, panel="nov28"):
+    pin, route, _, weekdays, oracle, dates, counts, volumes = PANELS[panel]
+    assert report["source_html_sha256"] == pin
+    assert report["source"] == route
     assert report["version"] == "matched-weekday-omission-v1"
-    assert (report["observation_start"], report["observation_end"]) == ("2026-10-25", "2026-11-28")
+    assert (report["observation_start"], report["observation_end"]) == dates
     rows = report["rows"]
     assert len(rows) == 10
     assert {row["id"] for row in rows} == {
-        "detail-" + key.replace("-", "-wikipedia-") for key in ORACLE
+        "detail-" + key.replace("-", "-wikipedia-") for key in oracle
     }
     for row in rows:
         key = row["id"].removeprefix("detail-").replace("-wikipedia-", "-")
-        expected = ORACLE[key]
-        assert [x["weekday"] for x in row["omissions"]] == list(WEEKDAYS)
+        expected = oracle[key]
+        if volumes:
+            assert (row["latest_views"], twice(row["prior_median_exact"])) == volumes[key]
+        else:
+            assert "latest_views" not in row and "prior_median_exact" not in row
+        assert [x["weekday"] for x in row["omissions"]] == list(weekdays)
         assert [(twice(x["median"]), twice(x["adjacent"])) for x in row["omissions"]] == expected[1:], key
         for i, metric in enumerate(("median", "adjacent")):
             original = expected[0][i]
@@ -68,8 +116,8 @@ def verify_json(report):
             assert (twice(field["original"]), twice(field["min"]), twice(field["max"])) == (
                 original, min(values), max(values)), (key, metric)
             assert field["direction_sensitive"] is any(sign(x) != sign(original) for x in values)
-    assert sum(row["median"]["direction_sensitive"] for row in rows) == 3
-    assert sum(row["adjacent"]["direction_sensitive"] for row in rows) == 2
+    assert sum(row["median"]["direction_sensitive"] for row in rows) == counts[0]
+    assert sum(row["adjacent"]["direction_sensitive"] for row in rows) == counts[1]
     return sorted(rows, key=lambda row: not (row["median"]["direction_sensitive"] or row["adjacent"]["direction_sensitive"]))
 
 
@@ -79,24 +127,32 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 def main():
-    source = Path(sys.argv[1]).resolve()
-    assert sha256(source.read_bytes()).hexdigest() == PIN
-    OUT.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--panel", choices=tuple(PANELS), default="nov28")
+    args = parser.parse_args()
+    panel = args.panel
+    pin, history_route, out, weekdays, _, dates, counts, volumes = PANELS[panel]
+    source = args.source.resolve()
+    assert sha256(source.read_bytes()).hexdigest() == pin
+    out.mkdir(parents=True, exist_ok=True)
     outputs = {}
     for filename, args in (("weekday.json", ()), ("weekday.html", ("--html",))):
-        command = cli(source, *args)
+        command = cli(source, panel, *args)
         payload = subprocess.check_output(command, cwd=ROOT, timeout=20)
         assert payload == subprocess.check_output(command, cwd=ROOT, timeout=20)
-        (OUT / filename).write_bytes(payload)
+        (out / filename).write_bytes(payload)
         outputs[filename] = sha256(payload).hexdigest()
-    rows = verify_json(json.loads((OUT / "weekday.json").read_bytes()))
+    if panel == "nov28":
+        assert outputs["weekday.html"] == LEGACY_HTML_PIN, outputs
+    rows = verify_json(json.loads((out / "weekday.json").read_bytes()), panel)
     with TemporaryDirectory() as scratch:
         changed = Path(scratch) / "tampered.html"
         changed.write_bytes(source.read_bytes() + b"\n")
-        rejection = subprocess.run(cli(changed), cwd=ROOT, capture_output=True, timeout=20)
+        rejection = subprocess.run(cli(changed, panel), cwd=ROOT, capture_output=True, timeout=20)
         assert rejection.returncode == 2 and not rejection.stdout
         assert b"SHA-256 mismatch" in rejection.stderr
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(OUT)))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(out)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     origin = f"http://127.0.0.1:{server.server_port}"
@@ -122,7 +178,11 @@ def main():
                 assert page.locator("h1").count() == 1
                 assert page.locator("html").get_attribute("lang") == "en"
                 assert "dated historical diagnostic" in page.locator("main > p").first.inner_text()
-                assert "3/10 median directions; 2/10 adjacent-week directions change." in page.locator("main").inner_text()
+                assert f"{counts[0]}/10 median directions; {counts[1]}/10 adjacent-week directions change." in page.locator("main").inner_text()
+                if panel == "dec1-signal":
+                    assert "28 October–1 December 2026 UTC" in page.locator("main").inner_text()
+                else:
+                    assert "25 October–28 November 2026 UTC" in page.locator("main").inner_text()
                 cards = page.locator("main > section")
                 assert cards.count() == 10
                 for i, row in enumerate(rows):
@@ -135,12 +195,20 @@ def main():
                     title = heading.locator("span")
                     assert title.get_attribute("lang") == edition
                     assert title.inner_text() == row["title"]
-                    assert card.locator("a").get_attribute("href") == ROUTE + "#" + row["id"]
+                    assert card.locator("a").get_attribute("href") == history_route + "#" + row["id"]
+                    if volumes:
+                        volume, median = volumes[row["id"].removeprefix("detail-").replace("-wikipedia-", "-")]
+                        expected_median = str(median // 2) + (".5" if median % 2 else "")
+                        assert card.locator("p").first.inner_text() == (
+                            f"Latest complete week: {volume:,} requests; prior four-week median: {expected_median} requests."
+                        )
+                    else:
+                        assert card.locator("p").count() == 1
                     assert card.locator("caption").count() == 1
                     assert card.locator("tbody tr").count() == 7
                     for j, entry in enumerate(row["omissions"]):
                         tr = card.locator("tbody tr").nth(j)
-                        assert tr.locator("th").inner_text() == WEEKDAYS[j]
+                        assert tr.locator("th").inner_text() == weekdays[j]
                         assert [Fraction(v) for v in tr.locator("td").all_inner_texts()] == [
                             Fraction(entry["median"]), Fraction(entry["adjacent"])]
                 assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth
@@ -148,14 +216,14 @@ def main():
                         e.getBoundingClientRect().left >= 0 &&
                         e.getBoundingClientRect().right <= innerWidth + 1)""")
                 def shot(label):
-                    path = OUT / f"{width}-{label}.png"
+                    path = out / f"{width}-{label}.png"
                     page.screenshot(path=str(path))
                     screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
                 shot("overview")
                 for i, row in enumerate(rows):
                     page.keyboard.press("Tab")
                     focus = page.locator(":focus")
-                    assert focus.get_attribute("href") == ROUTE + "#" + row["id"]
+                    assert focus.get_attribute("href") == history_route + "#" + row["id"]
                     assert focus.evaluate("""e => {
                         const s = getComputedStyle(e);
                         return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2;
@@ -173,11 +241,13 @@ def main():
         server.server_close()
         thread.join(timeout=5)
     receipt = {"scope": "immutable Git input, local HTTP Chromium, no deployment",
-               "source_sha256": PIN, "outputs": outputs, "screenshots": screenshots,
+               "panel": panel, "observation_start": dates[0], "observation_end": dates[1],
+               "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
                "histories": 10, "observations": 350, "omission_pairs": 70,
-               "original_pairs": 10, "median_sensitive": 3, "adjacent_sensitive": 2}
-    (OUT / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print("PASS real pinned CLI JSON/HTML twice, 160 exact doubled deltas, 40 range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
+               "original_pairs": 10, "median_sensitive": counts[0], "adjacent_sensitive": counts[1],
+               "legacy_html_exact": outputs["weekday.html"] == LEGACY_HTML_PIN if panel == "nov28" else None}
+    (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    print(f"PASS {panel}: real pinned CLI JSON/HTML twice, 160 exact doubled deltas, 40 range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
 
 
 if __name__ == "__main__":

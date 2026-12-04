@@ -88,3 +88,28 @@ The report labels the dated historical scope identically offline and online and 
 Russian and English title text with its language for assistive technology. The
 surrounding interface and edition suffix remain English. Local generation is not
 a Pages publication; D02 remains partial.
+
+## Low-volume matched-weekday diagnostic (1 December specialist panel)
+
+Use the same method on the separate [1 December specialist atlas](https://drevendev.github.io/Dayflare/dayflare-10-2026-12-01-signal.html), with 10 exact title-scoped histories and 350 dated observations (28 October–1 December UTC).
+The panel starts on Wednesday, not Sunday; the diagnostic derives all omission labels from the observation date.
+The reader additionally displays the latest seven-day count and prior four-week median to put changes at small volumes in context.
+
+Save the exact [Git-retained reader](https://raw.githubusercontent.com/drevendev/Dayflare/6a65a80d31bde7ba644505a91b904ee1c5b94d0a/dayflare-10-2026-12-01-signal.html) as `dec1.html`:
+
+```sh
+python -m tools.m1_weekday_sensitivity dec1.html --panel dec1-signal > dec1-weekday.json
+python -m tools.m1_weekday_sensitivity dec1.html --panel dec1-signal --html > dec1-weekday.html
+python -m unittest discover -s tests -p 'test_m1_dec1_weekday.py' -v
+```
+
+Independent arithmetic on the Git-retained panel found 2/10 median-delta directions
+and 5/10 adjacent-week directions sensitive to matched-weekday omission. For example,
+RU Angband has 73 latest-week requests versus a prior median of 55.5: its original
+median delta is +17.5, and the six-day omission bounds are +7 to +21.
+RU Crookes radiometer has an original adjacent-week delta of −4, with bounds
+−11 to +2. This is a useful warning about directional interpretation, not a
+minimum-volume threshold, statistical significance, seasonal model or lifecycle classification.
+The sample is selected, not representative, and no new provider observations are made.
+Default November 28 CLI behavior and existing dated publication remain unchanged.
+The new diagnostic is local output; hosted/browser acceptance and publication are separate.
