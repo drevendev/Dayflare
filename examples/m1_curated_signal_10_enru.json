@@ -1,0 +1,77 @@
+{
+  "schema_version": "dayflare.curated-title-discovery.v1",
+  "panel_id": "m1.signal-coverage-20261204-10",
+  "selected_at": "2026-12-04",
+  "pages": [
+    {
+      "project": "en.wikipedia",
+      "title": "Phenakistoscope",
+      "topic_id": "phenakistoscope",
+      "subject": "culture",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Фенакистископ",
+      "topic_id": "phenakistoscope",
+      "subject": "culture",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Locus Award",
+      "topic_id": "locus-award",
+      "subject": "books",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Локус (премия)",
+      "topic_id": "locus-award",
+      "subject": "books",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Angband (video game)",
+      "topic_id": "angband-game",
+      "subject": "games",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Angband",
+      "topic_id": "angband-game",
+      "subject": "games",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Crookes radiometer",
+      "topic_id": "crookes-radiometer",
+      "subject": "science",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Радиометр Крукса",
+      "topic_id": "crookes-radiometer",
+      "subject": "science",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Bandy",
+      "topic_id": "bandy",
+      "subject": "sport",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Хоккей с мячом",
+      "topic_id": "bandy",
+      "subject": "sport",
+      "relation": "ambiguous"
+    }
+  ]
+}
