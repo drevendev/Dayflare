@@ -20,7 +20,9 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          COMPACT_ROOT_SHA256,
                                          EDITION_SHARE_MANIFEST_SHA256, EDITION_SHARE_ROUTE,
                                          EDITION_SHARE_SHA256, EDITION_SHARE_RECEIPT,
-                                         EDITION_SHARE_ROOT_SHA256, EDITION_SHARE_CSS_SHA256)
+                                         EDITION_SHARE_ROOT_SHA256, EDITION_SHARE_CSS_SHA256,
+                                         SIGNAL_MANIFEST_SHA256, SIGNAL_ROUTE, SIGNAL_SHA256,
+                                         SIGNAL_ROOT_SHA256, SIGNAL_CSS_SHA256, SIGNAL_RECEIPT)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -255,6 +257,41 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed = copy.deepcopy(edition_share)
         changed['files_sha256']['unreviewed.html'] = '0' * 64
         with self.assertRaises(VerificationError):
+            validate_niche_inventory(changed, EDITION_SHARE_MANIFEST_SHA256)
+
+        # #406 adds one specialist reader, preserving all historical routes.
+        signal = copy.deepcopy(edition_share)
+        signal['files_sha256'].update({SIGNAL_ROUTE: SIGNAL_SHA256,
+                                      'styles.css': SIGNAL_CSS_SHA256,
+                                      'index.html': SIGNAL_ROOT_SHA256})
+        signal['auxiliary_signal_atlas'] = copy.deepcopy(SIGNAL_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(signal, SIGNAL_MANIFEST_SHA256)), 27)
+        for previous_pin in (self.pin, V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256,
+                             NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
+                             EDITION_SHARE_MANIFEST_SHA256, '0' * 64):
+            with self.subTest(previous_pin=previous_pin), self.assertRaises(VerificationError):
+                validate_niche_inventory(signal, previous_pin)
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(edition_share, SIGNAL_MANIFEST_SHA256)
+        for path in (SIGNAL_ROUTE, 'styles.css', 'index.html', EDITION_SHARE_ROUTE,
+                     NOV29_ROUTE, LATEST_ATLAS, V2_ROUTE):
+            for missing in (True, False):
+                changed = copy.deepcopy(signal)
+                if missing:
+                    del changed['files_sha256'][path]
+                else:
+                    changed['files_sha256'][path] = '0' * 64
+                with self.subTest(path=path, missing=missing), self.assertRaises(VerificationError):
+                    validate_niche_inventory(changed, SIGNAL_MANIFEST_SHA256)
+        for field in SIGNAL_RECEIPT:
+            changed = copy.deepcopy(signal)
+            changed['auxiliary_signal_atlas'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaisesRegex(
+                    VerificationError, 'specialist atlas pin'):
+                validate_niche_inventory(changed, SIGNAL_MANIFEST_SHA256)
+        changed = copy.deepcopy(edition_share)
+        changed['auxiliary_signal_atlas'] = copy.deepcopy(SIGNAL_RECEIPT)
+        with self.assertRaisesRegex(VerificationError, 'Unexpected specialist atlas receipt'):
             validate_niche_inventory(changed, EDITION_SHARE_MANIFEST_SHA256)
 
     def test_exact_candidate_and_subdirectory(self):
