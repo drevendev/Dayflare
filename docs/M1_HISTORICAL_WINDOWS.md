@@ -35,3 +35,37 @@ zeros or unavailable data; do not impute.
 
 Offline: `python -m unittest discover -s tests -p 'test_m1_season_window.py' -v`.
 Collection: `python -m tools.m1_season_window PINNED_READER.html NEW_OUTPUT_DIR`.
+
+
+## Offline visitor edition — original acquisition replay
+
+The accepted-master [run 47488159160](https://github.com/drevendev/Dayflare/actions/runs/47488159160)
+completed the eight requests on 5 December 2026 UTC. Its
+[original artifact 15918933083](https://github.com/drevendev/Dayflare/actions/runs/47488159160/artifacts/15918933083)
+is 43,067 bytes, SHA-256 `4d5af594ebb2ae1591bd3eecf6f3fafd95bf704a4d7574fbb1c4da4c4fe99cc4`,
+and expires 4 January 2027 at 06:18:01 UTC. GitHub sign-in may be required.
+The separate offline reader replays the eight decoded body hashes, dates,
+filters, 280 historical and 140 pinned current daily counts, and all 60 weekly
+totals and 12 exact summaries before rendering. It never makes a network
+request, changes the original v1 report or retriggers collection.
+
+`python -m tools.m1_season_visitor ORIGINAL_ARTIFACT.zip NEW_VISITOR.html`
+
+The reader exposes all five weekly volumes, exact median and signed absolute
+changes, readable relative percent and its exact ratio; zero median remains
+unavailable. The 2024/2025/2026 English Bandy relative changes are
++33.50%, +6.87%, −11.16%; Russian Bandy +0.78%, +13.40%, −7.32%.
+These bounded title histories illustrate why a fixed annual label is premature.
+No independent upstream transport authentication, compressed-wire byte replay,
+historical identity continuity, causal or annual-seasonality claim follows.
+
+Local Python replay and three synthetic regression tests passed; the generated
+reader SHA-256 is `6571100193be33b9851e62718ac88d820e235aa3bdbea2998aa4837092cab306`.
+Two independent output paths produced identical bytes. Local file navigation
+was blocked by browser policy (ERR_BLOCKED_BY_ADMINISTRATOR), so real browser
+and visual acceptance remain outstanding; structural output checks found 12
+cards, 60 exact weekly totals, 48 metrics and four current-history links.
+Before publication, preserve the original artifact durably under the existing
+retention rules, run ordinary hosted browser acceptance at 320/390/1280 with
+keyboard and no overflow, inspect screenshots, and use the separate reviewed
+Pages release route. This is not a deployment. D02 remains PARTIAL.
