@@ -151,3 +151,11 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 #open-signal-atlas:hover{background:#303a33}
 #open-signal-atlas:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @media(max-width:580px){#open-signal-atlas{width:100%}}
+
+/* Historical title windows: same accessible diagnostic card treatment. */
+#historical-windows-entry{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:24px 0 0}
+#historical-windows-entry h2{margin:0}
+#open-historical-windows{display:inline-flex;flex-direction:column;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;color:var(--ink);background:transparent;text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
+#open-historical-windows small{font-size:.85rem;line-height:1.45}
+#open-historical-windows:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-width:580px){#open-historical-windows{width:100%}}
