@@ -120,6 +120,31 @@ SIGNAL_RECEIPT = {
     "daily_observations": 350,
     "provenance_status": "runtime_reported_transport_not_independently_authenticated"
 }
+# Exact #410 landed inventory; earlier releases remain independently pinned.
+DEC1_WEEKDAY_MANIFEST_SHA256 = '5b428f2a2e65092fa688da544ec4bdee4c1411da24e6e2ae3311e66e3681a548'
+DEC1_WEEKDAY_ROUTE = 'weekday-10-2026-12-01-signal.html'
+DEC1_WEEKDAY_SHA256 = '7d15d8626026365aef2460524722f1938a9667deb3b45996e8bd2f0213c2ab43'
+DEC1_WEEKDAY_ROOT_SHA256 = 'c4ddc2940e794ba76138e2f815ccea4641fbc8c881db2e84e2d443f9362627e9'
+DEC1_WEEKDAY_CSS_SHA256 = '143273d4cbd11af641c0856b38164137b32539b8c0a286dd7225bce5c717e409'
+DEC1_WEEKDAY_RECEIPT = {
+    "route": "weekday-10-2026-12-01-signal.html",
+    "html_sha256": "7d15d8626026365aef2460524722f1938a9667deb3b45996e8bd2f0213c2ab43",
+    "source_html_sha256": "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1",
+    "atlas_route": "dayflare-10-2026-12-01-signal.html",
+    "source_revision": "7905ebeb0fc1fa3caae646cd9b8b149e779fd499",
+    "diagnostic_version": "matched-weekday-omission-v1",
+    "observation_window_utc": [
+        "2026-10-28",
+        "2026-12-01"
+    ],
+    "title_histories": 10,
+    "daily_observations": 350,
+    "median_sensitive": 2,
+    "adjacent_sensitive": 5,
+    "report_json_sha256": "d9c7cb875120437e79db20986a3852f342e0a1ed21ef1ccd9649437dd681b246",
+    "evidence_run": 47417450212,
+    "browser_artifact": 15885119275
+}
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -247,7 +272,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    signal = expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256
+    dec1_weekday = expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256
+    signal = dec1_weekday or expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256
     edition_share = signal or expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256
     compact = expected_manifest_sha256 == COMPACT_MANIFEST_SHA256
     nov29 = edition_share or compact or expected_manifest_sha256 == NOV29_MANIFEST_SHA256
@@ -262,6 +288,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets.add(EDITION_SHARE_ROUTE)
     if signal:
         expected_assets.add(SIGNAL_ROUTE)
+    if dec1_weekday:
+        expected_assets.add(DEC1_WEEKDAY_ROUTE)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -304,12 +332,14 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
     if compact and (assets['styles.css'] != COMPACT_CSS_SHA256
                     or assets['index.html'] != COMPACT_ROOT_SHA256):
         raise VerificationError('Missing or changed compact archive root/CSS pin')
+    root_pin = DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)
+    css_pin = DEC1_WEEKDAY_CSS_SHA256 if dec1_weekday else (SIGNAL_CSS_SHA256 if signal else EDITION_SHARE_CSS_SHA256)
     if edition_share:
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
                 or assets[NOV29_ROUTE] != EDITION_SHARE_RECEIPT['source_html_sha256']
-                or assets['index.html'] != (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)
-                or assets['styles.css'] != (SIGNAL_CSS_SHA256 if signal else EDITION_SHARE_CSS_SHA256)):
+                or assets['index.html'] != root_pin
+                or assets['styles.css'] != css_pin):
             raise VerificationError('Missing or changed edition-share release pin')
     elif 'auxiliary_edition_share' in manifest:
         raise VerificationError('Unexpected edition-share receipt')
@@ -319,6 +349,13 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or changed specialist atlas pin')
     elif 'auxiliary_signal_atlas' in manifest:
         raise VerificationError('Unexpected specialist atlas receipt')
+    if dec1_weekday:
+        if (assets[DEC1_WEEKDAY_ROUTE] != DEC1_WEEKDAY_SHA256
+                or manifest.get('auxiliary_dec1_weekday_diagnostic') != DEC1_WEEKDAY_RECEIPT
+                or assets[SIGNAL_ROUTE] != DEC1_WEEKDAY_RECEIPT['source_html_sha256']):
+            raise VerificationError('Missing or changed Dec 1 weekday diagnostic pin')
+    elif 'auxiliary_dec1_weekday_diagnostic' in manifest:
+        raise VerificationError('Unexpected Dec 1 weekday diagnostic receipt')
     return assets
 
 

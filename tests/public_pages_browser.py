@@ -23,6 +23,8 @@ from tools.verify_public_release import (
     EDITION_SHARE_MANIFEST_SHA256, EDITION_SHARE_ROUTE, EDITION_SHARE_SHA256,
     EDITION_SHARE_ROOT_SHA256, EDITION_SHARE_CSS_SHA256,
     SIGNAL_MANIFEST_SHA256, SIGNAL_ROUTE, SIGNAL_SHA256, SIGNAL_ROOT_SHA256, SIGNAL_CSS_SHA256,
+    DEC1_WEEKDAY_MANIFEST_SHA256, DEC1_WEEKDAY_ROUTE, DEC1_WEEKDAY_SHA256,
+    DEC1_WEEKDAY_ROOT_SHA256, DEC1_WEEKDAY_CSS_SHA256,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -202,7 +204,7 @@ def latest_journey(browser, address, width, *, nov29=False):
     return {'width': width, 'screenshots': shots, 'csv_sha256': sha256(raw).hexdigest()}
 
 
-def compact_archive_journey(browser, address, width, *, edition_share=False, signal=False):
+def compact_archive_journey(browser, address, width, *, edition_share=False, signal=False, dec1_weekday=False):
     """Check the actual served compact layout, including the browser-loaded CSS."""
     routes = [
         NOV29_ROUTE, LATEST_ATLAS, 'dayflare-10-2026-11-26.html',
@@ -210,6 +212,8 @@ def compact_archive_journey(browser, address, width, *, edition_share=False, sig
     ]
     root_pin = SIGNAL_ROOT_SHA256 if signal else (EDITION_SHARE_ROOT_SHA256 if edition_share else COMPACT_ROOT_SHA256)
     css_pin = SIGNAL_CSS_SHA256 if signal else (EDITION_SHARE_CSS_SHA256 if edition_share else COMPACT_CSS_SHA256)
+    if dec1_weekday:
+        root_pin, css_pin = DEC1_WEEKDAY_ROOT_SHA256, DEC1_WEEKDAY_CSS_SHA256
     height = {320: 700, 390: 844, 1280: 850}[width]
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -278,7 +282,7 @@ def compact_archive_journey(browser, address, width, *, edition_share=False, sig
                 'screenshots': [{'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()}]}
 
 
-def edition_share_journey(browser, address, width, *, signal=False):
+def edition_share_journey(browser, address, width, *, signal=False, dec1_weekday=False):
     """Actual anonymous root -> report -> exact title histories, without JS."""
     expected = [
         ('en', '333987', [
@@ -321,7 +325,7 @@ def edition_share_journey(browser, address, width, *, signal=False):
                              java_script_enabled=False, reduced_motion='reduce',
                              service_workers='block') as context:
         page = context.new_page()
-        check_response(page.goto(address, wait_until='load'), SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)
+        check_response(page.goto(address, wait_until='load'), DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256))
         entry = page.locator('#open-edition-share')
         assert entry.count() == 1 and entry.is_visible()
         assert entry.get_attribute('href') == EDITION_SHARE_ROUTE
@@ -378,7 +382,7 @@ def edition_share_journey(browser, address, width, *, signal=False):
             'history_links': 2, 'report_sha256': EDITION_SHARE_SHA256, 'screenshots': shots}
 
 
-def signal_journey(browser, address, width):
+def signal_journey(browser, address, width, *, dec1_weekday=False):
     """Replay the accepted #406 specialist journey over actual anonymous HTTPS."""
     route = 'dayflare-10-2026-12-01-signal.html'
     pin = '6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1'
@@ -413,7 +417,7 @@ def signal_journey(browser, address, width):
             expect(page.locator('#compare-table tbody tr:not([hidden])')).to_have_count(10)
             assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==set(rows)
         response=page.goto(address,wait_until='load'); assert response and response.status==200 and response.url==address
-        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==SIGNAL_ROOT_SHA256
+        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==(DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else SIGNAL_ROOT_SHA256)
         entry=page.locator('#open-signal-atlas'); expect(entry).to_have_count(1)
         assert entry.get_attribute('href')==route and '28 Oct–1 Dec 2026 UTC' in entry.inner_text()
         assert '350 daily counts' in entry.inner_text() and 'different selection' in entry.inner_text()
@@ -485,6 +489,87 @@ def signal_journey(browser, address, width):
         return {'width':width,'entry_layout':layout,'screenshots':shots,'pair_daily_export_rows':70,'html_sha256':pin}
 
 
+def dec1_weekday_journey(browser, address, width):
+    """Actual anonymous root -> immutable diagnostic -> exact specialist history, no JS."""
+    ids = {'detail-en-wikipedia-4444', 'detail-en-wikipedia-7021',
+           'detail-en-wikipedia-316480', 'detail-en-wikipedia-506291',
+           'detail-en-wikipedia-758512', 'detail-ru-wikipedia-125662',
+           'detail-ru-wikipedia-267579', 'detail-ru-wikipedia-1809884',
+           'detail-ru-wikipedia-2019476', 'detail-ru-wikipedia-2214990'}
+    days = ['Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday']
+    shots = []
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    with browser.new_context(viewport={'width': width, 'height': height},
+                             java_script_enabled=False, reduced_motion='reduce',
+                             service_workers='block') as context:
+        page = context.new_page()
+
+        def check(response, digest):
+            assert response and response.status == 200
+            assert response.headers['content-type'].startswith('text/html')
+            assert sha256(response.body()).hexdigest() == digest
+
+        def capture(name, locator):
+            expect(locator).to_be_visible()
+            locator.scroll_into_view_if_needed()
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            path = OUT / f'dec1-weekday-{width}-{name}.png'
+            page.screenshot(path=str(path))
+            shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
+
+        check(page.goto(address, wait_until='load'), DEC1_WEEKDAY_ROOT_SHA256)
+        entry = page.locator('#open-weekday-dec1')
+        expect(entry).to_have_count(1)
+        assert entry.get_attribute('href') == DEC1_WEEKDAY_ROUTE
+        for label in ('28 Oct–1 Dec 2026 UTC', '2 of 10 median', '5 of 10 prior-week'):
+            expect(entry).to_contain_text(label)
+        entry.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        expect(entry).to_be_focused()
+        assert entry.evaluate("""el => {
+            const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+            return el.matches(':focus-visible') && r.height>=44 && r.width>=44 &&
+                   r.left>=0 && r.right<=innerWidth && el.scrollWidth<=el.clientWidth &&
+                   s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2;
+        }""")
+        capture('entry', entry)
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        check(nav.value, DEC1_WEEKDAY_SHA256)
+        assert page.url == urljoin(address, DEC1_WEEKDAY_ROUTE)
+        expect(page.locator('main h1')).to_have_text('Does one weekday change the direction?')
+        expect(page.locator('main > p').nth(1)).to_contain_text('2/10 median directions; 5/10 adjacent-week directions change.')
+        expect(page.locator('main > p').nth(2)).to_contain_text('not a confidence interval')
+        sections = page.locator('main > section')
+        expect(sections).to_have_count(10)
+        expect(page.locator('tbody tr')).to_have_count(70)
+        for section in sections.all():
+            assert section.locator('tbody th').all_inner_texts() == days
+            assert section.locator('tbody td').count() == 14
+        capture('report', page.locator('main h1'))
+        links = page.locator('main > section a')
+        hrefs = links.evaluate_all('els => els.map(e => e.href)')
+        assert len(hrefs) == len(set(hrefs)) == 10
+        assert {urlsplit(link).fragment for link in hrefs} == ids
+        assert all(link == urljoin(address, SIGNAL_ROUTE) + '#' + urlsplit(link).fragment
+                   for link in hrefs)
+        first = links.first
+        destination = first.get_attribute('href')
+        first.focus()
+        expect(first).to_be_focused()
+        assert first.evaluate("el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth)>=2")
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        check(nav.value, SIGNAL_SHA256)
+        assert page.url == destination
+        for key in ids:
+            expect(page.locator('#' + key)).to_have_count(1)
+        capture('history', page.locator('#' + urlsplit(destination).fragment))
+    return {'width': width, 'route': DEC1_WEEKDAY_ROUTE, 'html_sha256': DEC1_WEEKDAY_SHA256,
+            'omissions': 70, 'history_links': 10, 'screenshots': shots}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-manifest-sha256", required=True)
@@ -504,6 +589,7 @@ def main():
         "compact_archive_journeys": [],
         "edition_share_journeys": [],
         "signal_journeys": [],
+        "dec1_weekday_journeys": [],
     }
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
@@ -514,26 +600,31 @@ def main():
                     receipt["journeys"].append(dated.journey(browser, BASE, width))
                     if args.expected_manifest_sha256 in (V2_MANIFEST_SHA256, LATEST_MANIFEST_SHA256,
                                                         NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
-                                                        EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
+                                                        EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256):
                         receipt["versioned_journeys"].append(dated.candidate_journey(
                             browser, BASE, width, V2_SHA256, route=V2_ROUTE,
                             entry_selector="#open-niche-edition"))
                     if args.expected_manifest_sha256 in (LATEST_MANIFEST_SHA256, NOV29_MANIFEST_SHA256,
-                                                        COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
+                                                        COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256):
                         receipt["latest_journeys"].append(latest_journey(browser, BASE, width))
                     if args.expected_manifest_sha256 in (NOV29_MANIFEST_SHA256, COMPACT_MANIFEST_SHA256,
-                                                        EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
+                                                        EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256):
                         receipt["nov29_journeys"].append(latest_journey(browser, BASE, width, nov29=True))
-                    if args.expected_manifest_sha256 in (COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
+                    if args.expected_manifest_sha256 in (COMPACT_MANIFEST_SHA256, EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256):
                         receipt["compact_archive_journeys"].append(compact_archive_journey(
                             browser, BASE, width,
                             edition_share=args.expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256,
-                            signal=args.expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256))
-                    if args.expected_manifest_sha256 in (EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256):
+                            signal=args.expected_manifest_sha256 in (SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256),
+                            dec1_weekday=args.expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256))
+                    if args.expected_manifest_sha256 in (EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256):
                         receipt["edition_share_journeys"].append(edition_share_journey(
-                            browser, BASE, width, signal=args.expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256))
-                    if args.expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256:
-                        receipt["signal_journeys"].append(signal_journey(browser, BASE, width))
+                            browser, BASE, width, signal=args.expected_manifest_sha256 in (SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256),
+                            dec1_weekday=args.expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256))
+                    if args.expected_manifest_sha256 in (SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256):
+                        receipt["signal_journeys"].append(signal_journey(browser, BASE, width,
+                            dec1_weekday=args.expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256))
+                    if args.expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256:
+                        receipt["dec1_weekday_journeys"].append(dec1_weekday_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))
