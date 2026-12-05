@@ -1,0 +1,39 @@
+name: M1 quiet historical title panel (unpublished)
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/m1-quiet-historical.yml
+      - tools/m1_quiet_historical.py
+      - tests/test_m1_quiet_historical.py
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: m1-quiet-historical
+  cancel-in-progress: false
+jobs:
+  evidence:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m unittest discover -s tests -p 'test_m1_quiet_historical.py' -v
+      - name: Collect five predeclared 35-day title queries and replay
+        run: |
+          python -m tools.m1_quiet_historical collect artifacts/quiet-historical > collected.json
+          python -m tools.m1_quiet_historical verify artifacts/quiet-historical > replayed.json
+          cmp collected.json replayed.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1-quiet-historical-${{ github.sha }}-${{ github.run_attempt }}
+          path: artifacts/quiet-historical/
+          if-no-files-found: error
+          retention-days: 30
