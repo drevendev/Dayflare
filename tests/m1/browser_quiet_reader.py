@@ -101,6 +101,12 @@ def main():
                 assert page.locator("h1").count() == 1
                 assert "Hypothetical profiles only" in page.locator("main").inner_text()
                 assert "Historical, not live." in page.locator("main").inner_text()
+                outcome = page.locator("#quiet-outcome")
+                assert outcome.count() == 1 and outcome.is_visible()
+                assert outcome.inner_text() == ("0 of 12 experimental profiles found a match. "
+                                                "0 of 10 selected title histories matched at least one profile.")
+                assert outcome.evaluate("e => e.getBoundingClientRect().bottom <= document.querySelector('main > section').getBoundingClientRect().top")
+                assert page.locator('[aria-describedby="table-guide"]').count() == 2
                 sections = page.locator("main > section")
                 assert sections.count() == 2
                 table = sections.nth(0).locator("tbody tr")
@@ -114,6 +120,9 @@ def main():
                 for i, row in enumerate(rows):
                     tr = table.nth(i)
                     assert tr.locator("th a").get_attribute("href") == ROUTE + "#" + row["id"]
+                    title = tr.locator("th a span")
+                    assert title.get_attribute("lang") == row["id"].split("-")[1]
+                    assert title.inner_text() == row["title"]
                     assert [int(v.replace(",", "")) for v in tr.locator("td").all_inner_texts()] == row["weeks"]
                 assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth
                     && [...document.querySelectorAll('section, .scroll, code')].every(e =>
