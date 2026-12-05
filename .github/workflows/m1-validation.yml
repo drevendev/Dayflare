@@ -103,6 +103,16 @@ jobs:
           path: artifacts/m1-dec1-weekday-reader-browser/
           if-no-files-found: error
           retention-days: 7
+      - name: Replay pinned Dec 1 quiet diagnostic and verify native HTTP Chromium
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_quiet_reader.py artifacts/pinned-dec1-reader/dayflare-10-2026-12-01-signal.html
+      - name: Retain quiet diagnostic HTML, JSON, screenshots and receipt (not deployed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-quiet-reader-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-quiet-reader-browser/
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify pinned baseline sensitivity readers in native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_baseline_reader.py
       - name: Retain baseline reader HTML, screenshots and receipt (not deployed)
