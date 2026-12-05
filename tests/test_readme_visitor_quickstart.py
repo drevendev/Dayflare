@@ -27,6 +27,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
                          [HOSTED, HOSTED + "dayflare-10-2026-12-01-signal.html",
+                          HOSTED + "weekday-10-2026-12-01-signal.html",
                           HOSTED + "dayflare-10-2026-11-29.html",
                           HOSTED + "dayflare-10-2026-11-29.html#detail-en-wikipedia-6644",
                           HOSTED + "dayflare-10-2026-11-28.html",
@@ -132,6 +133,33 @@ class VisitorQuickstartTests(unittest.TestCase):
             "not a continuous availability or freshness guarantee",
             "not independently authenticated", "47242979446", "6181763869",
             "8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b",
+        ):
+            self.assertIn(expected, receipt)
+
+    def test_dec1_weekday_report_is_discoverable_and_public_receipt_is_attributed(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        path = "docs/PAGES_VISITOR_RECEIPT_2026-12-05.md"
+        receipt = (ROOT / path).read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        self.assertIn("two of ten histories change direction against the prior-four-week median", section)
+        self.assertIn("five against the preceding seven-day total", section)
+        self.assertIn("Compare six-day totals only with six-day totals", section)
+        self.assertIn("not a forecast or confidence interval", section)
+        self.assertIn("](" + path + ")", readme)
+        self.assertIn("](../" + path + ")", state)
+        for expected in (
+            "bbcee3be01803838853df94aefde87a8112f8db1",
+            "47453260290", "47460699407/job/145485247389", "15906812295",
+            "6197922421", "7430179289",
+            "5b428f2a2e65092fa688da544ec4bdee4c1411da24e6e2ae3311e66e3681a548",
+            "7d15d8626026365aef2460524722f1938a9667deb3b45996e8bd2f0213c2ab43",
+            "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1",
+            "522812bdf3a01a3e676f6a4860efe39487a83e0418fc100111d0a2e0a6d8d883",
+            "27/27 served assets", "24/24 Chromium journeys", "320/390/1280 px",
+            "70 omission cases", "nine new screenshots", "117 PNG digests",
+            "introduction only", "not independently authenticated",
+            "not a continuous availability or freshness guarantee",
         ):
             self.assertIn(expected, receipt)
 
