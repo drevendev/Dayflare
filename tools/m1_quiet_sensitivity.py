@@ -1,0 +1,93 @@
+"""Exploratory quiet/recovery thresholds on one pinned dated reader; not labels."""
+import argparse
+from fractions import Fraction
+from html import escape
+import json
+from pathlib import Path
+import re
+
+VERSION = "quiet-recovery-sensitivity-v1"
+PROFILES = tuple((floor, q, r) for floor in (20, 100)
+                 for q in (1, 2, 3) for r in (3, 4))
+
+
+def assess(weeks, profile):
+    if len(weeks) != 5 or any(type(n) is not int or not 0 <= n < 2**53 for n in weeks):
+        raise ValueError("five complete safe integer weekly totals required")
+    if profile not in PROFILES:
+        raise ValueError("unknown experimental profile")
+    floor, q, r = profile
+    reference = Fraction(weeks[0] + weeks[1], 2)
+    eligible = min(weeks[:2]) >= floor
+    quiet = eligible and max(weeks[2:4]) <= reference * Fraction(q, 4)
+    recovered = quiet and weeks[4] > max(weeks[2:4]) and weeks[4] >= reference * Fraction(r, 4)
+    return {"earlier_activity": eligible, "quiet": quiet, "matched": recovered}
+
+
+def summarize(rows):
+    profiles = []
+    for profile in PROFILES:
+        results = [(row["id"], assess(row["weeks"], profile)) for row in rows]
+        floor, q, r = profile
+        profiles.append({"floor_each_earlier_week": floor, "quiet_max_fraction": str(Fraction(q, 4)),
+                         "recovery_min_fraction": str(Fraction(r, 4)),
+                         "eligible": sum(a["earlier_activity"] for _, a in results),
+                         "quiet": sum(a["quiet"] for _, a in results),
+                         "matches": [key for key, a in results if a["matched"]]})
+    return profiles
+
+
+def build(raw):
+    from . import m1_weekday_sensitivity as source
+    checked = source.extract(raw, "dec1-signal")  # exact hash, dates, identities, complete cohort
+    rows = []
+    text = raw.decode("utf-8")
+    for row in checked["rows"]:
+        pattern = rf'<tr id="day-{re.escape(row["id"])}-\d{{4}}-\d{{2}}-\d{{2}}"><th scope="row">[^<]+</th><td>([\d,]+)</td></tr>'
+        counts = [int(n.replace(",", "")) for n in re.findall(pattern, text)]
+        if len(counts) != 35:
+            raise ValueError("incomplete source history")
+        weeks = [sum(counts[i:i+7]) for i in range(0, 35, 7)]
+        rows.append({"id": row["id"], "title": row["title"], "weeks": weeks})
+    return {"method": VERSION, "source": checked["source"], "source_html_sha256": checked["source_html_sha256"],
+            "observation_start": checked["observation_start"], "observation_end": checked["observation_end"],
+            "title_histories": len(rows), "daily_observations": len(rows)*35,
+            "scope": "exploratory threshold sensitivity; not a lifecycle classification", "rows": rows,
+            "profiles": summarize(rows)}
+
+
+def render(report):
+    source = escape(report["source"], quote=True)
+    rows = ''.join('<tr><th scope="row"><a href="'+source+'#'+escape(row["id"], quote=True)+'">'
+                   +escape(row["title"])+' · '+row["id"].split('-')[1].upper()+'</a></th>'
+                   +''.join(f'<td>{n:,}</td>' for n in row["weeks"])+'</tr>' for row in report["rows"])
+    profiles = ''.join(f'<tr><td>{p["floor_each_earlier_week"]}</td><td>{p["quiet_max_fraction"]}</td>'
+                       f'<td>{p["recovery_min_fraction"]}</td><td>{p["eligible"]}</td><td>{p["quiet"]}</td>'
+                       f'<td>{len(p["matches"])}</td></tr>' for p in report["profiles"])
+    return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Dayflare · Quiet and recovery sensitivity</title><style>body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
+            'main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}'
+            '.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.4rem;border-bottom:1px solid #bbcbd9}'
+            'a{color:#164c85}:focus-visible{outline:3px solid #164c85;outline-offset:2px}code{overflow-wrap:anywhere}</style><main>'
+            '<h1>What would count as a return after quiet weeks?</h1>'
+            f'<p>{report["observation_start"]} – {report["observation_end"]} UTC · {report["title_histories"]} selected EN/RU title histories · {report["daily_observations"]} daily request counts. Historical, not live.</p>'
+            '<p>Hypothetical profiles only. Both first weeks must reach the activity floor; their mean is the reference. Both next weeks must be at or below the quiet fraction of that reference. The last week must exceed both quiet weeks and reach the recovery fraction. A first-time spike with no earlier activity is not a match.</p>'
+            '<p>These are title-scoped pageview requests, not people. No thresholds are frozen; no matches does not prove that returns never occur. This selected 35-day sample does not establish seasonality or historical identity continuity.</p>'
+            '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table"><table><caption>Twelve experimental profiles</caption><thead><tr>'
+            '<th scope="col">Floor</th><th scope="col">Quiet max</th><th scope="col">Recovery min</th><th scope="col">Eligible</th><th scope="col">Quiet</th><th scope="col">Matches</th></tr></thead><tbody>'+profiles+'</tbody></table></div></section>'
+            '<section><h2>Exact weekly counts</h2><div class="scroll" tabindex="0" role="region" aria-label="Weekly counts"><table><caption>Earlier weeks 1–2, quiet candidate weeks 3–4, latest week 5</caption>'
+            '<thead><tr><th scope="col">Title</th>'+''.join(f'<th scope="col">W{i}</th>' for i in range(1,6))+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>'
+            f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reader", type=Path)
+    parser.add_argument("--html", action="store_true")
+    args = parser.parse_args()
+    report = build(args.reader.read_bytes())
+    print(render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
