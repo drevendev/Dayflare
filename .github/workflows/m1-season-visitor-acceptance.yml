@@ -1,0 +1,58 @@
+# Read-only, exact original archive replay; no new acquisition or deployment.
+# Historical artifact expires 2027-01-04; no automatic replacement or re-fetch.
+name: M1 historical title visitor acceptance
+on:
+  pull_request:
+    paths:
+      - .github/workflows/m1-season-visitor-acceptance.yml
+      - tests/m1/browser_season_visitor.py
+      - tools/m1_season_visitor.py
+permissions:
+  contents: read
+  actions: read
+jobs:
+  visitor:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Fetch exact original ZIP and replay twice
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/season-candidate
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 60 --max-filesize 100000 \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15918933083/zip" \
+            --output artifacts/original.zip
+          printf '%s  artifacts/original.zip\n' 4d5af594ebb2ae1591bd3eecf6f3fafd95bf704a4d7574fbb1c4da4c4fe99cc4 | sha256sum --check
+          python -m unittest discover -s tests -p test_m1_season_visitor.py -v
+          python -m tools.m1_season_visitor artifacts/original.zip artifacts/season-candidate/index.html
+          python -m tools.m1_season_visitor artifacts/original.zip artifacts/repeat.html
+          cmp artifacts/season-candidate/index.html artifacts/repeat.html
+          printf '%s  artifacts/season-candidate/index.html\n' 6571100193be33b9851e62718ac88d820e235aa3bdbea2998aa4837092cab306 | sha256sum --check
+      - name: Install pinned Chromium
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Check actual historical reader on local HTTP
+        run: python tests/m1/browser_season_visitor.py artifacts/original.zip artifacts/season-candidate/index.html artifacts/season-browser
+      - name: Retain verified candidate and browser evidence (not published)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-season-visitor-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/season-candidate/
+            artifacts/season-browser/
+          if-no-files-found: error
+          retention-days: 30
