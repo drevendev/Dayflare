@@ -139,9 +139,7 @@ def collect(destination, *, fetch=transport.fetch_once, pause=time.sleep):
         (stage / "report.json").write_bytes(output)
         (stage / "receipt.json").write_bytes(encode(receipt))
         verify(stage)
-        if destination.exists() or destination.is_symlink():
-            raise ValueError("destination appeared during collection")
-        stage.rename(destination)
+        transport._atomic_new_dir(stage, destination)
     return result
 
 

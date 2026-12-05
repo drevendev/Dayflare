@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from tools import m1_quiet_historical as historical
 from tools import rolling_pageview_source as transport
@@ -82,6 +83,41 @@ class QuietHistoricalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 historical.collect(root/"bad", fetch=failed, pause=lambda _: None)
             self.assertFalse((root/"bad").exists())
+
+
+    def test_late_empty_destination_is_not_replaced(self):
+        bodies = fixture()
+        expected = {transport.endpoint(project, title, historical.START, historical.END): key
+                    for key, project, title in historical.PANEL}
+
+        def fetch(url):
+            raw = bodies[expected[url]]
+            return transport.FetchResult(200, raw, len(raw), transport.sha(raw), "identity")
+
+        publish = transport._atomic_new_dir
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "late"
+            observed = []
+
+            def competing_writer(stage, destination):
+                self.assertEqual(destination, out)
+                self.assertFalse(destination.exists())
+                destination.mkdir()
+                observed.append(destination.stat().st_ino)
+                publish(stage, destination)
+
+            with patch.object(transport, "_atomic_new_dir", side_effect=competing_writer):
+                with self.assertRaises(FileExistsError):
+                    historical.collect(out, fetch=fetch, pause=lambda _: None)
+            self.assertEqual(len(observed), 1)
+            self.assertEqual(out.stat().st_ino, observed[0])
+            self.assertEqual(list(out.iterdir()), [])
+            self.assertEqual(list(root.iterdir()), [out])
+
+            absent = root / "absent"
+            self.assertEqual(historical.collect(absent, fetch=fetch, pause=lambda _: None),
+                             historical.verify(absent))
 
 
 if __name__ == "__main__":
