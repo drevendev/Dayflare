@@ -1,0 +1,43 @@
+name: M1 historical title windows (unpublished)
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/m1-season-window.yml
+      - tools/m1_season_window.py
+      - tests/test_m1_season_window.py
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: m1-season-window
+  cancel-in-progress: false
+jobs:
+  evidence:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m unittest discover -s tests -p 'test_m1_season_window.py' -v
+      - uses: actions/checkout@v6
+        with:
+          ref: bbcee3be01803838853df94aefde87a8112f8db1
+          path: artifacts/pinned-dec1
+          persist-credentials: false
+          sparse-checkout: dayflare-10-2026-12-01-signal.html
+          sparse-checkout-cone-mode: false
+      - name: Collect eight fixed historical windows
+        run: python -m tools.m1_season_window artifacts/pinned-dec1/dayflare-10-2026-12-01-signal.html artifacts/season-window
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1-season-window-${{ github.sha }}-${{ github.run_attempt }}
+          path: artifacts/season-window/
+          if-no-files-found: error
+          retention-days: 30
