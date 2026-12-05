@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 28
+              assert type(expected) is dict and len(expected) == 29
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -164,6 +164,14 @@ jobs:
               assert expected[edition_share["atlas_route"]] == edition_share["source_html_sha256"]
               assert files["index.html"].count(b'id="open-edition-share" href="edition-share-2026-11-29.html"') == 1
               assert files["index.html"].count(b'id="open-edition-share"') == 1
+              historical = {"route":"historical-windows-2026-12-01.html","html_sha256":"6571100193be33b9851e62718ac88d820e235aa3bdbea2998aa4837092cab306","source_revision":"23ff300e2abe10e09032398a73295c91e2d4966d","source_archive_sha256":"4d5af594ebb2ae1591bd3eecf6f3fafd95bf704a4d7574fbb1c4da4c4fe99cc4","source_artifact":15918933083,"evidence_run":47488159160,"browser_run":47509537252,"browser_artifact":15927334782,"atlas_route":"dayflare-10-2026-12-01-signal.html","source_atlas_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","observation_windows_utc":[["2024-10-30","2024-12-03"],["2025-10-29","2025-12-02"],["2026-10-28","2026-12-01"]],"title_histories":4,"daily_observations":420,"historical_observations":280,"historical_page_id_continuity":"not_verified","seasonality":"not_established"}
+              assert manifest["auxiliary_historical_windows"] == historical
+              assert expected[historical["route"]] == historical["html_sha256"] == sha(files[historical["route"]])
+              assert len(files[historical["route"]]) == 11143
+              assert expected[historical["atlas_route"]] == historical["source_atlas_sha256"]
+              historical_entry = "<section id=\"historical-windows-entry\" aria-labelledby=\"historical-windows-title\"><h2 id=\"historical-windows-title\">Does a change recur near the same time of year?</h2><a class=\"hero-explore\" id=\"open-historical-windows\" href=\"historical-windows-2026-12-01.html\"><strong>Compare Bandy and Angband · 2024–2026</strong><small>Four EN/RU title histories · 420 daily counts · three weekday-aligned 35-day windows · historical, not live; seasonality is not established.</small></a></section>".encode("utf-8")
+              assert files["index.html"].count(historical_entry) == 1
+              assert files["index.html"].count(b'id="open-historical-windows"') == 1
               for name, content in files.items():
                   if name == "release-manifest.json":
                       continue
@@ -396,7 +404,19 @@ jobs:
           corrupt_dec1_weekday = dict(files)
           corrupt_dec1_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong Dec 1 weekday diagnostic metadata", corrupt_dec1_weekday)
-          print("PASS: 45 fail-closed negative controls including historical release checks and Dec 1 weekday bytes, CTA and metadata")
+          changed_historical = dict(files)
+          changed_historical["historical-windows-2026-12-01.html"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["historical-windows-2026-12-01.html"] = sha(changed_historical["historical-windows-2026-12-01.html"])
+          changed_historical["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed historical report with rehashed inventory", changed_historical)
+          must_reject("broken historical CTA", changed_hero(b'id="open-historical-windows"', b'id="broken-historical"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_historical_windows"]["daily_observations"] = 421
+          changed_historical = dict(files)
+          changed_historical["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("wrong historical-window metadata", changed_historical)
+          print("PASS: 48 fail-closed negative controls including all prior releases and historical bytes, CTA and metadata")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1865,6 +1885,93 @@ jobs:
               finally: browser.close()
           (out/'signal-atlas-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
           PY
+      - name: Verify accepted historical title windows from the actual release root
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, threading
+          from functools import partial
+          from hashlib import sha256
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          from urllib.parse import urljoin, urlsplit
+          from playwright.sync_api import sync_playwright
+          release = Path("release")
+          route = "historical-windows-2026-12-01.html"
+          pin = "6571100193be33b9851e62718ac88d820e235aa3bdbea2998aa4837092cab306"
+          ids = ["en-wikipedia-4444", "ru-wikipedia-125662", "en-wikipedia-316480", "ru-wikipedia-2214990"]
+          atlas_route = "dayflare-10-2026-12-01-signal.html"
+          atlas = (release/atlas_route).read_text(encoding="utf-8")
+          out = Path("m1-runtime-screenshots")
+          out.mkdir(exist_ok=True)
+          receipts = []
+          server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(release.resolve())))
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch(headless=True)
+                  try:
+                      for width, height in ((320,700),(390,844),(1280,900)):
+                          context = browser.new_context(viewport={"width":width,"height":height}, java_script_enabled=False, reduced_motion="reduce")
+                          try:
+                              page = context.new_page()
+                              root = f"http://127.0.0.1:{server.server_port}/"
+                              assert page.goto(root, wait_until="load").status == 200
+                              entry = page.locator("#open-historical-windows")
+                              assert entry.count() == 1 and entry.is_visible() and entry.get_attribute("href") == route
+                              assert "420 daily counts" in entry.inner_text() and "seasonality is not established" in entry.inner_text()
+                              assert entry.evaluate("""e => {
+                                const r=e.getBoundingClientRect(), s=getComputedStyle(e);
+                                return s.display.includes('flex') && s.flexDirection==='column' && r.height>=44 && r.width>=44 &&
+                                  r.left>=0 && r.right<=innerWidth && e.getClientRects().length===1 && e.scrollWidth<=e.clientWidth;
+                              }""")
+                              entry.focus()
+                              page.keyboard.press("Shift+Tab")
+                              page.keyboard.press("Tab")
+                              assert entry.evaluate("e => e===document.activeElement && e.matches(':focus-visible') && parseFloat(getComputedStyle(e).outlineWidth)>=2")
+                              assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                              entry.scroll_into_view_if_needed()
+                              entry_shot = out/f"historical-{width}-entry.png"
+                              page.screenshot(path=str(entry_shot))
+                              with page.expect_navigation(wait_until="load") as nav:
+                                  page.keyboard.press("Enter")
+                              assert nav.value.status == 200 and page.url == urljoin(root, route)
+                              assert nav.value.headers["content-type"].startswith("text/html")
+                              assert sha256(nav.value.body()).hexdigest() == pin
+                              assert page.locator("main > section").count() == 4
+                              assert page.locator("article").count() == 12
+                              assert page.locator(".weeks li").count() == 60 and page.locator("article dl dd").count() == 48
+                              assert "Historical page identity is unknown" in page.locator("main").inner_text()
+                              assert "do not establish seasonality" in page.locator("main").inner_text()
+                              links = page.locator("main > section a")
+                              assert links.count() == 4
+                              for link, key in zip(links.all(), ids):
+                                  target = urlsplit(link.get_attribute("href"))
+                                  assert target.scheme == "https" and target.netloc == "drevendev.github.io"
+                                  assert target.path == "/Dayflare/" + atlas_route and target.fragment == "detail-" + key
+                                  assert f'id="{target.fragment}"' in atlas
+                              assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                              report_shot = out/f"historical-{width}-report.png"
+                              page.screenshot(path=str(report_shot))
+                              page.locator("article").last.scroll_into_view_if_needed()
+                              last_shot = out/f"historical-{width}-last.png"
+                              page.screenshot(path=str(last_shot))
+                              # Check the first history target on the identical local atlas; do not claim public HTTP.
+                              first = urlsplit(links.first.get_attribute("href"))
+                              response = page.goto(root + atlas_route + "#" + first.fragment, wait_until="load")
+                              assert response.status == 200 and page.locator("#" + first.fragment).count() == 1
+                              receipts.append({"width":width,"html_sha256":pin,"screenshots":{s.name:sha256(s.read_bytes()).hexdigest() for s in (entry_shot,report_shot,last_shot)}})
+                          finally:
+                              context.close()
+                  finally:
+                      browser.close()
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(timeout=5)
+          (out/"historical-release-receipt.json").write_text(json.dumps({"scope":"LOCAL_HTTP_NOT_PUBLISHED","receipts":receipts},indent=2)+"\n",encoding="utf-8")
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -1980,6 +2087,7 @@ jobs:
             m1-runtime-screenshots/baseline-release-receipt.json
             m1-runtime-screenshots/weekday-release-receipt.json
             m1-runtime-screenshots/dec1-weekday-release-receipt.json
+            m1-runtime-screenshots/historical-release-receipt.json
             m1-runtime-screenshots/signal-atlas-release-receipt.json
           if-no-files-found: warn
           retention-days: 7
