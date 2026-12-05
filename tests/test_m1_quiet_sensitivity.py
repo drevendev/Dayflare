@@ -43,10 +43,31 @@ class QuietSensitivityTests(unittest.TestCase):
                   "profiles": quiet.summarize(rows)}
         html = quiet.render(report)
         self.assertIn("Hypothetical profiles only", html)
-        self.assertIn("A &amp; B", html)
+        self.assertIn('<span lang="en">A &amp; B</span>', html)
         self.assertIn("https://example.org/atlas.html#detail-en-wikipedia-4444", html)
         self.assertEqual(html.count('<table>'), 2)
         self.assertEqual(html, quiet.render(report))
+        self.assertIn("8 of 12 experimental profiles found a match.", html)
+        self.assertIn("1 of 1 selected title histories matched at least one profile.", html)
+        self.assertLess(html.index('id="quiet-outcome"'), html.index("<table>"))
+        self.assertEqual(html.count('aria-describedby="table-guide"'), 2)
+
+    def test_summary_deduplicates_titles_and_reports_zero(self):
+        rows = [{"id": "detail-ru-wikipedia-42", "title": "Тест", "weeks": [100,100,30,30,100]},
+                {"id": "detail-en-wikipedia-43", "title": "Steady", "weeks": [100]*5}]
+        report = {"source": "https://example.org/atlas.html", "source_html_sha256": "a"*64,
+                  "observation_start": "2026-10-28", "observation_end": "2026-12-01",
+                  "title_histories": 2, "daily_observations": 70, "rows": rows,
+                  "profiles": quiet.summarize(rows)}
+        html = quiet.render(report)
+        self.assertIn("8 of 12 experimental profiles found a match.", html)
+        self.assertIn("1 of 2 selected title histories matched at least one profile.", html)
+        self.assertIn('<span lang="ru">Тест</span>', html)
+        rows[0]["weeks"] = [100]*5
+        report["profiles"] = quiet.summarize(rows)
+        html = quiet.render(report)
+        self.assertIn("0 of 12 experimental profiles found a match.", html)
+        self.assertIn("0 of 2 selected title histories matched at least one profile.", html)
 
 
 if __name__ == "__main__":

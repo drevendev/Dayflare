@@ -58,8 +58,10 @@ def build(raw):
 
 def render(report):
     source = escape(report["source"], quote=True)
+    matched_profiles = sum(bool(p["matches"]) for p in report["profiles"])
+    matched_titles = {key for p in report["profiles"] for key in p["matches"]}
     rows = ''.join('<tr><th scope="row"><a href="'+source+'#'+escape(row["id"], quote=True)+'">'
-                   +escape(row["title"])+' · '+row["id"].split('-')[1].upper()+'</a></th>'
+                   +'<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])+'</span> · '+row["id"].split('-')[1].upper()+'</a></th>'
                    +''.join(f'<td>{n:,}</td>' for n in row["weeks"])+'</tr>' for row in report["rows"])
     profiles = ''.join(f'<tr><td>{p["floor_each_earlier_week"]}</td><td>{p["quiet_max_fraction"]}</td>'
                        f'<td>{p["recovery_min_fraction"]}</td><td>{p["eligible"]}</td><td>{p["quiet"]}</td>'
@@ -67,15 +69,19 @@ def render(report):
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Dayflare · Quiet and recovery sensitivity</title><style>body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
             'main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}'
+            '.outcome{padding:.75rem;border-left:4px solid #164c85;background:#e6eff9;border-radius:.25rem}'
             '.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.4rem;border-bottom:1px solid #bbcbd9}'
             'a{color:#164c85}:focus-visible{outline:3px solid #164c85;outline-offset:2px}code{overflow-wrap:anywhere}</style><main>'
             '<h1>What would count as a return after quiet weeks?</h1>'
             f'<p>{report["observation_start"]} – {report["observation_end"]} UTC · {report["title_histories"]} selected EN/RU title histories · {report["daily_observations"]} daily request counts. Historical, not live.</p>'
+            f'<p class="outcome" id="quiet-outcome"><strong>{matched_profiles} of {len(report["profiles"])} experimental profiles found a match.</strong> '
+            f'{len(matched_titles)} of {report["title_histories"]} selected title histories matched at least one profile.</p>'
             '<p>Hypothetical profiles only. Both first weeks must reach the activity floor; their mean is the reference. Both next weeks must be at or below the quiet fraction of that reference. The last week must exceed both quiet weeks and reach the recovery fraction. A first-time spike with no earlier activity is not a match.</p>'
             '<p>These are title-scoped pageview requests, not people. No thresholds are frozen; no matches does not prove that returns never occur. This selected 35-day sample does not establish seasonality or historical identity continuity.</p>'
-            '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table"><table><caption>Twelve experimental profiles</caption><thead><tr>'
+            '<p id="table-guide">On narrow screens, scroll each table sideways. Keyboard users can focus either table region and use the arrow keys.</p>'
+            '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table" aria-describedby="table-guide"><table><caption>Twelve experimental profiles</caption><thead><tr>'
             '<th scope="col">Floor</th><th scope="col">Quiet max</th><th scope="col">Recovery min</th><th scope="col">Eligible</th><th scope="col">Quiet</th><th scope="col">Matches</th></tr></thead><tbody>'+profiles+'</tbody></table></div></section>'
-            '<section><h2>Exact weekly counts</h2><div class="scroll" tabindex="0" role="region" aria-label="Weekly counts"><table><caption>Earlier weeks 1–2, quiet candidate weeks 3–4, latest week 5</caption>'
+            '<section><h2>Exact weekly counts</h2><div class="scroll" tabindex="0" role="region" aria-label="Weekly counts" aria-describedby="table-guide"><table><caption>Earlier weeks 1–2, quiet candidate weeks 3–4, latest week 5</caption>'
             '<thead><tr><th scope="col">Title</th>'+''.join(f'<th scope="col">W{i}</th>' for i in range(1,6))+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>'
             f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>')
 
