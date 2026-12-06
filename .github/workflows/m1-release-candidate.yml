@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 28
+              assert type(expected) is dict and len(expected) == 29
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -122,7 +122,7 @@ jobs:
               assert expected[nov29_route] == nov29_pin
               assert len(files[nov29_route]) == 218679 and sha(files[nov29_route]) == nov29_pin
               assert manifest['auxiliary_additional_nov29'] == {"route":"dayflare-10-2026-11-29.html","html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","candidate_sha256":"ec37370cd844033d6299fa72de1422886bec6234327412b280addacf1961a49c","candidate_manifest_sha256":"f109c8a2edc1d539a9d04ec09be8ea6f9084dbc26916d5787058c7d179ccd115","source_revision":"315bc7ca4049b21388b8c3c99804244c5f83769b","dataset_id":"run-20261202-142641-08edd1da53a4","method_version":"v0-empirical-35d","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_at":"2026-12-02T14:26:41Z","measured_series":10,"daily_observations":350,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
-              nov29_entry = '<a class="hero-explore" id="open-additional-nov29" href="dayflare-10-2026-11-29.html"><strong>Explore the latest 10-title atlas</strong><small class="niche-window">26 Oct–29 Nov 2026 UTC · 350 daily counts</small><small class="niche-scope">Five subject areas, EN/RU · historical snapshot, not live · same selection, later window.</small></a>'.encode("utf-8")
+              nov29_entry = '<a class="hero-explore" id="open-additional-nov29" href="dayflare-10-2026-11-29.html"><strong>Explore the 10-title atlas · 29 November</strong><small class="niche-window">26 Oct–29 Nov 2026 UTC · 350 daily counts</small><small class="niche-scope">Five subject areas, EN/RU · historical snapshot, not live · same selection, later window.</small></a>'.encode("utf-8")
               assert files["index.html"].count(nov29_entry) == 1
               assert files["index.html"].count(b'id="open-additional-nov29"') == 1
               assert b'<div id="dated-niche-entry">' + nov29_entry + nov28_entry in files["index.html"]
@@ -134,6 +134,14 @@ jobs:
               assert files["index.html"].count(signal_entry) == 1
               assert files["index.html"].count(b'id="open-signal-atlas"') == 1
               assert signal_entry + b'<div id="dated-niche-entry">' in files["index.html"]
+              dec03 = {"route":"dayflare-10-2026-12-03.html","html_sha256":"9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c","candidate_sha256":"a134455eccaed348dfcef5099d9b44505dd0a3aaea0cf00a837b6cd73b0d4f41","candidate_manifest_sha256":"2ea835721911c9e39740ea1c4ee897930786e81f52f2eee7eb5dad6c5bf3fbb0","source_revision":"aaa9a4dc24392289e8d3b940cc3c7ed16c0c3a57","dataset_id":"run-20261206-152052-817b3ad77382","method_version":"v0-empirical-35d","observation_window_utc":["2026-10-30","2026-12-03"],"retrieved_at":"2026-12-06T15:20:52Z","measured_series":10,"daily_observations":350,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
+              assert manifest["auxiliary_additional_dec03"] == dec03
+              assert expected[dec03["route"]] == dec03["html_sha256"] == sha(files[dec03["route"]])
+              assert len(files[dec03["route"]]) == 218590
+              dec03_entry = "<section id=\"dec03-atlas-entry\" aria-label=\"Latest same-cohort atlas\"><a class=\"hero-explore\" id=\"open-additional-dec03\" href=\"dayflare-10-2026-12-03.html\"><strong>Explore the latest 10-title atlas · 3 December</strong><small class=\"niche-window\">30 Oct–3 Dec 2026 UTC · 350 daily counts</small><small class=\"niche-scope\">Five subject areas, EN/RU · historical snapshot, not live · same selection, later window.</small></a></section>".encode("utf-8")
+              assert files["index.html"].count(dec03_entry) == 1
+              assert files["index.html"].count(b'id="open-additional-dec03"') == 1
+              assert dec03_entry + signal_entry in files["index.html"]
               diagnostic = {"source_revision":"1e604dde7629f77ec6f07d5432e9263253a9ebd8","diagnostic_version":"leave-one-prior-week-out-v1","panels":[{"route":"sensitivity-10-2026-11-24.html","html_sha256":"4e5fa29bc8c9a984ed969d071b2148efc08418be4d9ffe5df19bc0c51bafc627","source_csv_sha256":"d7c844482a5c9f4a3d65b4052e477c360bdd437207764cfa471617db2f844ab6","atlas_route":"dayflare-10-2026-11-24.html","observation_window_utc":["2026-10-21","2026-11-24"],"title_histories":10,"direction_sensitive":0},{"route":"sensitivity-19-2026-11-23.html","html_sha256":"13ce6f45fcbd0848ea1d24a6376bf6cdefec096e19a630e3721c416a33ff6023","source_csv_sha256":"7099eeb63b7db35411f349a332b852f1371b8d1b44f6f6e164fed903dea8a79d","atlas_route":"dayflare-19-2026-11-23-v2.html","observation_window_utc":["2026-10-20","2026-11-23"],"title_histories":19,"direction_sensitive":4}]}
               assert manifest["auxiliary_baseline_diagnostic"] == diagnostic
               for panel in diagnostic["panels"]:
@@ -336,7 +344,7 @@ jobs:
           altered['auxiliary_additional_nov29']["daily_observations"] = 349
           changed_receipt["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed Nov 29 manifest receipt", changed_receipt)
-          print("PRE_REVIEW_ONLY: root 26/26, locally bound 20/700 M1, six reader pins")
+          print("PRE_REVIEW_ONLY: root 29/29, locally bound 20/700 M1, dated reader pins")
           for route, panel in (("sensitivity-10-2026-11-24.html", 10), ("sensitivity-19-2026-11-23.html", 19)):
               corrupt_diagnostic = dict(files)
               corrupt_diagnostic[route] += b"\n"
@@ -396,7 +404,19 @@ jobs:
           corrupt_dec1_weekday = dict(files)
           corrupt_dec1_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong Dec 1 weekday diagnostic metadata", corrupt_dec1_weekday)
-          print("PASS: 45 fail-closed negative controls including historical release checks and Dec 1 weekday bytes, CTA and metadata")
+          corrupt_dec03 = dict(files)
+          corrupt_dec03["dayflare-10-2026-12-03.html"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["dayflare-10-2026-12-03.html"] = sha(corrupt_dec03["dayflare-10-2026-12-03.html"])
+          corrupt_dec03["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed Dec 3 reader with rehashed inventory", corrupt_dec03)
+          must_reject("broken Dec 3 CTA", changed_hero(b'id="open-additional-dec03"', b'id="broken-dec03"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_additional_dec03"]["daily_observations"] = 349
+          corrupt_dec03 = dict(files)
+          corrupt_dec03["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("wrong Dec 3 reader metadata", corrupt_dec03)
+          print("PASS: 48 fail-closed negative controls including historical releases and Dec 3 reader bytes, CTA and metadata")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1865,6 +1885,136 @@ jobs:
               finally: browser.close()
           (out/'signal-atlas-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
           PY
+      - name: Verify exact Dec 3 same-cohort atlas from actual root
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          export DEC03_WORK="$work"
+          python - <<'PY'
+          import csv, io, json, os, shutil, sys
+          from hashlib import sha256
+          from pathlib import Path
+          from urllib.parse import parse_qs, urljoin, urlsplit
+          from playwright.sync_api import sync_playwright, expect
+          sys.path.insert(0, str(Path('dated-source/tests').resolve()))
+          import browser_dated_niche_pages as gate
+          root = Path(os.environ['DEC03_WORK'])
+          route = 'dayflare-10-2026-12-03.html'
+          pin = '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
+          dataset = 'a134455eccaed348dfcef5099d9b44505dd0a3aaea0cf00a837b6cd73b0d4f41'
+          rows = {"detail-en-wikipedia-23579":[[3425,3434,3429,3084,3291],-272,207],"detail-en-wikipedia-333987":[[8750,8499,8621,8334,9221],1322,887],"detail-en-wikipedia-48193":[[3580,3755,3812,3564,3914],493,350],"detail-en-wikipedia-6644":[[3596,3384,3217,3493,5915],4953,2422],"detail-en-wikipedia-7239234":[[2226,2851,2616,2257,2280],-313,23],"detail-ru-wikipedia-1016844":[[231,264,226,280,244],-7,-36],"detail-ru-wikipedia-149670":[[546,521,502,593,645],223,52],"detail-ru-wikipedia-36225":[[6996,5336,4989,5317,6055],1457,738],"detail-ru-wikipedia-7817":[[791,959,926,783,891],65,108],"detail-ru-wikipedia-83471":[[464,465,449,411,593],273,182]}
+          matches = {k for k, (_, d, s) in rows.items() if d*s < 0}
+          assert matches == {'detail-en-wikipedia-23579','detail-en-wikipedia-7239234'}
+          left, right = 'detail-en-wikipedia-333987', 'detail-ru-wikipedia-36225'
+          out = Path('m1-runtime-screenshots').resolve(); out.mkdir(exist_ok=True)
+          receipts = []
+          shutil.copytree('release', root/'Dayflare', ignore=shutil.ignore_patterns('.git','.github'))
+          with gate.server(root) as address, sync_playwright() as p:
+              browser = gate.launch_chromium(p)
+              try:
+                  for width in (320,390,1280):
+                      context = browser.new_context(viewport={'width':width,'height':844}, reduced_motion='reduce', service_workers='block', accept_downloads=True)
+                      page = context.new_page(); errors = []; shots = []
+                      page.on('pageerror', lambda e: errors.append(str(e)))
+                      def capture(name, locator):
+                          expect(locator).to_be_visible()
+                          locator.scroll_into_view_if_needed()
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                          path = out/f'dec03-atlas-{width}-{name}.png'
+                          locator.screenshot(path=str(path))
+                          shots.append({'file':path.name,'sha256':sha256(path.read_bytes()).hexdigest()})
+                      def visit(url):
+                          response=page.goto(url,wait_until='load')
+                          assert response and response.status==200 and response.headers['content-type'].startswith('text/html')
+                          assert sha256(response.body()).hexdigest()==pin
+                      def visible(selector):
+                          return set(page.locator(selector).evaluate_all('els => els.map(e => e.dataset.series)'))
+                      def reset():
+                          page.locator('#atlas-filters button[type=reset]').click()
+                          expect(page.locator('#atlas-query')).to_have_value('')
+                          expect(page.locator('#atlas-edition')).to_have_value('all')
+                          expect(page.locator('#atlas-step-direction')).to_have_value('all')
+                          expect(page.locator('.card:not([hidden])')).to_have_count(10)
+                          expect(page.locator('#compare-table tbody tr:not([hidden])')).to_have_count(10)
+                          assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==set(rows)
+                      response=page.goto(address,wait_until='load'); assert response and response.status==200
+                      entry=page.locator('#open-additional-dec03'); expect(entry).to_have_count(1)
+                      assert entry.get_attribute('href')==route and '30 Oct–3 Dec 2026 UTC' in entry.inner_text()
+                      assert '350 daily counts' in entry.inner_text() and 'same selection, later window' in entry.inner_text()
+                      entry.focus(); page.keyboard.press('Shift+Tab'); page.keyboard.press('Tab'); expect(entry).to_be_focused()
+                      layout=entry.evaluate("""el => {
+                          const r=el.getBoundingClientRect(),s=getComputedStyle(el),next=document.querySelector('#signal-atlas-entry').getBoundingClientRect();
+                          return {focus:el.matches(':focus-visible'),outline:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),height:r.height,width:r.width,left:r.left,right:r.right,rects:el.getClientRects().length,display:s.display,direction:s.flexDirection,after:next.top-r.bottom,overflow:el.scrollWidth>el.clientWidth};
+                      }""")
+                      assert layout['focus'] and layout['outline']!='none' and layout['outlineWidth']>=2
+                      assert layout['height']>=44 and layout['width']>=44 and layout['left']>=0 and layout['right']<=width and layout['rects']==1 and not layout['overflow']
+                      assert layout['display'] in ('flex','inline-flex') and layout['direction']=='column' and layout['after']>=8
+                      capture('entry',page.locator('#dec03-atlas-entry'))
+                      with page.expect_navigation(wait_until='load') as nav: page.keyboard.press('Enter')
+                      assert nav.value.status==200 and nav.value.headers['content-type'].startswith('text/html')
+                      assert sha256(nav.value.body()).hexdigest()==pin and page.url==urljoin(address,route)
+                      warning=page.locator('.warning')
+                      expect(warning).to_contain_text('HISTORICAL SNAPSHOT'); expect(warning).to_contain_text('UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED'); expect(warning).to_contain_text('not a live feed')
+                      assert visible('.card:not([hidden])')==set(rows)
+                      expect(page.locator('article .scroll tbody tr')).to_have_count(350)
+                      actual=page.locator('.card').evaluate_all('es => es.map(e => ({...e.dataset}))')
+                      assert {x['series']:(int(x['delta2']),int(x['weekStep'])) for x in actual}=={k:(d,s) for k,(_,d,s) in rows.items()}
+                      capture('overview',warning)
+                      page.locator('#atlas-query').fill('no-matching-dec03-test-123')
+                      expect(page.locator('#atlas-empty')).to_be_visible()
+                      expect(page.locator('.card:not([hidden])')).to_have_count(0)
+                      capture('empty',page.locator('#atlas-empty'))
+                      reset()
+                      page.locator('#atlas-edition').select_option('ru.wikipedia')
+                      expect(page.locator('.card:not([hidden])')).to_have_count(5)
+                      assert visible('.card:not([hidden])')=={k for k in rows if k.startswith('detail-ru-')}
+                      reset()
+                      selector=page.locator('#atlas-step-direction'); selector.focus(); selector.press('End')
+                      expect(selector).to_have_value('opposite'); expect(selector).to_be_focused()
+                      assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==matches
+                      fit=selector.evaluate("""el => {const s=getComputedStyle(el), c=document.createElement('canvas').getContext('2d'); c.font=[s.fontStyle,s.fontWeight,s.fontSize,s.fontFamily].join(' '); return {text:el.selectedOptions[0].textContent, measured:c.measureText(el.selectedOptions[0].textContent).width, available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-24};}""")
+                      assert fit['text']=='Opposite signs' and fit['measured']<=fit['available'], fit
+                      capture('opposite',selector)
+                      with page.expect_download() as download: page.locator('#compare-week-changes-csv').click()
+                      exported=list(csv.DictReader(io.StringIO(download.value.path().read_bytes().decode('utf-8-sig'))))
+                      assert len(exported)==10 and {r['snapshot_series_key'] for r in exported}==matches
+                      for key in matches: assert [int(r['weekly_requests']) for r in exported if r['snapshot_series_key']==key]==rows[key][0]
+                      assert all(r['dataset_sha256']==dataset for r in exported)
+                      shared=urljoin(page.url,page.locator('#atlas-filter-link').get_attribute('href'))
+                      assert parse_qs(urlsplit(shared).query)['af_step']==['opposite']
+                      visit(shared); assert visible('.card:not([hidden])')==matches
+                      reset()
+                      page.locator('#pair-left').select_option(left); page.locator('#pair-right').select_option(right)
+                      def pair():
+                          table=page.locator('#pair-table tbody tr'); expect(table).to_have_count(2)
+                          for i,key in enumerate((left,right)):
+                              assert table.nth(i).get_attribute('data-series')==key
+                              assert [int(s.replace(',','')) for s in table.nth(i).locator('td').all_inner_texts()[:5]]==rows[key][0]
+                          expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5)
+                          expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
+                          expect(page.locator('#pair-status')).to_contain_text('does not establish cross-edition entity equivalence')
+                      pair()
+                      capture('pair-charts',page.locator('#pair-daily-charts'))
+                      with page.expect_download() as download: page.locator('#pair-daily-csv').click()
+                      daily=list(csv.DictReader(io.StringIO(download.value.path().read_bytes().decode('utf-8-sig'))))
+                      assert len(daily)==70 and {r['snapshot_series_key'] for r in daily}=={left,right}
+                      assert all(r['dataset_sha256']==dataset for r in daily)
+                      for key in (left,right):
+                          actual=page.locator('#'+key+' .scroll tbody tr').evaluate_all("els => els.map(e => [e.id.slice(-10), Number(e.querySelector('td').textContent.replaceAll(',',''))])")
+                          assert len(actual)==35
+                          assert [[r['utc_date'],int(r['daily_requests'])] for r in daily if r['snapshot_series_key']==key]==actual
+                      shared=urljoin(page.url,page.locator('#pair-share').get_attribute('href')); params=parse_qs(urlsplit(shared).query)
+                      assert params['af_dataset']==[dataset] and params['af_left']==[left] and params['af_right']==[right] and urlsplit(shared).path=='/Dayflare/'+route
+                      visit(shared); pair()
+                      visit(shared.replace(dataset,'0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
+                      assert not errors,errors
+                      receipts.append({'width':width,'entry_layout':layout,'fit':fit,'screenshots':shots,'pair_daily_export_rows':70})
+                      context.close()
+              finally: browser.close()
+          (out/'dec03-atlas-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -1981,5 +2131,6 @@ jobs:
             m1-runtime-screenshots/weekday-release-receipt.json
             m1-runtime-screenshots/dec1-weekday-release-receipt.json
             m1-runtime-screenshots/signal-atlas-release-receipt.json
+            m1-runtime-screenshots/dec03-atlas-release-receipt.json
           if-no-files-found: warn
           retention-days: 7
