@@ -1,9 +1,10 @@
 """Replay the historical quiet experiment with the same weekday omitted per week."""
 import argparse
+import csv
 import json
 from fractions import Fraction
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -71,15 +72,44 @@ def build(raw):
                 "rows": rows}
 
 
+def render_csv(report, profiles):
+    """Export each observed variant/profile decision without recomputing it."""
+    metadata = ("method", "profile_method", "observation_start", "observation_end",
+                "provenance", "source_zip_sha256", "source_report_sha256", "scope")
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow([*metadata, "title_query_id", "variant", "days_per_week",
+                     "week1", "week2", "week3", "week4", "week5", "full_week_floor",
+                     "effective_floor_numerator", "effective_floor_denominator",
+                     "quiet_max_numerator", "recovery_min_numerator", "fraction_denominator",
+                     "matched"])
+    prefix = [report[key] for key in metadata]
+    for row in report["rows"]:
+        for name in ("full", *DAYS):
+            value = row["variants"][name]
+            days = 7 if name == "full" else 6
+            for floor, q, r in profiles:
+                writer.writerow([*prefix, row["id"], name, days, *value["counts"], floor,
+                                 floor*days, 7, q, r, 4,
+                                 int([floor, q, r] in value["matched"])])
+    return output.getvalue()
+
+
 def main():
     from . import m1_quiet_historical as historical
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--format", choices=("json", "csv"), default="json",
+                        help="CSV contains one row per title query, variant and profile")
     args = parser.parse_args()
     with args.archive.open("rb") as source:
         report = build(source.read(ZIP_SIZE+1))
-    print(historical.encode(report).decode(), end="")
+    if args.format == "csv":
+        from . import m1_quiet_sensitivity as quiet
+        print(render_csv(report, quiet.PROFILES), end="")
+    else:
+        print(historical.encode(report).decode(), end="")
 
 
 if __name__ == "__main__":
