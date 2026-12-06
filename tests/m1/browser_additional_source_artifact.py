@@ -85,17 +85,43 @@ SIGNAL_OPPOSITE = {'detail-en-wikipedia-4444', 'detail-en-wikipedia-316480',
                    'detail-en-wikipedia-506291'}
 
 
+DEC03_PINS = (
+    '99a386e984d3e15e1ef8b06ab8fa125b3d785fbad83dbfb6d55301948af4ee5b',
+    'd6fd4b5df72b72944d53bffdb842b679652c16c1336eb6e695c4bb97772550a9',
+    'a134455eccaed348dfcef5099d9b44505dd0a3aaea0cf00a837b6cd73b0d4f41',
+    '967a4646d61e9bd454d8011e0b5cf6fe577b7481abf4d71a7d619a2a0f3c1c6b',
+    '2026-12-03', '2026-12-06T15:20:52Z',
+)
+DEC03_HOSTED_HTML = '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
+DEC03_WEEKS = {
+    'detail-en-wikipedia-6644': [3596, 3384, 3217, 3493, 5915],
+    'detail-en-wikipedia-23579': [3425, 3434, 3429, 3084, 3291],
+    'detail-en-wikipedia-48193': [3580, 3755, 3812, 3564, 3914],
+    'detail-en-wikipedia-333987': [8750, 8499, 8621, 8334, 9221],
+    'detail-en-wikipedia-7239234': [2226, 2851, 2616, 2257, 2280],
+    'detail-ru-wikipedia-7817': [791, 959, 926, 783, 891],
+    'detail-ru-wikipedia-36225': [6996, 5336, 4989, 5317, 6055],
+    'detail-ru-wikipedia-83471': [464, 465, 449, 411, 593],
+    'detail-ru-wikipedia-149670': [546, 521, 502, 593, 645],
+    'detail-ru-wikipedia-1016844': [231, 264, 226, 280, 244],
+}
+
+
 def cohort_ids(refresh):
     return SIGNAL_IDS if refresh == 'signal' else IDS
 
 
 def opposite_ids(refresh):
+    if refresh == 'dec03':
+        return {'detail-en-wikipedia-23579', 'detail-en-wikipedia-7239234'}
     if refresh == 'signal':
         return SIGNAL_OPPOSITE
     return {'detail-en-wikipedia-48193' if refresh == 'nov29' else 'detail-ru-wikipedia-36225'}
 
 
 def pins(refresh):
+    if refresh == 'dec03':
+        return DEC03_PINS
     if refresh == 'signal':
         return SIGNAL_PINS
     if refresh == 'nov29':
@@ -141,6 +167,8 @@ def signals(root, *, refresh=False):
         rows[key] = (weeks, 2*weeks[-1]-ordered[1]-ordered[2], weeks[-1]-weeks[-2])
     assert len(rows) == 10
     assert {k for k, (_, d, s) in rows.items() if d*s < 0} == opposite_ids(refresh)
+    if refresh == 'dec03':
+        assert {k: weeks for k, (weeks, _, _) in rows.items()} == DEC03_WEEKS
     if refresh == 'signal':
         assert {k: weeks for k, (weeks, _, _) in rows.items()} == SIGNAL_WEEKS
     if refresh == 'nov29':
@@ -181,6 +209,8 @@ def verify_edition(offline, hosted, original, manifest, *, refresh=False):
         assert expected.count(old) == 1
         expected = expected.replace(old, new)
     assert hosted == expected.encode('utf-8')
+    if refresh == 'dec03':
+        assert sha256(hosted).hexdigest() == DEC03_HOSTED_HTML
     if refresh == 'nov29':
         assert sha256(hosted).hexdigest() == NOV29_HOSTED_HTML
     assert original['html_sha256'] == offline_pin
@@ -244,7 +274,9 @@ def browser(root, *, hosted=False, refresh=False):
     matches = opposite_ids(refresh)
     left, right = ('detail-en-wikipedia-4444', 'detail-ru-wikipedia-125662') if refresh == 'signal' else (
         'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579')
-    if refresh == 'signal':
+    if refresh == 'dec03':
+        left, right = 'detail-en-wikipedia-333987', 'detail-ru-wikipedia-36225'
+    if refresh in ('signal', 'dec03'):
         candidate = json.loads((root / 'source/candidate.json').read_bytes())
         daily_expected = {
             f"detail-{row['project'].replace('.', '-')}-{row['page_id']}":
@@ -369,7 +401,7 @@ def browser(root, *, hosted=False, refresh=False):
                         expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5)
                         expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
                     pair(); page.locator('#pair-output').scroll_into_view_if_needed(); shot('pair')
-                    if refresh == 'signal':
+                    if refresh in ('signal', 'dec03'):
                         expect(page.locator('#pair-status')).to_contain_text(
                             'does not establish cross-edition entity equivalence')
                         with page.expect_download() as download:
@@ -384,7 +416,7 @@ def browser(root, *, hosted=False, refresh=False):
                                     if r['snapshot_series_key'] == key] == daily_expected[key]
                     shared = urljoin(page.url, page.locator('#pair-share').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_dataset'] == [dataset]; visit(shared); pair()
-                    if refresh == 'signal':
+                    if refresh in ('signal', 'dec03'):
                         params = parse_qs(urlsplit(shared).query)
                         assert params['af_left'] == [left] and params['af_right'] == [right]
                     visit(shared.replace(dataset, '0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
@@ -403,6 +435,9 @@ def browser(root, *, hosted=False, refresh=False):
                        route='/Dayflare/edition/index.html')
     else:
         receipt.update(archived_html_sha256=archived_html, rebuilt_html_sha256=digest(root/'rebuilt/index.html'))
+    if refresh == 'dec03':
+        receipt.update(opposite_matches=sorted(matches), filtered_export_rows=10,
+                       pair=[left, right], pair_daily_export_rows=70, weekly_counts=DEC03_WEEKS)
     if refresh == 'signal':
         receipt.update(opposite_matches=sorted(matches), filtered_export_rows=15,
                        pair=[left, right], pair_daily_export_rows=70,
@@ -411,7 +446,7 @@ def browser(root, *, hosted=False, refresh=False):
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29','prepare-hosted-signal','browser-hosted-signal')
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29','prepare-hosted-signal','browser-hosted-signal','prepare-hosted-dec03','browser-hosted-dec03')
     root = Path(sys.argv[2]).resolve()
     {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
      'browser-hosted': lambda path: browser(path, hosted=True),
@@ -424,4 +459,6 @@ if __name__ == '__main__':
      'prepare-hosted-nov29': lambda path: build_refresh_hosted(path, refresh='nov29'),
      'browser-hosted-nov29': lambda path: browser(path, hosted=True, refresh='nov29'),
      'prepare-hosted-signal': lambda path: build_refresh_hosted(path, refresh='signal'),
-     'browser-hosted-signal': lambda path: browser(path, hosted=True, refresh='signal')}[sys.argv[1]](root)
+     'browser-hosted-signal': lambda path: browser(path, hosted=True, refresh='signal'),
+     'prepare-hosted-dec03': lambda path: build_refresh_hosted(path, refresh='dec03'),
+     'browser-hosted-dec03': lambda path: browser(path, hosted=True, refresh='dec03')}[sys.argv[1]](root)
