@@ -123,6 +123,16 @@ jobs:
           path: artifacts/m1-quiet-historical-reader-browser/
           if-no-files-found: error
           retention-days: 7
+      - name: Verify separate historical quiet visitor candidate in native HTTP Chromium
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_quiet_historical_reader.py --visitor
+      - name: Retain historical quiet visitor candidate HTML, screenshots and receipt (not deployed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-quiet-historical-visitor-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-quiet-historical-visitor-browser/
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify pinned baseline sensitivity readers in native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_baseline_reader.py
       - name: Retain baseline reader HTML, screenshots and receipt (not deployed)
