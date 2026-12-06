@@ -145,6 +145,29 @@ DEC1_WEEKDAY_RECEIPT = {
     "evidence_run": 47417450212,
     "browser_artifact": 15885119275
 }
+# Exact #426 landed inventory; preserve all prior admissions.
+DEC03_MANIFEST_SHA256 = '69c3cf9ba77e0d99f3736a8f2ea3ff50426c219ae5662f01af3da9024f0070e1'
+DEC03_ROUTE = 'dayflare-10-2026-12-03.html'
+DEC03_SHA256 = '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
+DEC03_ROOT_SHA256 = '122dc973ea4cb5dfb944c54f90ccf1b517812b5e8241d7a43196745663af6ade'
+DEC03_CSS_SHA256 = 'c609cac7d68186530f0e7b97588f8e126041ea1dd97fb3c0f2a9b33cc754bd33'
+DEC03_RECEIPT = {
+    "route": "dayflare-10-2026-12-03.html",
+    "html_sha256": "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+    "candidate_sha256": "a134455eccaed348dfcef5099d9b44505dd0a3aaea0cf00a837b6cd73b0d4f41",
+    "candidate_manifest_sha256": "2ea835721911c9e39740ea1c4ee897930786e81f52f2eee7eb5dad6c5bf3fbb0",
+    "source_revision": "aaa9a4dc24392289e8d3b940cc3c7ed16c0c3a57",
+    "dataset_id": "run-20261206-152052-817b3ad77382",
+    "method_version": "v0-empirical-35d",
+    "observation_window_utc": [
+        "2026-10-30",
+        "2026-12-03"
+    ],
+    "retrieved_at": "2026-12-06T15:20:52Z",
+    "measured_series": 10,
+    "daily_observations": 350,
+    "provenance_status": "runtime_reported_transport_not_independently_authenticated"
+}
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -272,7 +295,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    dec1_weekday = expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256
+    dec03 = expected_manifest_sha256 == DEC03_MANIFEST_SHA256
+    dec1_weekday = dec03 or expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256
     signal = dec1_weekday or expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256
     edition_share = signal or expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256
     compact = expected_manifest_sha256 == COMPACT_MANIFEST_SHA256
@@ -290,6 +314,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets.add(SIGNAL_ROUTE)
     if dec1_weekday:
         expected_assets.add(DEC1_WEEKDAY_ROUTE)
+    if dec03:
+        expected_assets.add(DEC03_ROUTE)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -334,6 +360,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         raise VerificationError('Missing or changed compact archive root/CSS pin')
     root_pin = DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)
     css_pin = DEC1_WEEKDAY_CSS_SHA256 if dec1_weekday else (SIGNAL_CSS_SHA256 if signal else EDITION_SHARE_CSS_SHA256)
+    if dec03:
+        root_pin, css_pin = DEC03_ROOT_SHA256, DEC03_CSS_SHA256
     if edition_share:
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
@@ -356,6 +384,12 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or changed Dec 1 weekday diagnostic pin')
     elif 'auxiliary_dec1_weekday_diagnostic' in manifest:
         raise VerificationError('Unexpected Dec 1 weekday diagnostic receipt')
+    if dec03:
+        if (assets[DEC03_ROUTE] != DEC03_SHA256
+                or manifest.get('auxiliary_additional_dec03') != DEC03_RECEIPT):
+            raise VerificationError('Missing or changed Dec 3 atlas pin')
+    elif 'auxiliary_additional_dec03' in manifest:
+        raise VerificationError('Unexpected Dec 3 atlas receipt')
     return assets
 
 

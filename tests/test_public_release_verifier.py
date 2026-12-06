@@ -25,7 +25,9 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          SIGNAL_ROOT_SHA256, SIGNAL_CSS_SHA256, SIGNAL_RECEIPT,
                                          DEC1_WEEKDAY_MANIFEST_SHA256, DEC1_WEEKDAY_ROUTE,
                                          DEC1_WEEKDAY_SHA256, DEC1_WEEKDAY_ROOT_SHA256,
-                                         DEC1_WEEKDAY_CSS_SHA256, DEC1_WEEKDAY_RECEIPT)
+                                         DEC1_WEEKDAY_CSS_SHA256, DEC1_WEEKDAY_RECEIPT,
+                                         DEC03_MANIFEST_SHA256, DEC03_ROUTE, DEC03_SHA256,
+                                         DEC03_ROOT_SHA256, DEC03_CSS_SHA256, DEC03_RECEIPT)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -329,6 +331,37 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed['auxiliary_dec1_weekday_diagnostic'] = copy.deepcopy(DEC1_WEEKDAY_RECEIPT)
         with self.assertRaisesRegex(VerificationError, 'Unexpected Dec 1 weekday diagnostic receipt'):
             validate_niche_inventory(changed, SIGNAL_MANIFEST_SHA256)
+
+        # #426 adds the same-cohort refresh, without replacing the specialist selection.
+        dec03 = copy.deepcopy(dec1)
+        dec03['files_sha256'].update({DEC03_ROUTE: DEC03_SHA256,
+                                     'styles.css': DEC03_CSS_SHA256,
+                                     'index.html': DEC03_ROOT_SHA256})
+        dec03['auxiliary_additional_dec03'] = copy.deepcopy(DEC03_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(dec03, DEC03_MANIFEST_SHA256)), 29)
+        for invalid, wrong_pin in ((dec03, DEC1_WEEKDAY_MANIFEST_SHA256),
+                                   (dec1, DEC03_MANIFEST_SHA256), (dec03, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for path in (DEC03_ROUTE, DEC1_WEEKDAY_ROUTE, SIGNAL_ROUTE, 'index.html', 'styles.css',
+                     LATEST_DIAGNOSTIC, EDITION_SHARE_ROUTE):
+            for missing in (True, False):
+                changed = copy.deepcopy(dec03)
+                if missing:
+                    del changed['files_sha256'][path]
+                else:
+                    changed['files_sha256'][path] = '0' * 64
+                with self.subTest(path=path, missing=missing), self.assertRaises(VerificationError):
+                    validate_niche_inventory(changed, DEC03_MANIFEST_SHA256)
+        for field in DEC03_RECEIPT:
+            changed = copy.deepcopy(dec03)
+            changed['auxiliary_additional_dec03'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaisesRegex(VerificationError, 'Dec 3 atlas pin'):
+                validate_niche_inventory(changed, DEC03_MANIFEST_SHA256)
+        changed = copy.deepcopy(dec1)
+        changed['auxiliary_additional_dec03'] = copy.deepcopy(DEC03_RECEIPT)
+        with self.assertRaisesRegex(VerificationError, 'Unexpected Dec 3 atlas receipt'):
+            validate_niche_inventory(changed, DEC1_WEEKDAY_MANIFEST_SHA256)
 
     def test_exact_candidate_and_subdirectory(self):
         with served(self.files) as url:
