@@ -5,7 +5,6 @@ import json
 from io import StringIO
 import unittest
 from unittest.mock import patch
-from types import ModuleType
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -21,7 +20,7 @@ def fixture():
                     observation_start="2024-07-22", observation_end="2024-08-25",
                     provenance="synthetic_injected_not_upstream_evidence",
                     source_zip_sha256="0"*64, source_report_sha256="1"*64,
-                    scope="Synthetic, not evidence; six observed days without imputation.")
+                    scope="Synthetic — not evidence; six observed days without imputation.")
     daily = [n for w in (100, 100, 50, 50, 80) for n in ([w]+[0]*6)]
     metadata["rows"] = [{"id": "synthetic", "variants": weekday.variants(daily, PROFILES)}]
     return metadata
@@ -64,21 +63,29 @@ class QuietWeekdayCSVTests(unittest.TestCase):
             weekday.render_csv(report, PROFILES)
 
     def test_cli_default_json_and_csv_dispatch(self):
-        # Isolate output dispatch; archive validation is covered by the existing build tests.
+        # Use the actual, possibly already imported modules. Replacing sys.modules
+        # alone does not replace submodule attributes on the parent package.
+        from tools import m1_quiet_historical as historical
+        from tools import m1_quiet_sensitivity as quiet
+
         report = fixture()
-        historical = ModuleType("tools.m1_quiet_historical")
-        historical.encode = lambda value: json.dumps(value, sort_keys=True).encode()+b"\n"
-        quiet = ModuleType("tools.m1_quiet_sensitivity")
-        quiet.PROFILES = PROFILES
+        self.assertEqual(quiet.PROFILES, PROFILES)
+        expected_json = json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        self.assertEqual(historical.encode(report), expected_json.encode("utf-8"))
         with TemporaryDirectory() as tmp:
             archive = Path(tmp)/"test.zip"
-            archive.write_bytes(b"synthetic dispatch only")
-            with patch.dict(sys.modules, {historical.__name__: historical, quiet.__name__: quiet}), \
-                    patch.object(weekday, "build", return_value=report) as build:
-                for flags, expected in (([], historical.encode(report).decode()),
-                                        (["--format", "csv"], weekday.render_csv(report, PROFILES))):
+            raw = b"synthetic dispatch only"
+            archive.write_bytes(raw)
+            # Archive validation is covered by the existing build tests.
+            with patch.object(weekday, "build", return_value=report) as build:
+                for flags, expected in (([], expected_json),
+                                        (["--format", "json"], expected_json),
+                                        (["--format", "csv"], weekday.render_csv(report, quiet.PROFILES))):
                     with patch.object(sys, "argv", ["weekday", str(archive), *flags]), \
                             redirect_stdout(StringIO()) as stdout:
                         weekday.main()
                     self.assertEqual(stdout.getvalue(), expected)
-                self.assertEqual(build.call_count, 2)
+                self.assertEqual(build.call_count, 3)
+                for call in build.call_args_list:
+                    self.assertEqual(call.args, (raw,))
+                    self.assertEqual(call.kwargs, {})
