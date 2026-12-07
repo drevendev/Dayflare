@@ -1,5 +1,5 @@
 # Public visitor evidence only; no deployment or repository mutations.
-# Explicitly pinned to deployed #410; retain all prior dated visitor journeys.
+# Explicitly pinned to deployed #426; retain all prior dated visitor journeys.
 name: Public Pages visitor verification
 on:
   pull_request:
@@ -29,7 +29,7 @@ jobs:
       - name: Verify public HTTPS bytes and visitor flow
         run: |
           timeout --signal=TERM --kill-after=10s 360s python tests/public_pages_browser.py \
-            --expected-manifest-sha256 5b428f2a2e65092fa688da544ec4bdee4c1411da24e6e2ae3311e66e3681a548
+            --expected-manifest-sha256 69c3cf9ba77e0d99f3736a8f2ea3ff50426c219ae5662f01af3da9024f0070e1
       - name: Retain public browser screenshots and diagnostic receipt
         if: always()
         uses: actions/upload-artifact@v4
