@@ -62,6 +62,32 @@ SIGNAL_VOLUMES = {
     "ru-2019476": (48, 114),
     "ru-2214990": (73, 111),
 }
+# Independent doubled-integer arithmetic on published Dec 3 Git blob
+# 936ba2f16cde0a6a24e2be33531d54e7c886a6cd; original then Friday–Thursday.
+DEC03_ORACLE = {
+    "en-23579": [(-272,414),(-54,524),(-311,326),(-286,258),(-169,354),(-207,422),(-300,312),(-172,288)],
+    "en-333987": [(1322,1774),(1370,1568),(1354,1314),(995,1224),(930,1422),(1094,1764),(1066,1742),(1199,1610)],
+    "en-48193": [(493,700),(305,470),(350,494),(481,768),(605,802),(508,638),(347,458),(250,570)],
+    "en-6644": [(4953,4844),(1573,1308),(4121,4100),(4725,4620),(4972,4984),(4812,4710),(4915,4844),(4632,4498)],
+    "en-7239234": [(-313,46),(-291,48),(-268,8),(-303,92),(-265,66),(-255,84),(-244,-24),(-295,2)],
+    "ru-1016844": [(-7,-72),(-18,-68),(-26,-62),(-3,-30),(-19,-66),(18,-54),(-14,-104),(6,-48)],
+    "ru-149670": [(223,104),(194,64),(221,110),(198,74),(157,88),(209,126),(195,90),(158,72)],
+    "ru-36225": [(1457,1476),(1307,1158),(1401,1328),(1014,968),(1283,1196),(1428,1560),(962,1086),(1347,1560)],
+    "ru-7817": [(65,216),(123,242),(82,200),(105,248),(-59,44),(16,162),(19,208),(82,192)],
+    "ru-83471": [(273,364),(198,260),(247,320),(223,292),(200,286),(250,306),(260,354),(280,366)],
+}
+DEC03_VOLUMES = {
+    "en-23579": (3291,6854),
+    "en-333987": (9221,17120),
+    "en-48193": (3914,7335),
+    "en-6644": (5915,6877),
+    "en-7239234": (2280,4873),
+    "ru-1016844": (244,495),
+    "ru-149670": (645,1067),
+    "ru-36225": (6055,10653),
+    "ru-7817": (891,1717),
+    "ru-83471": (593,913),
+}
 LEGACY_HTML_PIN = "f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e"
 PANELS = {
     "nov28": (PIN, ROUTE, OUT, WEEKDAYS, ORACLE, ("2026-10-25", "2026-11-28"), (3, 2), {}),
@@ -71,6 +97,13 @@ PANELS = {
         ROOT / "artifacts/m1-dec1-weekday-reader-browser",
         ("Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"),
         SIGNAL_ORACLE, ("2026-10-28", "2026-12-01"), (2, 5), SIGNAL_VOLUMES,
+    ),
+    "dec03": (
+        "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+        "https://drevendev.github.io/Dayflare/dayflare-10-2026-12-03.html",
+        ROOT / "artifacts/m1-dec03-weekday-reader-browser",
+        ("Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"),
+        DEC03_ORACLE, ("2026-10-30", "2026-12-03"), (2, 1), DEC03_VOLUMES,
     ),
 }
 
@@ -181,6 +214,8 @@ def main():
                 assert f"{counts[0]}/10 median directions; {counts[1]}/10 adjacent-week directions change." in page.locator("main").inner_text()
                 if panel == "dec1-signal":
                     assert "28 October–1 December 2026 UTC" in page.locator("main").inner_text()
+                elif panel == "dec03":
+                    assert "30 October–3 December 2026 UTC" in page.locator("main").inner_text()
                 else:
                     assert "25 October–28 November 2026 UTC" in page.locator("main").inner_text()
                 cards = page.locator("main > section")

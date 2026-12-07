@@ -19,6 +19,10 @@ SIGNAL_ROUTE = 'https://drevendev.github.io/Dayflare/dayflare-10-2026-12-01-sign
 SIGNAL_START = date(2026, 10, 28)
 SIGNAL_IDS = {'detail-en-wikipedia-' + str(i) for i in (4444, 7021, 316480, 506291, 758512)} | {
     'detail-ru-wikipedia-' + str(i) for i in (125662, 267579, 1809884, 2019476, 2214990)}
+DEC03_PIN = '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
+DEC03_ROUTE = 'https://drevendev.github.io/Dayflare/dayflare-10-2026-12-03.html'
+DEC03_START = date(2026, 10, 30)
+# The Dec 3 snapshot uses the same ten local title-history keys as Nov 28.
 WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
 
@@ -52,6 +56,8 @@ def extract(raw, panel='nov28'):
         pin, route, start, ids = PIN, ROUTE, START, IDS
     elif panel == 'dec1-signal':
         pin, route, start, ids = SIGNAL_PIN, SIGNAL_ROUTE, SIGNAL_START, SIGNAL_IDS
+    elif panel == 'dec03':
+        pin, route, start, ids = DEC03_PIN, DEC03_ROUTE, DEC03_START, IDS
     else:
         raise ValueError('unknown historical panel')
     if sha256(raw).hexdigest() != pin:
@@ -73,7 +79,7 @@ def extract(raw, panel='nov28'):
         if len(titles) != 1:
             raise ValueError('missing or ambiguous title heading')
         row = {'id': key, 'title': unescape(titles[0]), **diagnose(daily, start)}
-        if panel == 'dec1-signal':
+        if panel in ('dec1-signal', 'dec03'):
             weeks = [sum(daily[i:i+7]) for i in range(0, 35, 7)]
             row['latest_views'] = weeks[-1]
             row['prior_median_exact'] = str(weeks[-1] - deltas(weeks)[0])
@@ -123,7 +129,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reader', type=Path)
     parser.add_argument('--html', action='store_true')
-    parser.add_argument('--panel', choices=('nov28', 'dec1-signal'), default='nov28')
+    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03'), default='nov28')
     args = parser.parse_args()
     try:
         result = extract(args.reader.read_bytes(), args.panel)
