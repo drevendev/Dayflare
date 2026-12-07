@@ -72,8 +72,29 @@ def build(raw):
                 "rows": rows}
 
 
-def render_csv(report, profiles):
-    """Export each observed variant/profile decision without recomputing it."""
+def decision_margins(weeks, days, profile):
+    """Signed exact request-count margins; strict increase alone excludes equality."""
+    if len(weeks) != 5 or any(type(n) is not int or not 0 <= n < 2**53 for n in weeks):
+        raise ValueError("five complete safe integer weekly totals required")
+    if type(days) is not int or days not in (6, 7):
+        raise ValueError("expected six or seven observed days")
+    floor, q, r = profile
+    if any(type(n) is not int for n in profile) or floor not in (20, 100) or q not in (1, 2, 3) or r not in (3, 4):
+        raise ValueError("unknown experimental profile")
+    reference = Fraction(sum(weeks[:2]), 2)
+    quiet_peak = max(weeks[2:4])
+    margins = (min(weeks[:2]) - Fraction(floor*days, 7),
+               reference * Fraction(q, 4) - quiet_peak,
+               Fraction(weeks[4] - quiet_peak),
+               weeks[4] - reference * Fraction(r, 4))
+    failed = [name for i, (name, value) in enumerate(zip(
+        ("earlier_activity", "quiet_ceiling", "strict_increase", "recovery_floor"), margins))
+        if value < 0 or (i == 2 and value == 0)]
+    return margins, failed
+
+
+def render_csv(report, profiles, *, explain=False):
+    """Export decisions; opt-in margins reconcile rather than change the match flag."""
     metadata = ("method", "profile_method", "observation_start", "observation_end",
                 "provenance", "source_zip_sha256", "source_report_sha256", "scope")
     output = StringIO(newline="")
@@ -82,16 +103,24 @@ def render_csv(report, profiles):
                      "week1", "week2", "week3", "week4", "week5", "full_week_floor",
                      "effective_floor_numerator", "effective_floor_denominator",
                      "quiet_max_numerator", "recovery_min_numerator", "fraction_denominator",
-                     "matched"])
+                     "matched", *(["earlier_activity_margin_requests", "quiet_ceiling_margin_requests",
+                                    "strict_increase_margin_requests", "recovery_floor_margin_requests",
+                                    "failed_constraints"] if explain else [])])
     prefix = [report[key] for key in metadata]
     for row in report["rows"]:
         for name in ("full", *DAYS):
             value = row["variants"][name]
             days = 7 if name == "full" else 6
             for floor, q, r in profiles:
+                matched = [floor, q, r] in value["matched"]
+                extra = []
+                if explain:
+                    margins, failed = decision_margins(value["counts"], days, (floor, q, r))
+                    if matched != (not failed):
+                        raise ValueError("explanation disagrees with observed variant decision")
+                    extra = [*(str(n) for n in margins), "|".join(failed)]
                 writer.writerow([*prefix, row["id"], name, days, *value["counts"], floor,
-                                 floor*days, 7, q, r, 4,
-                                 int([floor, q, r] in value["matched"])])
+                                 floor*days, 7, q, r, 4, int(matched), *extra])
     return output.getvalue()
 
 
@@ -100,14 +129,14 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--format", choices=("json", "csv"), default="json",
-                        help="CSV contains one row per title query, variant and profile")
+    parser.add_argument("--format", choices=("json", "csv", "explained-csv"), default="json",
+                        help="explained-csv adds exact signed margins (fractions) and failed constraints")
     args = parser.parse_args()
     with args.archive.open("rb") as source:
         report = build(source.read(ZIP_SIZE+1))
-    if args.format == "csv":
+    if args.format in ("csv", "explained-csv"):
         from . import m1_quiet_sensitivity as quiet
-        print(render_csv(report, quiet.PROFILES), end="")
+        print(render_csv(report, quiet.PROFILES, explain=args.format == "explained-csv"), end="")
     else:
         print(historical.encode(report).decode(), end="")
 
