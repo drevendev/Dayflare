@@ -133,6 +133,16 @@ jobs:
           path: artifacts/m1-quiet-historical-visitor-browser/
           if-no-files-found: error
           retention-days: 7
+      - name: Verify explained historical margins and native keyboard controls in Chromium
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_quiet_explained_reader.py
+      - name: Retain explained historical reader and screenshot evidence (not deployed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-quiet-explained-reader-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-quiet-explained-reader-browser/
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify pinned baseline sensitivity readers in native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_baseline_reader.py
       - name: Retain baseline reader HTML, screenshots and receipt (not deployed)
