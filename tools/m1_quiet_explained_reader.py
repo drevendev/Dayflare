@@ -11,7 +11,7 @@ MARGINS = ("earlier_activity", "quiet_ceiling", "strict_increase", "recovery_flo
 LABELS = ("Earlier activity", "Quiet ceiling", "Strict increase", "Recovery floor")
 
 
-def render(report, profiles, titles, *, verified=False):
+def render(report, profiles, titles, *, verified=False, languages=None):
     """Use the canonical CSV decisions, not a second implementation of the method."""
     profiles = tuple(profiles)
     rows = list(csv.DictReader(StringIO(weekday.render_csv(report, profiles, explain=True))))
@@ -23,12 +23,17 @@ def render(report, profiles, titles, *, verified=False):
         raise ValueError("unexpected scenario inventory")
     if not ids or not profiles:
         raise ValueError("empty diagnostic")
+    languages = {key: "en" for key in ids} if languages is None else languages
+    if set(languages) != set(ids) or any(lang not in ("en", "ru") for lang in languages.values()):
+        raise ValueError("unexpected title language inventory")
     # Put the previously observed boundary case first, without changing its values.
     ids.sort(key=lambda key: (key != "ru-f1", key))
     profiles = sorted(profiles, key=lambda p: (p != (20, 3, 3), p))
     cards = []
     for i, key in enumerate(ids):
         name = escape(titles[key])
+        lang = languages[key]
+        label_name = f'<span lang="{lang}">{name}</span> · {lang.upper()}'
         groups = []
         for j, (floor, q, r) in enumerate(profiles):
             lines = []
@@ -53,21 +58,22 @@ def render(report, profiles, titles, *, verified=False):
                 return "No match: " + ", ".join(
                     f'{label} ({escape(row[m+"_margin_requests"])})'
                     for m, label in zip(MARGINS, LABELS) if m in failed)
-            caption = f"{name} — floor {floor}, quiet {q}/4, recovery {r}/4"
+            profile_label = f" — floor {floor}, quiet {q}/4, recovery {r}/4"
+            caption = f"{name} · {lang.upper()}{profile_label}"
             groups.append(f'<details{" open" if j == 0 else ""}><summary>Floor {floor} · quiet {q}/4 · recovery {r}/4 — {matches}/8 scenarios match</summary>'
                           f'<p>Full week: {outcome("full")}<br>Omit Sun: {outcome("Sun")}</p>'
                           f'<div class="scroll" tabindex="0" role="region" aria-label="{caption}"><table>'
-                          f'<caption>{caption}</caption><thead><tr><th scope="col">Variant</th><th scope="col">W1–W5 requests</th>'
+                          f'<caption>{label_name}{profile_label}</caption><thead><tr><th scope="col">Variant</th><th scope="col">W1–W5 requests</th>'
                           + "".join(f'<th scope="col">{label}</th>' for label in LABELS)
                           + '<th scope="col">Decision</th></tr></thead><tbody>' + "".join(lines)
                           + '</tbody></table></div></details>')
-        cards.append(f'<details class="title"{" open" if i == 0 else ""}><summary>{name}</summary>'
+        cards.append(f'<details class="title"{" open" if i == 0 else ""}><summary>{label_name}</summary>'
                      + "".join(groups) + '</details>')
-    status = ("UNPUBLISHED candidate · runtime-reported source, verified internal replay"
+    status = ("UNPUBLISHED candidate · runtime-reported historical source · bounded replay evidence"
               if verified else "SYNTHETIC TEST FIXTURE — not upstream evidence")
     evidence = ('<p><a href="https://github.com/drevendev/Dayflare/actions/runs/47570409549/artifacts/15953741559">'
                 'Original Actions ZIP (sign-in may be required)</a>. Provider expiry 4 January 2027, 21:18 UTC; '
-                'durable retention not established by this reader.</p>' if verified else '')
+                'durable retention not established by this reader. Rendering alone does not replay the original ZIP or authenticate upstream transport.</p>' if verified else '')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             '<title>Dayflare · Why did a quiet-recovery scenario match?</title><style>'
             '*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
@@ -81,8 +87,14 @@ def render(report, profiles, titles, *, verified=False):
             f'<p><strong>{status}</strong></p><p>{escape(report["observation_start"])} – {escape(report["observation_end"])} UTC · '
             f'{len(ids)} title queries · {len(rows)} experimental scenarios.</p>'
             '<p>Open a title and a profile. Compare the full week with the same weekday omitted from every week. '
-            'The first two weeks define the reference; the middle two test quietness; the last tests recovery. '
+            'Reference = arithmetic mean of W1 and W2. Quietness is tested against the larger of W3 and W4. '
             'Six-day variants scale the activity floor by 6/7 without imputing a missing day.</p>'
+            '<section aria-labelledby="margin-guide"><h2 id="margin-guide">How the four margins are calculated</h2>'
+            '<dl><dt>Earlier activity</dt><dd>min(W1, W2) − effective activity floor.</dd>'
+            '<dt>Quiet ceiling</dt><dd>Reference × quiet fraction (q/4) − max(W3, W4).</dd>'
+            '<dt>Strict increase</dt><dd>W5 − max(W3, W4).</dd>'
+            '<dt>Recovery floor</dt><dd>W5 − reference × recovery fraction (r/4).</dd></dl>'
+            '<p>For example, −169/4 requests means the final week is 42.25 requests below the recovery threshold.</p></section>'
             '<p>Each margin is a signed distance in requests from its condition. Negative fails; zero passes except strict increase. '
             'Fractions are exact (−169/4 means a shortfall of 42.25 requests). Scroll focused tables sideways with arrow keys. '
             'The scenarios overlap: match counts are not probabilities, validated lifecycle labels or evidence of causation.</p>'
@@ -100,8 +112,9 @@ def build(raw):
     report = weekday.build(raw)
     from . import m1_quiet_historical as historical
     from . import m1_quiet_sensitivity as quiet
-    titles = {key: f"{title} · {project.split('.')[0].upper()}" for key, project, title in historical.PANEL}
-    return render(report, quiet.PROFILES, titles, verified=True)
+    titles = {key: title for key, _, title in historical.PANEL}
+    languages = {key: project.split('.')[0] for key, project, _ in historical.PANEL}
+    return render(report, quiet.PROFILES, titles, verified=True, languages=languages)
 
 
 def main():

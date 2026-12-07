@@ -46,6 +46,18 @@ class QuietReaderTests(unittest.TestCase):
         self.assertEqual(html.count('<table>'), 60)
         self.assertEqual(html.count('<td class="'), 1920)
 
+    def test_explanation_and_title_language(self):
+        report, profiles, titles = self.fixture()
+        html = reader.render(report, profiles, titles, languages={"synthetic": "ru"})
+        for phrase in ("arithmetic mean of W1 and W2", "min(W1, W2)",
+                       "Reference × quiet fraction (q/4) − max(W3, W4)",
+                       "W5 − max(W3, W4)", "W5 − reference × recovery fraction (r/4)"):
+            self.assertIn(phrase, html)
+        self.assertIn('<summary><span lang="ru">Example &lt;script&gt;</span> · RU</summary>', html)
+        self.assertIn('<caption><span lang="ru">Example &lt;script&gt;</span> · RU', html)
+        with self.assertRaisesRegex(ValueError, "language inventory"):
+            reader.render(report, profiles, titles, languages={"synthetic": 'ru" onclick="x'})
+
     def test_bad_match_fails_closed(self):
         report, profiles, titles = self.fixture()
         report["rows"][0]["variants"]["Sun"]["matched"] = [[20,3,3]]
