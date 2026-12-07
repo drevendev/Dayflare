@@ -103,6 +103,24 @@ jobs:
           path: artifacts/m1-dec1-weekday-reader-browser/
           if-no-files-found: error
           retention-days: 7
+      - name: Checkout only the immutable Dec 3 reader for diagnostic replay
+        uses: actions/checkout@v6
+        with:
+          ref: 754f92338cf12ceb32438a60963ba25beec6682b
+          path: artifacts/pinned-dec03-weekday-reader
+          persist-credentials: false
+          sparse-checkout: dayflare-10-2026-12-03.html
+          sparse-checkout-cone-mode: false
+      - name: Replay exact Dec 3 weekday diagnostic and verify native HTTP Chromium
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_weekday_reader.py artifacts/pinned-dec03-weekday-reader/dayflare-10-2026-12-03.html --panel dec03
+      - name: Retain Dec 3 weekday diagnostic HTML, JSON, screenshots and receipt (not deployed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-dec03-weekday-reader-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-dec03-weekday-reader-browser/
+          if-no-files-found: error
+          retention-days: 7
       - name: Replay pinned Dec 1 quiet diagnostic and verify native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_quiet_reader.py artifacts/pinned-dec1-reader/dayflare-10-2026-12-01-signal.html
       - name: Retain quiet diagnostic HTML, JSON, screenshots and receipt (not deployed)
