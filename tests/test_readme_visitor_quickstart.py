@@ -26,7 +26,8 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-10-2026-12-01-signal.html",
+                         [HOSTED, HOSTED + "dayflare-10-2026-12-03.html",
+                          HOSTED + "dayflare-10-2026-12-01-signal.html",
                           HOSTED + "weekday-10-2026-12-01-signal.html",
                           HOSTED + "dayflare-10-2026-11-29.html",
                           HOSTED + "dayflare-10-2026-11-29.html#detail-en-wikipedia-6644",
@@ -160,6 +161,33 @@ class VisitorQuickstartTests(unittest.TestCase):
             "70 omission cases", "nine new screenshots", "117 PNG digests",
             "introduction only", "not independently authenticated",
             "not a continuous availability or freshness guarantee",
+        ):
+            self.assertIn(expected, receipt)
+
+    def test_dec3_reader_first_and_public_receipt_source_bound(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        path = "docs/PAGES_VISITOR_RECEIPT_2026-12-06.md"
+        receipt = (ROOT / path).read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        first = next(line for line in section.splitlines() if line.startswith("- **"))
+        for expected in ("dayflare-10-2026-12-03.html", "350 daily request counts",
+                         "30 October–3 December 2026 UTC", "two matching histories",
+                         "Photoelectric effect", "Dwarf Fortress", "not lifecycle labels"):
+            self.assertIn(expected, first)
+        self.assertIn("](" + path + ")", readme)
+        self.assertIn("](../" + path + ")", state)
+        for expected in (
+            "754f92338cf12ceb32438a60963ba25beec6682b", "47709386921",
+            "47716082708/job/146292527490", "16016110104", "7467782798",
+            "69c3cf9ba77e0d99f3736a8f2ea3ff50426c219ae5662f01af3da9024f0070e1",
+            "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+            "3a7b3b441e2cc93c0d017383cb8fadd5dede1937a7c81b1c08ba414f83ef0f64",
+            "28/28 served assets", "29 inventory entries", "27/27 Chromium journeys",
+            "320/390/1280 px", "350 daily", "10 filtered weekly CSV rows",
+            "70 pair daily CSV rows", "foreign dataset rejection", "15 new Dec 3",
+            "132 unique screenshot hashes", "HTTP_AND_BROWSER_PASS_REVIEW_PENDING",
+            "not independently authenticated", "not a continuous availability or freshness guarantee",
         ):
             self.assertIn(expected, receipt)
 
