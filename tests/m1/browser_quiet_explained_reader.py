@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import sys
 from threading import Thread
+from time import monotonic, sleep
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -156,9 +157,21 @@ def main():
                 shot("table-focus")
                 if width < 500:
                     assert region.evaluate("e => e.scrollWidth > e.clientWidth")
+                    # Page scripts are disabled. Poll through the host-side DOM
+                    # probe rather than an in-page requestAnimationFrame waiter.
+                    assert region.evaluate("e => e === document.activeElement")
+                    before = region.evaluate("e => e.scrollLeft")
                     page.keyboard.press("ArrowRight")
-                    page.wait_for_function("document.activeElement.scrollLeft > 0")
+                    deadline = monotonic() + 3
+                    after = region.evaluate("e => e.scrollLeft")
+                    while after <= before and monotonic() < deadline:
+                        sleep(0.05)
+                        after = region.evaluate("e => e.scrollLeft")
+                    print(f"{width}px keyboard scroll: {before} -> {after}; "
+                          f"focused={region.evaluate('e => e === document.activeElement')}", flush=True)
                     shot("table-scrolled")
+                    assert after > before, f"Native ArrowRight did not scroll: {before} -> {after}"
+                    assert region.evaluate("e => e === document.activeElement")
                 geometry()
                 assert not foreign, foreign
                 context.close()
