@@ -27,7 +27,9 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          DEC1_WEEKDAY_SHA256, DEC1_WEEKDAY_ROOT_SHA256,
                                          DEC1_WEEKDAY_CSS_SHA256, DEC1_WEEKDAY_RECEIPT,
                                          DEC03_MANIFEST_SHA256, DEC03_ROUTE, DEC03_SHA256,
-                                         DEC03_ROOT_SHA256, DEC03_CSS_SHA256, DEC03_RECEIPT)
+                                         DEC03_ROOT_SHA256, DEC03_CSS_SHA256, DEC03_RECEIPT,
+                                         DEC03_WEEKDAY_MANIFEST_SHA256, DEC03_WEEKDAY_ROUTE, DEC03_WEEKDAY_SHA256,
+                                         DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256, DEC03_WEEKDAY_RECEIPT)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -362,6 +364,37 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed['auxiliary_additional_dec03'] = copy.deepcopy(DEC03_RECEIPT)
         with self.assertRaisesRegex(VerificationError, 'Unexpected Dec 3 atlas receipt'):
             validate_niche_inventory(changed, DEC1_WEEKDAY_MANIFEST_SHA256)
+
+        # #432 appends a diagnostic without rewriting any dated reader.
+        weekday = copy.deepcopy(dec03)
+        weekday['files_sha256'].update({DEC03_WEEKDAY_ROUTE: DEC03_WEEKDAY_SHA256,
+                                       'index.html': DEC03_WEEKDAY_ROOT_SHA256,
+                                       'styles.css': DEC03_WEEKDAY_CSS_SHA256})
+        weekday['auxiliary_dec03_weekday_diagnostic'] = copy.deepcopy(DEC03_WEEKDAY_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(weekday, DEC03_WEEKDAY_MANIFEST_SHA256)), 30)
+        for invalid, wrong_pin in ((weekday, DEC03_MANIFEST_SHA256),
+                                   (dec03, DEC03_WEEKDAY_MANIFEST_SHA256), (weekday, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for path in (DEC03_WEEKDAY_ROUTE, DEC03_ROUTE, DEC1_WEEKDAY_ROUTE,
+                     'index.html', 'styles.css'):
+            for missing in (True, False):
+                changed = copy.deepcopy(weekday)
+                if missing:
+                    del changed['files_sha256'][path]
+                else:
+                    changed['files_sha256'][path] = '0' * 64
+                with self.subTest(path=path, missing=missing), self.assertRaises(VerificationError):
+                    validate_niche_inventory(changed, DEC03_WEEKDAY_MANIFEST_SHA256)
+        for field in DEC03_WEEKDAY_RECEIPT:
+            changed = copy.deepcopy(weekday)
+            changed['auxiliary_dec03_weekday_diagnostic'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaisesRegex(VerificationError, 'Dec 3 weekday diagnostic pin'):
+                validate_niche_inventory(changed, DEC03_WEEKDAY_MANIFEST_SHA256)
+        changed = copy.deepcopy(dec03)
+        changed['auxiliary_dec03_weekday_diagnostic'] = copy.deepcopy(DEC03_WEEKDAY_RECEIPT)
+        with self.assertRaisesRegex(VerificationError, 'Unexpected Dec 3 weekday diagnostic receipt'):
+            validate_niche_inventory(changed, DEC03_MANIFEST_SHA256)
 
     def test_exact_candidate_and_subdirectory(self):
         with served(self.files) as url:

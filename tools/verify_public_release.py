@@ -168,6 +168,31 @@ DEC03_RECEIPT = {
     "daily_observations": 350,
     "provenance_status": "runtime_reported_transport_not_independently_authenticated"
 }
+# Exact #432 landed inventory; preserve all prior admissions.
+DEC03_WEEKDAY_MANIFEST_SHA256 = 'f3877417389c488860706b31c1c9fd1749e2e883d9849e9baf6a18d313220f82'
+DEC03_WEEKDAY_ROUTE = 'weekday-10-2026-12-03.html'
+DEC03_WEEKDAY_SHA256 = '601203ebd60d3e40a8a47ff9db47c6a338111d4b6bbf4bf672cb026de37cd9ab'
+DEC03_WEEKDAY_ROOT_SHA256 = '6516a0d27a900f77072f48918cccbdbce72a51f589977e429c8094d669e549c7'
+DEC03_WEEKDAY_CSS_SHA256 = '40ed06921ba399d7065b66c3857bba4b48b273a90bc83434723e854a2550a9da'
+DEC03_WEEKDAY_RECEIPT = {
+    "route": "weekday-10-2026-12-03.html",
+    "html_sha256": "601203ebd60d3e40a8a47ff9db47c6a338111d4b6bbf4bf672cb026de37cd9ab",
+    "source_html_sha256": "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+    "atlas_route": "dayflare-10-2026-12-03.html",
+    "source_revision": "d8970d657efaf8fc64fcbd4bb75c7d0a627cee1d",
+    "diagnostic_version": "matched-weekday-omission-v1",
+    "observation_window_utc": [
+        "2026-10-30",
+        "2026-12-03"
+    ],
+    "title_histories": 10,
+    "daily_observations": 350,
+    "median_sensitive": 2,
+    "adjacent_sensitive": 1,
+    "report_json_sha256": "eb55eb3b70407fefe147740d370428bd7dda24f4d2c7795ac2cd2c0da1ac5330",
+    "evidence_run": 47800122394,
+    "browser_artifact": 16051366408
+}
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -295,7 +320,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    dec03 = expected_manifest_sha256 == DEC03_MANIFEST_SHA256
+    dec03_weekday = expected_manifest_sha256 == DEC03_WEEKDAY_MANIFEST_SHA256
+    dec03 = dec03_weekday or expected_manifest_sha256 == DEC03_MANIFEST_SHA256
     dec1_weekday = dec03 or expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256
     signal = dec1_weekday or expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256
     edition_share = signal or expected_manifest_sha256 == EDITION_SHARE_MANIFEST_SHA256
@@ -316,6 +342,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets.add(DEC1_WEEKDAY_ROUTE)
     if dec03:
         expected_assets.add(DEC03_ROUTE)
+    if dec03_weekday:
+        expected_assets.add(DEC03_WEEKDAY_ROUTE)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -362,6 +390,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
     css_pin = DEC1_WEEKDAY_CSS_SHA256 if dec1_weekday else (SIGNAL_CSS_SHA256 if signal else EDITION_SHARE_CSS_SHA256)
     if dec03:
         root_pin, css_pin = DEC03_ROOT_SHA256, DEC03_CSS_SHA256
+    if dec03_weekday:
+        root_pin, css_pin = DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256
     if edition_share:
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
@@ -390,6 +420,13 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or changed Dec 3 atlas pin')
     elif 'auxiliary_additional_dec03' in manifest:
         raise VerificationError('Unexpected Dec 3 atlas receipt')
+    if dec03_weekday:
+        if (assets[DEC03_WEEKDAY_ROUTE] != DEC03_WEEKDAY_SHA256
+                or manifest.get('auxiliary_dec03_weekday_diagnostic') != DEC03_WEEKDAY_RECEIPT
+                or assets[DEC03_ROUTE] != DEC03_WEEKDAY_RECEIPT['source_html_sha256']):
+            raise VerificationError('Missing or changed Dec 3 weekday diagnostic pin')
+    elif 'auxiliary_dec03_weekday_diagnostic' in manifest:
+        raise VerificationError('Unexpected Dec 3 weekday diagnostic receipt')
     return assets
 
 
