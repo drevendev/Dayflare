@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 29
+              assert type(expected) is dict and len(expected) == 30
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -156,7 +156,7 @@ jobs:
               assert len(files[weekday["route"]]) == 12027
               assert expected[weekday["atlas_route"]] == weekday["source_html_sha256"]
               assert files["index.html"].count(b'id="open-weekday-10" href="weekday-10-2026-11-28.html"') == 1
-              assert files["index.html"].count(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Four separately dated diagnostics; not a trend forecast.') == 1
+              assert files["index.html"].count(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Five separately dated diagnostics; not a trend forecast.') == 1
               dec1_weekday = {"route":"weekday-10-2026-12-01-signal.html","html_sha256":"7d15d8626026365aef2460524722f1938a9667deb3b45996e8bd2f0213c2ab43","source_html_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","atlas_route":"dayflare-10-2026-12-01-signal.html","source_revision":"7905ebeb0fc1fa3caae646cd9b8b149e779fd499","diagnostic_version":"matched-weekday-omission-v1","observation_window_utc":["2026-10-28","2026-12-01"],"title_histories":10,"daily_observations":350,"median_sensitive":2,"adjacent_sensitive":5,"report_json_sha256":"d9c7cb875120437e79db20986a3852f342e0a1ed21ef1ccd9649437dd681b246","evidence_run":47417450212,"browser_artifact":15885119275}
               assert manifest["auxiliary_dec1_weekday_diagnostic"] == dec1_weekday
               assert expected[dec1_weekday["route"]] == dec1_weekday["html_sha256"] == sha(files[dec1_weekday["route"]])
@@ -165,6 +165,14 @@ jobs:
               dec1_weekday_entry = "<a class=\"hero-explore\" id=\"open-weekday-dec1\" href=\"weekday-10-2026-12-01-signal.html\"><strong>Specialist weekday sensitivity · 1 December</strong><small>28 Oct–1 Dec 2026 UTC · 2 of 10 median directions and 5 of 10 prior-week directions change</small></a>".encode("utf-8")
               assert files["index.html"].count(dec1_weekday_entry) == 1
               assert files["index.html"].count(b'id="open-weekday-dec1"') == 1
+              dec03_weekday = {"route":"weekday-10-2026-12-03.html","html_sha256":"601203ebd60d3e40a8a47ff9db47c6a338111d4b6bbf4bf672cb026de37cd9ab","source_html_sha256":"9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c","atlas_route":"dayflare-10-2026-12-03.html","source_revision":"d8970d657efaf8fc64fcbd4bb75c7d0a627cee1d","diagnostic_version":"matched-weekday-omission-v1","observation_window_utc":["2026-10-30","2026-12-03"],"title_histories":10,"daily_observations":350,"median_sensitive":2,"adjacent_sensitive":1,"report_json_sha256":"eb55eb3b70407fefe147740d370428bd7dda24f4d2c7795ac2cd2c0da1ac5330","evidence_run":47800122394,"browser_artifact":16051366408}
+              assert manifest["auxiliary_dec03_weekday_diagnostic"] == dec03_weekday
+              assert expected[dec03_weekday["route"]] == dec03_weekday["html_sha256"] == sha(files[dec03_weekday["route"]])
+              assert len(files[dec03_weekday["route"]]) == 12871
+              assert expected[dec03_weekday["atlas_route"]] == dec03_weekday["source_html_sha256"]
+              dec03_weekday_entry = "<a class=\"hero-explore\" id=\"open-weekday-dec03\" href=\"weekday-10-2026-12-03.html\"><strong>Latest atlas weekday sensitivity · 3 December</strong><small>30 Oct–3 Dec 2026 UTC · 2 of 10 median directions and 1 of 10 prior-week directions change</small></a>".encode("utf-8")
+              assert files["index.html"].count(dec03_weekday_entry) == 1
+              assert files["index.html"].count(b'id="open-weekday-dec03"') == 1
               edition_share = {"route":"edition-share-2026-11-29.html","html_sha256":"8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b","source_revision":"66f1ad1af28cf372d22c2ec8a52d6f6488b61a39","atlas_route":"dayflare-10-2026-11-29.html","source_html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","diagnostic_version":"edition-share-weekly-v1","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_utc":"2026-12-03T19:22:50.572361+00:00","title_histories":2,"title_daily_observations":70,"aggregate_daily_observations":70,"source_receipt_sha256":"0c5c8d761613d78103d26e688b439da6f91384cfbee9f2e43e799ed78f9dbf72","report_json_sha256":"5a9806d95c5f9ac6b9138783b6630d78ab390ac3e4568c72e36f1c648349e9a0","evidence_run":47184291221,"source_artifact":15763702503,"browser_artifact":15764558210,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
               assert manifest["auxiliary_edition_share"] == edition_share
               assert expected[edition_share["route"]] == edition_share["html_sha256"] == sha(files[edition_share["route"]])
@@ -362,7 +370,7 @@ jobs:
           changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed weekday report with rehashed inventory", changed_weekday)
           must_reject("broken weekday CTA", changed_hero(b'id="open-weekday-10"', b'id="broken-weekday"'))
-          must_reject("stale diagnostic introduction", changed_hero(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Four separately dated diagnostics; not a trend forecast.', b'Compare the possible weekly change when one of four prior weeks is omitted. Two separately dated historical diagnostics; not a trend forecast.'))
+          must_reject("stale diagnostic introduction", changed_hero(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Five separately dated diagnostics; not a trend forecast.', b'Compare the possible weekly change when one of four prior weeks is omitted. Two separately dated historical diagnostics; not a trend forecast.'))
           altered = parse(files["release-manifest.json"])
           altered["auxiliary_weekday_diagnostic"]["median_sensitive"] = 4
           changed_weekday = dict(files)
@@ -416,7 +424,19 @@ jobs:
           corrupt_dec03 = dict(files)
           corrupt_dec03["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong Dec 3 reader metadata", corrupt_dec03)
-          print("PASS: 48 fail-closed negative controls including historical releases and Dec 3 reader bytes, CTA and metadata")
+          corrupt_dec03_weekday = dict(files)
+          corrupt_dec03_weekday["weekday-10-2026-12-03.html"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["weekday-10-2026-12-03.html"] = sha(corrupt_dec03_weekday["weekday-10-2026-12-03.html"])
+          corrupt_dec03_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed Dec 3 weekday report with rehashed inventory", corrupt_dec03_weekday)
+          must_reject("broken Dec 3 weekday CTA", changed_hero(b'id="open-weekday-dec03"', b'id="broken-dec03-weekday"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_dec03_weekday_diagnostic"]["adjacent_sensitive"] = 2
+          corrupt_dec03_weekday = dict(files)
+          corrupt_dec03_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("wrong Dec 3 weekday diagnostic metadata", corrupt_dec03_weekday)
+          print("PASS: 51 fail-closed negative controls including historical releases and Dec 3 weekday bytes, CTA and metadata")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1605,6 +1625,88 @@ jobs:
                   finally: browser.close()
           (out/'dec1-weekday-release-receipt.json').write_text(json.dumps({'scope':'LOCAL_HTTP_NOT_PUBLISHED','receipts':receipts},indent=2)+'\n',encoding='utf-8')
           PY
+      - name: Checkout accepted Dec 3 weekday diagnostic source (read-only)
+        uses: actions/checkout@v6
+        with:
+          ref: d8970d657efaf8fc64fcbd4bb75c7d0a627cee1d
+          path: dec03-weekday-source
+          persist-credentials: false
+      - name: Replay exact Dec 3 weekday report and exercise root entry at all widths
+        run: |
+          set -euo pipefail
+          python dec03-weekday-source/tests/m1/browser_weekday_reader.py "$PWD/release/dayflare-10-2026-12-03.html" --panel dec03
+          python - <<'PY'
+          import json, shutil, sys
+          from hashlib import sha256
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.parse import urljoin, urlsplit
+          from playwright.sync_api import sync_playwright
+          sys.path.insert(0, str(Path('dated-source/tests').resolve()))
+          import browser_dated_niche_pages as gate
+          release = Path('release')
+          route = 'weekday-10-2026-12-03.html'
+          pin = '601203ebd60d3e40a8a47ff9db47c6a338111d4b6bbf4bf672cb026de37cd9ab'
+          source = Path('dec03-weekday-source/artifacts/m1-dec03-weekday-reader-browser')
+          raw = (source/'weekday.html').read_bytes()
+          assert raw == (release/route).read_bytes() and sha256(raw).hexdigest() == pin
+          receipt = json.loads((source/'receipt.json').read_text())
+          assert receipt['outputs']['weekday.html'] == pin
+          assert receipt['panel'] == 'dec03'
+          assert receipt['source_sha256'] == '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
+          assert (receipt['observation_start'], receipt['observation_end']) == ('2026-10-30','2026-12-03')
+          assert receipt['outputs']['weekday.json'] == 'eb55eb3b70407fefe147740d370428bd7dda24f4d2c7795ac2cd2c0da1ac5330'
+          assert (receipt['histories'], receipt['observations'], receipt['median_sensitive'], receipt['adjacent_sensitive']) == (10,350,2,1)
+          out = Path('m1-runtime-screenshots').resolve()
+          out.mkdir(exist_ok=True)
+          receipts = []
+          with TemporaryDirectory() as scratch:
+              root = Path(scratch)
+              shutil.copytree(release, root/'Dayflare', ignore=shutil.ignore_patterns('.git','.github'))
+              with gate.server(root) as address, sync_playwright() as p:
+                  browser = gate.launch_chromium(p)
+                  try:
+                      for width in (320,390,1280):
+                          context = browser.new_context(viewport={'width':width,'height':844}, reduced_motion='reduce', java_script_enabled=False)
+                          page = context.new_page()
+                          assert page.goto(address, wait_until='load').status == 200
+                          entry = page.locator('#open-weekday-dec03')
+                          assert entry.is_visible() and entry.get_attribute('href') == route
+                          assert entry.bounding_box()['height'] >= 44
+                          layout = entry.evaluate("""e => {
+                              const s=getComputedStyle(e), r=e.getBoundingClientRect(), next=e.nextElementSibling.getBoundingClientRect();
+                              return {display:s.display,direction:s.flexDirection,left:r.left,right:r.right,width:r.width,rects:e.getClientRects().length,gap:next.top-r.bottom,overflow:e.scrollWidth>e.clientWidth};
+                          }""")
+                          assert layout['display'] in ('flex','inline-flex') and layout['direction']=='column'
+                          assert layout['left']>=0 and layout['right']<=width and layout['width']>=44
+                          assert layout['rects']==1 and layout['gap']>=8 and not layout['overflow']
+                          assert '2 of 10' in entry.inner_text() and '1 of 10' in entry.inner_text()
+                          entry.focus(); page.keyboard.press('Shift+Tab'); page.keyboard.press('Tab')
+                          assert entry.evaluate('e => e.matches(":focus-visible") && parseFloat(getComputedStyle(e).outlineWidth) >= 2')
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                          entry.scroll_into_view_if_needed()
+                          shot = out/f'dec03-weekday-{width}-entry.png'; page.screenshot(path=str(shot))
+                          with page.expect_navigation(wait_until='load') as nav: page.keyboard.press('Enter')
+                          assert nav.value.status == 200 and page.url == urljoin(address, route)
+                          assert nav.value.headers['content-type'].startswith('text/html')
+                          assert sha256(nav.value.body()).hexdigest() == pin
+                          assert page.locator('main > section').count() == 10
+                          assert page.locator('tbody tr').count() == 70
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                          report = out/f'dec03-weekday-{width}-report.png'; page.screenshot(path=str(report))
+                          links = page.locator('section a').evaluate_all('es => es.map(e => e.href)')
+                          assert len(set(links)) == 10
+                          atlas = (release/'dayflare-10-2026-12-03.html').read_text(encoding='utf-8')
+                          for link in links:
+                              target = urlsplit(link)
+                              assert target.scheme == 'https' and target.netloc == 'drevendev.github.io'
+                              assert target.path == '/Dayflare/dayflare-10-2026-12-03.html' and target.fragment.startswith('detail-')
+                              assert f'id="{target.fragment}"' in atlas
+                          receipts.append({'width':width,'html_sha256':pin,'screenshots':{s.name:sha256(s.read_bytes()).hexdigest() for s in (shot,report)}})
+                          context.close()
+                  finally: browser.close()
+          (out/'dec03-weekday-release-receipt.json').write_text(json.dumps({'scope':'LOCAL_HTTP_NOT_PUBLISHED','receipts':receipts},indent=2)+'\n',encoding='utf-8')
+          PY
       - name: Verify compact mobile archive navigation without JavaScript
         shell: bash
         run: |
@@ -2130,6 +2232,7 @@ jobs:
             m1-runtime-screenshots/baseline-release-receipt.json
             m1-runtime-screenshots/weekday-release-receipt.json
             m1-runtime-screenshots/dec1-weekday-release-receipt.json
+            m1-runtime-screenshots/dec03-weekday-release-receipt.json
             m1-runtime-screenshots/signal-atlas-release-receipt.json
             m1-runtime-screenshots/dec03-atlas-release-receipt.json
           if-no-files-found: warn
