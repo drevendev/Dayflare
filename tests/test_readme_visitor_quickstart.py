@@ -27,6 +27,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
                          [HOSTED, HOSTED + "dayflare-10-2026-12-03.html",
+                          HOSTED + "weekday-10-2026-12-03.html",
                           HOSTED + "dayflare-10-2026-12-01-signal.html",
                           HOSTED + "weekday-10-2026-12-01-signal.html",
                           HOSTED + "dayflare-10-2026-11-29.html",
@@ -188,6 +189,34 @@ class VisitorQuickstartTests(unittest.TestCase):
             "70 pair daily CSV rows", "foreign dataset rejection", "15 new Dec 3",
             "132 unique screenshot hashes", "HTTP_AND_BROWSER_PASS_REVIEW_PENDING",
             "not independently authenticated", "not a continuous availability or freshness guarantee",
+        ):
+            self.assertIn(expected, receipt)
+
+    def test_dec3_weekday_report_is_discoverable_and_evidence_is_attributed(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        path = "docs/PAGES_VISITOR_RECEIPT_2026-12-08.md"
+        receipt = (ROOT / path).read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        first = next(line for line in section.splitlines() if line.startswith("- **"))
+        for expected in ("weekday-10-2026-12-03.html",
+                         "two of ten histories", "preceding-week direction in one",
+                         "Compare six-day totals only with six-day totals",
+                         "not a forecast or confidence interval"):
+            self.assertIn(expected, first)
+        self.assertIn("](" + path + ")", readme)
+        self.assertIn("](../" + path + ")", state)
+        for expected in (
+            "3ab86fd2019a6bf8fede9f0d629d5e2a811f9680", "47852751731",
+            "47866759222/job/146795046481", "16080856962", "7504744919",
+            "f3877417389c488860706b31c1c9fd1749e2e883d9849e9baf6a18d313220f82",
+            "601203ebd60d3e40a8a47ff9db47c6a338111d4b6bbf4bf672cb026de37cd9ab",
+            "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+            "b3af47b1f5255b8d194078a1f933c060565e9cbb0943346a1654a66c75c73279",
+            "29/29 served assets", "30 inventory entries", "320/390/1280 px",
+            "70 omission cases", "10 unique history links", "nine new screenshots",
+            "141 unique screenshot hashes", "remained pending", "not independently authenticated",
+            "not a continuous availability or freshness guarantee",
         ):
             self.assertIn(expected, receipt)
 
