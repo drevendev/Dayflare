@@ -1,5 +1,8 @@
 """Full immutable reader replay and native HTTP diagnostic acceptance; no deployment."""
 import argparse
+import csv
+from io import StringIO
+import os
 from fractions import Fraction
 from functools import partial
 from hashlib import sha256
@@ -154,6 +157,43 @@ def verify_json(report, panel="nov28"):
     return sorted(rows, key=lambda row: not (row["median"]["direction_sensitive"] or row["adjacent"]["direction_sensitive"]))
 
 
+def verify_csv(payload, report, panel):
+    """Check all CSV fields against the existing independent integer oracle."""
+    pin, route, _, weekdays, oracle, dates, _, _ = PANELS[panel]
+    reader = csv.DictReader(StringIO(payload.decode("utf-8"), newline=""))
+    assert reader.fieldnames == [
+        "method", "source", "source_html_sha256", "observation_start",
+        "observation_end", "title_history_id", "edition", "title",
+        "omitted_utc_weekday", "days_per_week", "median_delta_numerator",
+        "median_delta_denominator", "prior_week_delta_requests",
+        "median_direction_changed", "prior_week_direction_changed",
+    ]
+    rows = list(reader)
+    assert len(rows) == 80
+    assert len({(row["title_history_id"], row["omitted_utc_weekday"]) for row in rows}) == 80
+    assert any(any("\u0400" <= ch <= "\u04ff" for ch in row["title"]) for row in rows)
+    for i, history in enumerate(sorted(report["rows"], key=lambda row: row["id"])):
+        key = history["id"].removeprefix("detail-").replace("-wikipedia-", "-")
+        expected = oracle[key]
+        for j, omitted in enumerate(("none", *weekdays)):
+            median2, adjacent2 = expected[j]
+            median = Fraction(median2, 2)
+            assert adjacent2 % 2 == 0
+            assert rows[8*i+j] == {
+                "method": "matched-weekday-omission-v1",
+                "source": route, "source_html_sha256": pin,
+                "observation_start": dates[0], "observation_end": dates[1],
+                "title_history_id": history["id"], "edition": key.split("-")[0],
+                "title": history["title"], "omitted_utc_weekday": omitted,
+                "days_per_week": "7" if j == 0 else "6",
+                "median_delta_numerator": str(median.numerator),
+                "median_delta_denominator": str(median.denominator),
+                "prior_week_delta_requests": str(adjacent2 // 2),
+                "median_direction_changed": str(int(sign(median2) != sign(expected[0][0]))),
+                "prior_week_direction_changed": str(int(sign(adjacent2) != sign(expected[0][1]))),
+            }, (panel, key, omitted)
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -178,13 +218,24 @@ def main():
         outputs[filename] = sha256(payload).hexdigest()
     if panel == "nov28":
         assert outputs["weekday.html"] == LEGACY_HTML_PIN, outputs
-    rows = verify_json(json.loads((out / "weekday.json").read_bytes()), panel)
+    report = json.loads((out / "weekday.json").read_bytes())
+    rows = verify_json(report, panel)
+    csv_command = cli(source, panel, "--csv")
+    csv_payload = subprocess.check_output(csv_command, cwd=ROOT, timeout=20)
+    assert csv_payload == subprocess.check_output(csv_command, cwd=ROOT, timeout=20)
+    legacy_env = dict(os.environ, PYTHONIOENCODING="cp1252:strict")
+    assert csv_payload == subprocess.check_output(
+        csv_command, cwd=ROOT, timeout=20, env=legacy_env)
+    verify_csv(csv_payload, report, panel)
+    (out / "weekday.csv").write_bytes(csv_payload)
+    outputs["weekday.csv"] = sha256(csv_payload).hexdigest()
     with TemporaryDirectory() as scratch:
         changed = Path(scratch) / "tampered.html"
         changed.write_bytes(source.read_bytes() + b"\n")
-        rejection = subprocess.run(cli(changed, panel), cwd=ROOT, capture_output=True, timeout=20)
-        assert rejection.returncode == 2 and not rejection.stdout
-        assert b"SHA-256 mismatch" in rejection.stderr
+        for options in ((), ("--csv",)):
+            rejection = subprocess.run(cli(changed, panel, *options), cwd=ROOT, capture_output=True, timeout=20)
+            assert rejection.returncode == 2 and not rejection.stdout
+            assert b"SHA-256 mismatch" in rejection.stderr
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(out)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -280,9 +331,10 @@ def main():
                "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
                "histories": 10, "observations": 350, "omission_pairs": 70,
                "original_pairs": 10, "median_sensitive": counts[0], "adjacent_sensitive": counts[1],
+               "csv_scenarios": 80, "csv_legacy_stdout_utf8": True,
                "legacy_html_exact": outputs["weekday.html"] == LEGACY_HTML_PIN if panel == "nov28" else None}
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS {panel}: real pinned CLI JSON/HTML twice, 160 exact doubled deltas, 40 range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
+    print(f"PASS {panel}: real pinned CLI JSON/HTML/CSV twice, 80 CSV scenarios and UTF-8 under cp1252 stdout, 160 exact doubled deltas, 40 range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
 
 
 if __name__ == "__main__":
