@@ -1,5 +1,7 @@
 """Matched-weekday omission on a pinned historical reader; no network."""
 import argparse
+import csv
+from io import StringIO
 from datetime import date, timedelta
 from fractions import Fraction
 from hashlib import sha256
@@ -125,17 +127,49 @@ def render(report):
             + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
 
 
+def render_csv(report):
+    """Export exact signed deltas; seven-day values never mix with six-day totals."""
+    output = StringIO(newline='')
+    writer = csv.writer(output, lineterminator='\n')
+    writer.writerow(('method', 'source', 'source_html_sha256', 'observation_start',
+                     'observation_end', 'title_history_id', 'edition', 'title',
+                     'omitted_utc_weekday', 'days_per_week', 'median_delta_numerator',
+                     'median_delta_denominator', 'prior_week_delta_requests',
+                     'median_direction_changed', 'prior_week_direction_changed'))
+    prefix = tuple(report[k] for k in ('version', 'source', 'source_html_sha256',
+                                       'observation_start', 'observation_end'))
+    for row in sorted(report['rows'], key=lambda r: r['id']):
+        base_median = Fraction(row['median']['original'])
+        base_prior = Fraction(row['adjacent']['original'])
+        scenarios = [('none', 7, base_median, base_prior)]
+        scenarios.extend((o['weekday'], 6, Fraction(o['median']), Fraction(o['adjacent']))
+                         for o in row['omissions'])
+        for omitted, days, median, prior in scenarios:
+            if prior.denominator != 1:
+                raise ValueError('prior-week delta must be integral')
+            writer.writerow((*prefix, row['id'], row['id'].split('-')[1], row['title'],
+                             omitted, days, median.numerator, median.denominator,
+                             prior.numerator, int(sign(median) != sign(base_median)),
+                             int(sign(prior) != sign(base_prior))))
+    return output.getvalue()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reader', type=Path)
-    parser.add_argument('--html', action='store_true')
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument('--html', action='store_true')
+    formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as CSV')
     parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03'), default='nov28')
     args = parser.parse_args()
     try:
         result = extract(args.reader.read_bytes(), args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f'WEEKDAY_DIAGNOSTIC_REJECTED: {exc}\n')
-    print(render(result) if args.html else json.dumps(result, ensure_ascii=True, indent=2), end='\n')
+    if args.csv:
+        print(render_csv(result), end='')
+    else:
+        print(render(result) if args.html else json.dumps(result, ensure_ascii=True, indent=2), end='\n')
 
 
 if __name__ == '__main__':

@@ -2,6 +2,13 @@
 from datetime import timedelta
 from hashlib import sha256
 import unittest
+import csv
+import json
+from contextlib import redirect_stdout, redirect_stderr
+from fractions import Fraction
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from tools import m1_weekday_sensitivity as weekday
@@ -49,6 +56,56 @@ class Dec03WeekdayTests(unittest.TestCase):
         self.assertIn('2/10 median directions; 1/10 adjacent-week directions change.', html)
         self.assertIn(weekday.DEC03_ROUTE + '#' + en['id'], html)
         self.assertNotIn(weekday.ROUTE, html)
+
+    def test_exact_csv_matches_all_diagnostic_scenarios(self):
+        raw = fixture()
+        with patch.object(weekday, 'DEC03_PIN', sha256(raw).hexdigest()):
+            report = weekday.extract(raw, 'dec03')
+        csv_text = weekday.render_csv(report)
+        self.assertEqual(csv_text, weekday.render_csv(report))
+        rows = list(csv.DictReader(StringIO(csv_text)))
+        self.assertEqual(len(rows), 80)
+        self.assertEqual(len({(r['title_history_id'], r['omitted_utc_weekday']) for r in rows}), 80)
+        for expected in report['rows']:
+            group = [r for r in rows if r['title_history_id'] == expected['id']]
+            self.assertEqual([r['omitted_utc_weekday'] for r in group],
+                             ['none', *[o['weekday'] for o in expected['omissions']]])
+            self.assertEqual([r['days_per_week'] for r in group], ['7'] + ['6']*7)
+            original = (Fraction(expected['median']['original']), Fraction(expected['adjacent']['original']))
+            scenarios = [original, *[(Fraction(o['median']), Fraction(o['adjacent']))
+                                     for o in expected['omissions']]]
+            for row, (median, prior) in zip(group, scenarios):
+                self.assertEqual(row['source_html_sha256'], report['source_html_sha256'])
+                self.assertEqual(row['source'], weekday.DEC03_ROUTE)
+                self.assertEqual((row['observation_start'], row['observation_end']),
+                                 ('2026-10-30', '2026-12-03'))
+                self.assertEqual(row['title'], expected['title'])
+                self.assertEqual(row['edition'], expected['id'].split('-')[1])
+                self.assertEqual(Fraction(int(row['median_delta_numerator']),
+                                          int(row['median_delta_denominator'])), median)
+                self.assertEqual(int(row['prior_week_delta_requests']), prior)
+                self.assertEqual(int(row['median_direction_changed']),
+                                 (median > 0) - (median < 0) != (original[0] > 0) - (original[0] < 0))
+                self.assertEqual(int(row['prior_week_direction_changed']),
+                                 (prior > 0) - (prior < 0) != (original[1] > 0) - (original[1] < 0))
+
+    def test_csv_cli_is_opt_in_and_formats_are_exclusive(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'fixture.html'
+            raw = fixture()
+            path.write_bytes(raw)
+            with patch.object(weekday, 'DEC03_PIN', sha256(raw).hexdigest()):
+                report = weekday.extract(raw, 'dec03')
+                for args, expected in ((['--csv'], weekday.render_csv(report)),
+                                       (['--html'], weekday.render(report) + '\n'),
+                                       ([], json.dumps(report, ensure_ascii=True, indent=2) + '\n')):
+                    stdout = StringIO()
+                    with patch('sys.argv', ['weekday', str(path), '--panel', 'dec03', *args]), redirect_stdout(stdout):
+                        weekday.main()
+                    self.assertEqual(stdout.getvalue(), expected)
+                with patch('sys.argv', ['weekday', str(path), '--html', '--csv']), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
+                    weekday.main()
+                self.assertEqual(exc.exception.code, 2)
 
     def test_dec03_pin_and_complete_cohort_fail_closed(self):
         raw = fixture()
