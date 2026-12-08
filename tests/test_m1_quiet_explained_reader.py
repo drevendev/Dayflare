@@ -58,6 +58,33 @@ class QuietReaderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "language inventory"):
             reader.render(report, profiles, titles, languages={"synthetic": 'ru" onclick="x'})
 
+    def test_matching_profile_focus_keeps_failures_and_original_scope(self):
+        report, profiles, titles = self.fixture()
+        titles["flat"] = "Flat"
+        report["rows"].append({"id": "flat", "variants": weekday.variants([100]*35, profiles)})
+        default = reader.render(report, profiles, titles)
+        self.assertEqual(default, reader.render(report, profiles, titles, matches_only=False))
+        focused = reader.render(report, profiles, titles, matches_only=True)
+        self.assertIn("1 of 2 title/profile groups shown", focused)
+        self.assertIn("1 of 2 title queries shown", focused)
+        self.assertIn("16 experimental scenarios", focused)
+        self.assertIn("Omit Sun: No match: Recovery floor (-169/4)", focused)
+        self.assertEqual(focused.count('<th scope="row">'), 8)
+        self.assertEqual(focused.count('<table>'), 1)
+        self.assertIn('<details class="title" open>', focused)
+        self.assertNotIn(">Flat</span>", focused)
+
+    def test_matching_focus_empty_and_validation_before_filter(self):
+        report, profiles, titles = self.fixture()
+        report["rows"][0]["variants"] = weekday.variants([100]*35, profiles)
+        focused = reader.render(report, profiles, titles, matches_only=True)
+        self.assertIn("0 of 1 title/profile groups shown", focused)
+        self.assertIn("No experimental profile matches any variant", focused)
+        self.assertNotIn("<table>", focused)
+        report["rows"][0]["variants"]["Sun"]["matched"] = [[20,3,3]]
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            reader.render(report, profiles, titles, matches_only=True)
+
     def test_bad_match_fails_closed(self):
         report, profiles, titles = self.fixture()
         report["rows"][0]["variants"]["Sun"]["matched"] = [[20,3,3]]
