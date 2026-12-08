@@ -9,6 +9,7 @@ from html import escape, unescape
 import json
 from pathlib import Path
 import re
+import sys
 
 PIN = '179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63'
 ROUTE = 'https://drevendev.github.io/Dayflare/dayflare-10-2026-11-28.html'
@@ -159,7 +160,7 @@ def main():
     parser.add_argument('reader', type=Path)
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument('--html', action='store_true')
-    formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as CSV')
+    formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as UTF-8 CSV')
     parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03'), default='nov28')
     args = parser.parse_args()
     try:
@@ -167,7 +168,12 @@ def main():
     except (OSError, ValueError) as exc:
         parser.exit(2, f'WEEKDAY_DIAGNOSTIC_REJECTED: {exc}\n')
     if args.csv:
-        print(render_csv(result), end='')
+        csv_text = render_csv(result)
+        # CSV is a UTF-8 interchange format, independent of the console locale.
+        if hasattr(sys.stdout, 'buffer'):
+            sys.stdout.buffer.write(csv_text.encode('utf-8'))
+        else:
+            sys.stdout.write(csv_text)
     else:
         print(render(result) if args.html else json.dumps(result, ensure_ascii=True, indent=2), end='\n')
 
