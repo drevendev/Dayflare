@@ -11,7 +11,7 @@ MARGINS = ("earlier_activity", "quiet_ceiling", "strict_increase", "recovery_flo
 LABELS = ("Earlier activity", "Quiet ceiling", "Strict increase", "Recovery floor")
 
 
-def render(report, profiles, titles, *, verified=False, languages=None):
+def render(report, profiles, titles, *, verified=False, languages=None, matches_only=False):
     """Use the canonical CSV decisions, not a second implementation of the method."""
     profiles = tuple(profiles)
     rows = list(csv.DictReader(StringIO(weekday.render_csv(report, profiles, explain=True))))
@@ -30,6 +30,7 @@ def render(report, profiles, titles, *, verified=False, languages=None):
     ids.sort(key=lambda key: (key != "ru-f1", key))
     profiles = sorted(profiles, key=lambda p: (p != (20, 3, 3), p))
     cards = []
+    visible_groups = 0
     for i, key in enumerate(ids):
         name = escape(titles[key])
         lang = languages[key]
@@ -58,22 +59,37 @@ def render(report, profiles, titles, *, verified=False, languages=None):
                 return "No match: " + ", ".join(
                     f'{label} ({escape(row[m+"_margin_requests"])})'
                     for m, label in zip(MARGINS, LABELS) if m in failed)
+            if matches_only and not matches:
+                continue
+            visible_groups += 1
             profile_label = f" — floor {floor}, quiet {q}/4, recovery {r}/4"
             caption = f"{name} · {lang.upper()}{profile_label}"
-            groups.append(f'<details{" open" if j == 0 else ""}><summary>Floor {floor} · quiet {q}/4 · recovery {r}/4 — {matches}/8 scenarios match</summary>'
+            groups.append(f'<details{" open" if not groups else ""}><summary>Floor {floor} · quiet {q}/4 · recovery {r}/4 — {matches}/8 scenarios match</summary>'
                           f'<p>Full week: {outcome("full")}<br>Omit Sun: {outcome("Sun")}</p>'
                           f'<div class="scroll" tabindex="0" role="region" aria-label="{caption}"><table>'
                           f'<caption>{label_name}{profile_label}</caption><thead><tr><th scope="col">Variant</th><th scope="col">W1–W5 requests</th>'
                           + "".join(f'<th scope="col">{label}</th>' for label in LABELS)
                           + '<th scope="col">Decision</th></tr></thead><tbody>' + "".join(lines)
                           + '</tbody></table></div></details>')
-        cards.append(f'<details class="title"{" open" if i == 0 else ""}><summary>{label_name}</summary>'
+        if matches_only and not groups:
+            continue
+        cards.append(f'<details class="title"{" open" if not cards else ""}><summary>{label_name}</summary>'
                      + "".join(groups) + '</details>')
     status = ("UNPUBLISHED candidate · runtime-reported historical source · bounded replay evidence"
               if verified else "SYNTHETIC TEST FIXTURE — not upstream evidence")
     evidence = ('<p><a href="https://github.com/drevendev/Dayflare/actions/runs/47570409549/artifacts/15953741559">'
                 'Original Actions ZIP (sign-in may be required)</a>. Provider expiry 4 January 2027, 21:18 UTC; '
                 'durable retention not established by this reader. Rendering alone does not replay the original ZIP or authenticate upstream transport.</p>' if verified else '')
+    focus = ""
+    if matches_only:
+        focus = (
+            f'<section aria-labelledby="focus-heading"><h2 id="focus-heading">Matching-profile focus</h2>'
+            f'<p>{visible_groups} of {len(ids)*len(profiles)} title/profile groups shown; '
+            f'{len(cards)} of {len(ids)} title queries shown. Each visible group keeps all eight scenarios, '
+            'including failures. Groups with no matches are omitted only from this view. '
+            'Generate the default reader without --matches-only to inspect every group.</p>'
+            + ('<p>No experimental profile matches any variant in this selection.</p>' if not cards else '')
+            + '</section>')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             '<title>Dayflare · Why did a quiet-recovery scenario match?</title><style>'
             '*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
@@ -98,7 +114,7 @@ def render(report, profiles, titles, *, verified=False, languages=None):
             '<p>Each margin is a signed distance in requests from its condition. Negative fails; zero passes except strict increase. '
             'Fractions are exact (−169/4 means a shortfall of 42.25 requests). Scroll focused tables sideways with arrow keys. '
             'The scenarios overlap: match counts are not probabilities, validated lifecycle labels or evidence of causation.</p>'
-            + "".join(cards) + '<section><h2>Evidence and limits</h2>'
+            + focus + "".join(cards) + '<section><h2>Evidence and limits</h2>'
             '<p>Selected historical title queries, not representative, not people, and not proof of page-ID continuity or edition equivalence. '
             'Thresholds remain unfrozen. Method: <code>' + escape(report["method"]) + '</code>; profile method: <code>'
             + escape(report["profile_method"]) + '</code>.</p><p>Source ZIP SHA-256: <code>'
@@ -108,22 +124,24 @@ def render(report, profiles, titles, *, verified=False, languages=None):
             '<a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></section></main></body></html>')
 
 
-def build(raw):
+def build(raw, *, matches_only=False):
     report = weekday.build(raw)
     from . import m1_quiet_historical as historical
     from . import m1_quiet_sensitivity as quiet
     titles = {key: title for key, _, title in historical.PANEL}
     languages = {key: project.split('.')[0] for key, project, _ in historical.PANEL}
-    return render(report, quiet.PROFILES, titles, verified=True, languages=languages)
+    return render(report, quiet.PROFILES, titles, verified=True, languages=languages, matches_only=matches_only)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--matches-only", action="store_true",
+                        help="show matching title/profile groups with all eight variants; default shows every group")
     args = parser.parse_args()
     with args.archive.open("rb") as source:
-        html = build(source.read(weekday.ZIP_SIZE+1))
+        html = build(source.read(weekday.ZIP_SIZE+1), matches_only=args.matches_only)
     with args.output.open("x", encoding="utf-8", newline="\n") as target:
         target.write(html)
 

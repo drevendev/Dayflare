@@ -73,6 +73,13 @@ def main():
     html = reader.render(report, PROFILES, titles, verified=True, languages=languages).encode()
     assert html == reader.render(report, PROFILES, titles, verified=True, languages=languages).encode()
     digest = sha256(html).hexdigest()
+    # Existing default historical reader must remain byte-identical.
+    assert digest == "f38f956b630dcbf5914404b8723a4bfc16158bc32f93a4df0b49f7ea6751c013"
+    focused = reader.render(report, PROFILES, titles, verified=True,
+                            languages=languages, matches_only=True).encode()
+    assert focused == reader.render(report, PROFILES, titles, verified=True,
+                                    languages=languages, matches_only=True).encode()
+    focus_digest = sha256(focused).hexdigest()
     csv_rows = list(csv.DictReader(StringIO(weekday.render_csv(report, PROFILES, explain=True))))
     assert len(csv_rows) == 480
     csv_by_key = {(r["title_query_id"], r["variant"], int(r["full_week_floor"]),
@@ -93,10 +100,15 @@ def main():
                                  *[str(n)+(" (fails)" if i in fails else "") for i,n in enumerate(margins)],
                                  "No match" if fails else "Match"])
     assert sum(row[-1] == "Match" for row in expected) == 18
+    focus_expected = [row for i in range(0, len(expected), 8)
+                      if any(row[-1] == "Match" for row in expected[i:i+8])
+                      for row in expected[i:i+8]]
+    assert len(focus_expected) == 48
 
     out = ROOT / "artifacts/m1-quiet-explained-reader-browser"
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_bytes(html)
+    (out / "matching-profiles.html").write_bytes(focused)
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(out)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -173,6 +185,26 @@ def main():
                     assert after > before, f"Native ArrowRight did not scroll: {before} -> {after}"
                     assert region.evaluate("e => e === document.activeElement")
                 geometry()
+                response = page.goto(origin+"/matching-profiles.html", wait_until="load")
+                assert response.status == 200 and sha256(response.body()).hexdigest() == focus_digest
+                assert page.locator("#focus-heading").is_visible()
+                assert "6 of 60 title/profile groups shown" in page.locator("#focus-heading + p").inner_text()
+                assert "2 of 5 title queries shown" in page.locator("#focus-heading + p").inner_text()
+                assert page.locator(".title").count() == 2 and page.locator("table").count() == 6
+                actual_focus = page.locator("tbody tr").evaluate_all("(rows) => rows.map(r => [...r.cells].map(c => c.textContent))")
+                assert actual_focus == focus_expected
+                geometry()
+                page.locator("#focus-heading").scroll_into_view_if_needed()
+                shot("matching-profiles")
+                page.keyboard.press("Tab")
+                first = page.locator(".title > summary").first
+                assert first.evaluate("e => e === document.activeElement")
+                assert first.evaluate("e => getComputedStyle(e).outlineStyle !== 'none'")
+                page.keyboard.press("Enter")
+                assert page.locator(".title").first.get_attribute("open") is None
+                page.keyboard.press("Enter")
+                assert page.locator(".title").first.get_attribute("open") is not None
+                geometry()
                 assert not foreign, foreign
                 context.close()
             browser.close()
@@ -182,7 +214,8 @@ def main():
         thread.join(timeout=5)
     receipt = dict(scope="Pinned derived historical report, local HTTP Chromium, no original ZIP replay in CI, not deployed",
                    derived_sha256=DERIVED_SHA, original_zip_sha256=weekday.ZIP_SHA,
-                   html_sha256=digest, scenarios=480, exact_margin_cells=1920, matches=18, screenshots=screenshots)
+                   html_sha256=digest, scenarios=480, exact_margin_cells=1920, matches=18,
+                   focus_html_sha256=focus_digest, focus_groups=6, focus_scenarios=48, screenshots=screenshots)
     (out / "receipt.json").write_text(json.dumps(receipt,indent=2)+"\n", encoding="utf-8")
     print("PASS 480 historical scenarios, 1920 margins, exact CSV parity, 320/390/1280 no-JS HTTP")
 
