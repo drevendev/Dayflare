@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 30
+              assert type(expected) is dict and len(expected) == 33
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -173,6 +173,14 @@ jobs:
               dec03_weekday_entry = "<a class=\"hero-explore\" id=\"open-weekday-dec03\" href=\"weekday-10-2026-12-03.html\"><strong>Latest atlas weekday sensitivity · 3 December</strong><small>30 Oct–3 Dec 2026 UTC · 2 of 10 median directions and 1 of 10 prior-week directions change</small></a>".encode("utf-8")
               assert files["index.html"].count(dec03_weekday_entry) == 1
               assert files["index.html"].count(b'id="open-weekday-dec03"') == 1
+              csv_exports = {"source_revision":"1fb4607f1bd78a0067fde70861b6650ce0325985","diagnostic_version":"matched-weekday-omission-v1","panels":[{"panel":"nov28","route":"weekday-10-2026-11-28.csv","sha256":"66007eae65ba6c0c357ce247172865b3d513830efc6f6e2a241e0e6dfeb59d7f","source_html":"dayflare-10-2026-11-28.html","source_html_sha256":"179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63","observation_window_utc":["2026-10-25","2026-11-28"],"rows":80},{"panel":"dec1-signal","route":"weekday-10-2026-12-01-signal.csv","sha256":"abe80654c5816323705df5f0c8e0245f27c5251103233527fb9e442f902e4bf8","source_html":"dayflare-10-2026-12-01-signal.html","source_html_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","observation_window_utc":["2026-10-28","2026-12-01"],"rows":80},{"panel":"dec03","route":"weekday-10-2026-12-03.csv","sha256":"a82b6f9e32277ff7a63b2f4b5beece81764edee0d964e8bd3db774e5bd7b9e0e","source_html":"dayflare-10-2026-12-03.html","source_html_sha256":"9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c","observation_window_utc":["2026-10-30","2026-12-03"],"rows":80}]}
+              assert manifest["auxiliary_weekday_csv_exports"] == csv_exports
+              for panel in csv_exports["panels"]:
+                  route = panel["route"]
+                  assert expected[route] == panel["sha256"] == sha(files[route])
+                  assert expected[panel["source_html"]] == panel["source_html_sha256"]
+                  entry = f'id="download-weekday-{panel["panel"]}" href="{route}" download'.encode("ascii")
+                  assert files["index.html"].count(entry) == 1
               edition_share = {"route":"edition-share-2026-11-29.html","html_sha256":"8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b","source_revision":"66f1ad1af28cf372d22c2ec8a52d6f6488b61a39","atlas_route":"dayflare-10-2026-11-29.html","source_html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","diagnostic_version":"edition-share-weekly-v1","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_utc":"2026-12-03T19:22:50.572361+00:00","title_histories":2,"title_daily_observations":70,"aggregate_daily_observations":70,"source_receipt_sha256":"0c5c8d761613d78103d26e688b439da6f91384cfbee9f2e43e799ed78f9dbf72","report_json_sha256":"5a9806d95c5f9ac6b9138783b6630d78ab390ac3e4568c72e36f1c648349e9a0","evidence_run":47184291221,"source_artifact":15763702503,"browser_artifact":15764558210,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
               assert manifest["auxiliary_edition_share"] == edition_share
               assert expected[edition_share["route"]] == edition_share["html_sha256"] == sha(files[edition_share["route"]])
@@ -352,7 +360,7 @@ jobs:
           altered['auxiliary_additional_nov29']["daily_observations"] = 349
           changed_receipt["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed Nov 29 manifest receipt", changed_receipt)
-          print("PRE_REVIEW_ONLY: root 29/29, locally bound 20/700 M1, dated reader pins")
+          print("PRE_REVIEW_ONLY: root 33/33, locally bound 20/700 M1, dated reader and CSV pins")
           for route, panel in (("sensitivity-10-2026-11-24.html", 10), ("sensitivity-19-2026-11-23.html", 19)):
               corrupt_diagnostic = dict(files)
               corrupt_diagnostic[route] += b"\n"
@@ -436,7 +444,20 @@ jobs:
           corrupt_dec03_weekday = dict(files)
           corrupt_dec03_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong Dec 3 weekday diagnostic metadata", corrupt_dec03_weekday)
-          print("PASS: 51 fail-closed negative controls including historical releases and Dec 3 weekday bytes, CTA and metadata")
+          for panel, route in (("nov28", "weekday-10-2026-11-28.csv"), ("dec1-signal", "weekday-10-2026-12-01-signal.csv"), ("dec03", "weekday-10-2026-12-03.csv")):
+              corrupt_csv = dict(files)
+              corrupt_csv[route] += b"\n"
+              altered = parse(files["release-manifest.json"])
+              altered["files_sha256"][route] = sha(corrupt_csv[route])
+              corrupt_csv["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+              must_reject("changed CSV with rehashed inventory", corrupt_csv)
+              must_reject("broken CSV entry", changed_hero(f'id="download-weekday-{panel}"'.encode(), b'id="broken-csv"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_weekday_csv_exports"]["panels"][0]["rows"] = 79
+          wrong_csv = dict(files)
+          wrong_csv["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("incorrect CSV provenance", wrong_csv)
+          print("PASS: 58 fail-closed negative controls including exact dated CSVs, links and metadata")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -2117,6 +2138,85 @@ jobs:
               finally: browser.close()
           (out/'dec03-atlas-release-receipt.json').write_text(json.dumps({'status':'LOCAL_HTTP_NOT_PUBLISHED','html_sha256':pin,'dataset_sha256':dataset,'route':route,'receipts':receipts},indent=2)+'\n')
           PY
+      - name: Checkout accepted CSV exporter without stored credentials
+        uses: actions/checkout@v6
+        with:
+          ref: 1fb4607f1bd78a0067fde70861b6650ce0325985
+          path: csv-source
+          persist-credentials: false
+      - name: Replay exact CSVs and verify root download links in Chromium
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv
+          from functools import partial
+          from hashlib import sha256
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from io import StringIO
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          import threading
+          from playwright.sync_api import sync_playwright, expect
+          root = Path("release").resolve()
+          manifest = json.loads((root / "release-manifest.json").read_bytes())
+          panels = manifest["auxiliary_weekday_csv_exports"]["panels"]
+          for panel in panels:
+              actual = (root / panel["route"]).read_bytes()
+              rebuilt = subprocess.check_output([sys.executable, "csv-source/tools/m1_weekday_sensitivity.py",
+                  str(root / panel["source_html"]), "--panel", panel["panel"], "--csv"])
+              assert actual == rebuilt and sha256(actual).hexdigest() == panel["sha256"]
+              rows = list(csv.DictReader(StringIO(actual.decode("utf-8"))))
+              assert len(rows) == 80 and len({(r["title_history_id"], r["omitted_utc_weekday"]) for r in rows}) == 80
+              assert sum(r["days_per_week"] == "7" for r in rows) == 10
+              assert sum(r["days_per_week"] == "6" for r in rows) == 70
+          server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(root)))
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          out = Path("m1-runtime-screenshots")
+          out.mkdir(exist_ok=True)
+          receipt = []
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch(headless=True)
+                  for width in (320, 390, 1280):
+                      context = browser.new_context(viewport={"width": width, "height": 844}, accept_downloads=True, reduced_motion="reduce")
+                      page = context.new_page()
+                      errors = []
+                      page.on("pageerror", lambda e: errors.append(str(e)))
+                      response = page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="load")
+                      assert response and response.status == 200
+                      downloads = page.locator("#weekday-csv-downloads")
+                      expect(downloads).to_be_visible()
+                      for panel in panels:
+                          link = page.locator("#download-weekday-" + panel["panel"])
+                          expect(link).to_have_count(1)
+                          link.focus()
+                          page.keyboard.press("Shift+Tab")
+                          page.keyboard.press("Tab")
+                          expect(link).to_be_focused()
+                          assert link.evaluate("el => el.matches(':focus-visible')")
+                          assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                          with page.expect_download() as downloaded:
+                              page.keyboard.press("Enter")
+                          assert downloaded.value.suggested_filename == panel["route"]
+                          assert sha256(downloaded.value.path().read_bytes()).hexdigest() == panel["sha256"]
+                      downloads.scroll_into_view_if_needed()
+                      screenshot = out / f"weekday-csv-root-{width}.png"
+                      downloads.screenshot(path=str(screenshot))
+                      assert not errors, errors
+                      receipt.append({"width":width, "downloads":3, "screenshot":screenshot.name,
+                                      "sha256":sha256(screenshot.read_bytes()).hexdigest()})
+                      context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(timeout=5)
+          (out / "weekday-csv-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED",
+              "panels":panels,"receipts":receipt}, indent=2)+"\n", encoding="utf-8")
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -2235,5 +2335,6 @@ jobs:
             m1-runtime-screenshots/dec03-weekday-release-receipt.json
             m1-runtime-screenshots/signal-atlas-release-receipt.json
             m1-runtime-screenshots/dec03-atlas-release-receipt.json
+            m1-runtime-screenshots/weekday-csv-release-receipt.json
           if-no-files-found: warn
           retention-days: 7
