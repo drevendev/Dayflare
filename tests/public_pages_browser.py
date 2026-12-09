@@ -29,6 +29,7 @@ from tools.verify_public_release import (
     DEC03_WEEKDAY_MANIFEST_SHA256, DEC03_WEEKDAY_ROUTE, DEC03_WEEKDAY_SHA256,
     DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256,
     WEEKDAY_CSV_MANIFEST_SHA256, WEEKDAY_CSV_ROOT_SHA256, WEEKDAY_CSV_RECEIPT,
+    ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256, ONE_REQUEST_RECEIPT, _type,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -208,7 +209,7 @@ def latest_journey(browser, address, width, *, nov29=False):
     return {'width': width, 'screenshots': shots, 'csv_sha256': sha256(raw).hexdigest()}
 
 
-def compact_archive_journey(browser, address, width, *, edition_share=False, signal=False, dec1_weekday=False, dec03=False, dec03_weekday=False, weekday_csv=False):
+def compact_archive_journey(browser, address, width, *, edition_share=False, signal=False, dec1_weekday=False, dec03=False, dec03_weekday=False, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Check the actual served compact layout, including the browser-loaded CSS."""
     routes = [
         NOV29_ROUTE, LATEST_ATLAS, 'dayflare-10-2026-11-26.html',
@@ -223,7 +224,7 @@ def compact_archive_journey(browser, address, width, *, edition_share=False, sig
     if dec03_weekday:
         root_pin, css_pin = DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256
     if weekday_csv:
-        root_pin = WEEKDAY_CSV_ROOT_SHA256
+        root_pin = weekday_csv_root_sha256
     height = {320: 700, 390: 844, 1280: 850}[width]
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -292,7 +293,7 @@ def compact_archive_journey(browser, address, width, *, edition_share=False, sig
                 'screenshots': [{'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()}]}
 
 
-def edition_share_journey(browser, address, width, *, signal=False, dec1_weekday=False, dec03=False, dec03_weekday=False, weekday_csv=False):
+def edition_share_journey(browser, address, width, *, signal=False, dec1_weekday=False, dec03=False, dec03_weekday=False, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Actual anonymous root -> report -> exact title histories, without JS."""
     expected = [
         ('en', '333987', [
@@ -335,7 +336,7 @@ def edition_share_journey(browser, address, width, *, signal=False, dec1_weekday
                              java_script_enabled=False, reduced_motion='reduce',
                              service_workers='block') as context:
         page = context.new_page()
-        check_response(page.goto(address, wait_until='load'), WEEKDAY_CSV_ROOT_SHA256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256 if dec03 else (DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)))
+        check_response(page.goto(address, wait_until='load'), weekday_csv_root_sha256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256 if dec03 else (DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else (SIGNAL_ROOT_SHA256 if signal else EDITION_SHARE_ROOT_SHA256)))
         entry = page.locator('#open-edition-share')
         assert entry.count() == 1 and entry.is_visible()
         assert entry.get_attribute('href') == EDITION_SHARE_ROUTE
@@ -392,7 +393,7 @@ def edition_share_journey(browser, address, width, *, signal=False, dec1_weekday
             'history_links': 2, 'report_sha256': EDITION_SHARE_SHA256, 'screenshots': shots}
 
 
-def signal_journey(browser, address, width, *, dec1_weekday=False, dec03=False, dec03_weekday=False, weekday_csv=False):
+def signal_journey(browser, address, width, *, dec1_weekday=False, dec03=False, dec03_weekday=False, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Replay the accepted #406 specialist journey over actual anonymous HTTPS."""
     route = 'dayflare-10-2026-12-01-signal.html'
     pin = '6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1'
@@ -427,7 +428,7 @@ def signal_journey(browser, address, width, *, dec1_weekday=False, dec03=False, 
             expect(page.locator('#compare-table tbody tr:not([hidden])')).to_have_count(10)
             assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==set(rows)
         response=page.goto(address,wait_until='load'); assert response and response.status==200 and response.url==address
-        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==(WEEKDAY_CSV_ROOT_SHA256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256 if dec03 else (DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else SIGNAL_ROOT_SHA256))
+        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==(weekday_csv_root_sha256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256 if dec03 else (DEC1_WEEKDAY_ROOT_SHA256 if dec1_weekday else SIGNAL_ROOT_SHA256))
         entry=page.locator('#open-signal-atlas'); expect(entry).to_have_count(1)
         assert entry.get_attribute('href')==route and '28 Oct–1 Dec 2026 UTC' in entry.inner_text()
         assert '350 daily counts' in entry.inner_text() and 'different selection' in entry.inner_text()
@@ -499,7 +500,7 @@ def signal_journey(browser, address, width, *, dec1_weekday=False, dec03=False, 
         return {'width':width,'entry_layout':layout,'screenshots':shots,'pair_daily_export_rows':70,'html_sha256':pin}
 
 
-def dec1_weekday_journey(browser, address, width, *, dec03=False, dec03_weekday=False, weekday_csv=False):
+def dec1_weekday_journey(browser, address, width, *, dec03=False, dec03_weekday=False, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Actual anonymous root -> immutable diagnostic -> exact specialist history, no JS."""
     ids = {'detail-en-wikipedia-4444', 'detail-en-wikipedia-7021',
            'detail-en-wikipedia-316480', 'detail-en-wikipedia-506291',
@@ -527,7 +528,7 @@ def dec1_weekday_journey(browser, address, width, *, dec03=False, dec03_weekday=
             page.screenshot(path=str(path))
             shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
 
-        check(page.goto(address, wait_until='load'), WEEKDAY_CSV_ROOT_SHA256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256 if dec03 else DEC1_WEEKDAY_ROOT_SHA256)
+        check(page.goto(address, wait_until='load'), weekday_csv_root_sha256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256 if dec03 else DEC1_WEEKDAY_ROOT_SHA256)
         entry = page.locator('#open-weekday-dec1')
         expect(entry).to_have_count(1)
         assert entry.get_attribute('href') == DEC1_WEEKDAY_ROUTE
@@ -580,7 +581,7 @@ def dec1_weekday_journey(browser, address, width, *, dec03=False, dec03_weekday=
             'omissions': 70, 'history_links': 10, 'screenshots': shots}
 
 
-def dec03_weekday_journey(browser, address, width, *, weekday_csv=False):
+def dec03_weekday_journey(browser, address, width, *, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Actual anonymous root -> immutable diagnostic -> exact same-cohort history, no JS."""
     ids = {'detail-en-wikipedia-23579', 'detail-en-wikipedia-333987',
            'detail-en-wikipedia-48193', 'detail-en-wikipedia-6644',
@@ -608,7 +609,7 @@ def dec03_weekday_journey(browser, address, width, *, weekday_csv=False):
             page.screenshot(path=str(path))
             shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
 
-        check(page.goto(address, wait_until='load'), WEEKDAY_CSV_ROOT_SHA256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256)
+        check(page.goto(address, wait_until='load'), weekday_csv_root_sha256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256)
         entry = page.locator('#open-weekday-dec03')
         expect(entry).to_have_count(1)
         assert entry.get_attribute('href') == DEC03_WEEKDAY_ROUTE
@@ -661,7 +662,7 @@ def dec03_weekday_journey(browser, address, width, *, weekday_csv=False):
             'omissions': 70, 'history_links': 10, 'screenshots': shots}
 
 
-def dec03_journey(browser, address, width, *, dec03_weekday=False, weekday_csv=False):
+def dec03_journey(browser, address, width, *, dec03_weekday=False, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Replay the exact #426 visitor lane over anonymous public HTTPS."""
     route = 'dayflare-10-2026-12-03.html'
     pin = '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
@@ -695,7 +696,7 @@ def dec03_journey(browser, address, width, *, dec03_weekday=False, weekday_csv=F
             expect(page.locator('#compare-table tbody tr:not([hidden])')).to_have_count(10)
             assert visible('.card:not([hidden])')==visible('#compare-table tbody tr:not([hidden])')==set(rows)
         response=page.goto(address,wait_until='load'); assert response and response.status==200 and response.url==address
-        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==(WEEKDAY_CSV_ROOT_SHA256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256)
+        assert response.headers['content-type'].startswith('text/html') and sha256(response.body()).hexdigest()==(weekday_csv_root_sha256 if weekday_csv else DEC03_WEEKDAY_ROOT_SHA256 if dec03_weekday else DEC03_ROOT_SHA256)
         entry=page.locator('#open-additional-dec03'); expect(entry).to_have_count(1)
         assert entry.get_attribute('href')==route and '30 Oct–3 Dec 2026 UTC' in entry.inner_text()
         assert '350 daily counts' in entry.inner_text() and 'same selection, later window' in entry.inner_text()
@@ -769,7 +770,7 @@ def dec03_journey(browser, address, width, *, dec03_weekday=False, weekday_csv=F
         return {'width':width,'entry_layout':layout,'fit':fit,'screenshots':shots,'pair_daily_export_rows':70,'html_sha256':pin}
 
 
-def weekday_csv_journey(browser, address, width):
+def weekday_csv_journey(browser, address, width, *, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Anonymous no-JS keyboard downloads from the exact published landing."""
     height = {320: 700, 390: 844, 1280: 850}[width]
     panels = {p['panel']: p for p in WEEKDAY_CSV_RECEIPT['panels']}
@@ -781,7 +782,7 @@ def weekday_csv_journey(browser, address, width):
         response = page.goto(address, wait_until='load')
         assert response and response.status == 200 and response.url == address
         assert response.headers['content-type'].startswith('text/html')
-        assert sha256(response.body()).hexdigest() == WEEKDAY_CSV_ROOT_SHA256
+        assert sha256(response.body()).hexdigest() == weekday_csv_root_sha256
         group = page.locator('#weekday-csv-downloads')
         links = group.locator('a[download]')
         expect(links).to_have_count(3)
@@ -830,6 +831,78 @@ def weekday_csv_journey(browser, address, width):
             'screenshots': [{'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()}]}
 
 
+def one_request_csv_journey(browser, address, width):
+    """Verify an anonymous, no-JS download of the exact one-request export."""
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    pin = ONE_REQUEST_RECEIPT
+    with browser.new_context(viewport={'width': width, 'height': height},
+                             java_script_enabled=False, reduced_motion='reduce',
+                             service_workers='block', accept_downloads=True) as context:
+        page = context.new_page()
+        response = page.goto(address, wait_until='load')
+        assert response and response.status == 200 and response.url == address
+        assert response.headers['content-type'].startswith('text/html')
+        assert sha256(response.body()).hexdigest() == ONE_REQUEST_ROOT_SHA256
+        group = page.locator('#one-request-csv-download')
+        link = group.locator('a[download]')
+        expect(link).to_have_count(1)
+        assert link.get_attribute('id') == 'download-one-request-dec1'
+        assert link.get_attribute('href') == pin['route']
+        assert 'Ten observed rows and 100 hypothetical' in group.inner_text()
+        assert 'undefined at zero baseline' in group.inner_text()
+        link.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        expect(link).to_be_focused()
+        assert link.evaluate("""el => {
+            const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+            return el.matches(':focus-visible') && r.left>=0 && r.right<=innerWidth &&
+                   el.scrollWidth<=el.clientWidth && s.outlineStyle!=='none' &&
+                   parseFloat(s.outlineWidth)>=2;
+        }""")
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        shot = OUT / f'one-request-csv-public-{width}.png'
+        group.screenshot(path=str(shot))
+        target = urljoin(address, pin['route'])
+        direct = context.request.get(target, max_redirects=0, timeout=12000,
+                                     headers={'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache'})
+        assert direct.status == 200 and direct.url == target
+        mime = direct.headers.get('content-type', '')
+        _type(pin['route'], mime)
+        assert len(direct.body()) == 33864 and sha256(direct.body()).hexdigest() == pin['sha256']
+        with page.expect_download() as downloaded:
+            page.keyboard.press('Enter')
+        item = downloaded.value
+        assert item.url == target and item.suggested_filename == pin['route']
+        assert item.failure() is None
+        raw = item.path().read_bytes()
+        assert raw == direct.body()
+        reader = csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+        rows = list(reader)
+        assert len(reader.fieldnames) == pin['columns'] == 24
+        assert len(rows) == pin['rows'] == 110
+        observed = [r for r in rows if r['scenario'] == 'observed']
+        hypothetical = [r for r in rows if r['scenario'] == 'hypothetical']
+        ids = {r['title_history_id'] for r in observed}
+        assert len(observed) == len(ids) == pin['observed_rows'] == 10
+        assert len(hypothetical) == pin['hypothetical_rows'] == 100
+        assert all(r['changed_utc_week'] == '' and r['request_adjustment'] == '0' for r in observed)
+        assert {(r['title_history_id'], r['changed_utc_week'], r['request_adjustment'])
+                for r in hypothetical} == {(i, str(w), str(d)) for i in ids
+                                            for w in range(1, 6) for d in (-1, 1)}
+        assert all(r['method'] == pin['diagnostic_version']
+                   and r['source'] == urljoin(address, pin['source_html'])
+                   and r['source_html_sha256'] == pin['source_html_sha256']
+                   and [r['observation_start'], r['observation_end']] == pin['observation_window_utc']
+                   for r in rows)
+        assert page.url == address
+    return {'width': width, 'route': pin['route'], 'sha256': pin['sha256'],
+            'http_status': 200, 'content_type': mime, 'bytes': len(raw),
+            'rows': len(rows), 'columns': len(reader.fieldnames),
+            'observed': len(observed), 'hypothetical': len(hypothetical),
+            'screenshots': [{'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()}]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-manifest-sha256", required=True)
@@ -853,8 +926,11 @@ def main():
         "dec03_journeys": [],
         "dec03_weekday_journeys": [],
         "weekday_csv_journeys": [],
+        "one_request_csv_journeys": [],
     }
-    weekday_csv = args.expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
+    one_request = args.expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
+    weekday_csv = one_request or args.expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
+    weekday_csv_root_sha256 = ONE_REQUEST_ROOT_SHA256 if one_request else WEEKDAY_CSV_ROOT_SHA256
     # Dispatch all existing #432 journeys for this append-only release, but
     # keep the new exact manifest pin for both public HTTP byte verifications.
     journey_manifest = DEC03_WEEKDAY_MANIFEST_SHA256 if weekday_csv else args.expected_manifest_sha256
@@ -885,28 +961,30 @@ def main():
                             signal=journey_manifest in (SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
                             dec1_weekday=journey_manifest in (DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
                             dec03=journey_manifest in (DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
-                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv))
+                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if journey_manifest in (EDITION_SHARE_MANIFEST_SHA256, SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256):
                         receipt["edition_share_journeys"].append(edition_share_journey(
                             browser, BASE, width, signal=journey_manifest in (SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
                             dec1_weekday=journey_manifest in (DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
                             dec03=journey_manifest in (DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
-                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv))
+                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if journey_manifest in (SIGNAL_MANIFEST_SHA256, DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256):
                         receipt["signal_journeys"].append(signal_journey(browser, BASE, width,
                             dec1_weekday=journey_manifest in (DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
                             dec03=journey_manifest in (DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
-                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv))
+                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if journey_manifest in (DEC1_WEEKDAY_MANIFEST_SHA256, DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256):
                         receipt["dec1_weekday_journeys"].append(dec1_weekday_journey(browser, BASE, width,
                             dec03=journey_manifest in (DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256),
-                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv))
+                            dec03_weekday=dec03_weekday, weekday_csv=weekday_csv, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if journey_manifest in (DEC03_MANIFEST_SHA256, DEC03_WEEKDAY_MANIFEST_SHA256):
-                        receipt["dec03_journeys"].append(dec03_journey(browser, BASE, width, dec03_weekday=dec03_weekday, weekday_csv=weekday_csv))
+                        receipt["dec03_journeys"].append(dec03_journey(browser, BASE, width, dec03_weekday=dec03_weekday, weekday_csv=weekday_csv, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if dec03_weekday:
-                        receipt["dec03_weekday_journeys"].append(dec03_weekday_journey(browser, BASE, width, weekday_csv=weekday_csv))
+                        receipt["dec03_weekday_journeys"].append(dec03_weekday_journey(browser, BASE, width, weekday_csv=weekday_csv, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if weekday_csv:
-                        receipt["weekday_csv_journeys"].append(weekday_csv_journey(browser, BASE, width))
+                        receipt["weekday_csv_journeys"].append(weekday_csv_journey(browser, BASE, width, weekday_csv_root_sha256=weekday_csv_root_sha256))
+                    if one_request:
+                        receipt["one_request_csv_journeys"].append(one_request_csv_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))
