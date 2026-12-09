@@ -8,6 +8,12 @@ on:
       - examples/m1_curated_signal_10_enru.json
       - tests/test_m1_signal_coverage.py
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      cohort:
+        description: Fixed editorial cohort (signal or low-volume)
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -18,7 +24,14 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      COHORT: ${{ inputs.cohort || 'signal' }}
+      PANEL_FILE: ${{ inputs.cohort == 'low-volume' && 'examples/m1_curated_low_volume_10_enru.json' || 'examples/m1_curated_signal_10_enru.json' }}
+      ARTIFACT_PREFIX: ${{ inputs.cohort == 'low-volume' && 'm1-low-volume' || 'm1-signal' }}
     steps:
+      - name: Reject unknown cohort before any source access
+        run: |
+          case "$COHORT" in signal|low-volume) ;; *) exit 2 ;; esac
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
@@ -29,18 +42,19 @@ jobs:
       - name: Offline editorial and source contracts
         run: |
           python -m unittest discover -s tests -p 'test_m1_signal_coverage.py' -v
+          python -m unittest discover -s tests -p 'test_m1_low_volume_coverage.py' -v
           python -m unittest discover -s tests -p 'test_m1_title_discovery.py' -v
           python -m unittest discover -s tests -p 'test_m1_pageview_handoff.py' -v
           python -m unittest discover -s tests -p 'test_rolling_pageview_source.py' -v
       - name: Discover exact current titles
         run: |
           mkdir -p artifacts
-          python -m tools.m1_title_discovery --retain-exclusions examples/m1_curated_signal_10_enru.json artifacts/additional-title
-          python -m tools.m1_title_discovery --verify --retain-exclusions examples/m1_curated_signal_10_enru.json artifacts/additional-title
+          python -m tools.m1_title_discovery --retain-exclusions "$PANEL_FILE" artifacts/additional-title
+          python -m tools.m1_title_discovery --verify --retain-exclusions "$PANEL_FILE" artifacts/additional-title
       - name: Preserve discovery including exclusions before any history requests
         uses: actions/upload-artifact@v4
         with:
-          name: m1-signal-title-${{ github.sha }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT_PREFIX }}-title-${{ github.sha }}-${{ github.run_attempt }}
           path: artifacts/additional-title/
           if-no-files-found: error
           retention-days: 30
@@ -54,7 +68,7 @@ jobs:
       - name: Preserve independently re-queried identity before handoff
         uses: actions/upload-artifact@v4
         with:
-          name: m1-signal-identity-${{ github.sha }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT_PREFIX }}-identity-${{ github.sha }}-${{ github.run_attempt }}
           path: artifacts/additional-identity/
           if-no-files-found: error
           retention-days: 30
@@ -63,7 +77,7 @@ jobs:
       - name: Preserve verified handoff evidence
         uses: actions/upload-artifact@v4
         with:
-          name: m1-signal-handoff-${{ github.sha }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT_PREFIX }}-handoff-${{ github.sha }}-${{ github.run_attempt }}
           path: artifacts/additional-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -71,9 +85,10 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import os
           from tools.m1_additional_coverage import gate, load
           root = Path('artifacts')
-          gate(load(Path('examples/m1_curated_signal_10_enru.json')),
+          gate(load(Path(os.environ['PANEL_FILE'])),
                load(root / 'additional-title/discovery-report.json'),
                load(root / 'additional-handoff/seeds.json')['pages'],
                load(root / 'additional-handoff/handoff.json'))
@@ -95,14 +110,14 @@ jobs:
         if: ${{ failure() && steps.collect.outcome == 'failure' && steps.failure_verify.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: m1-signal-failure-${{ github.sha }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT_PREFIX }}-failure-${{ github.sha }}-${{ github.run_attempt }}
           path: artifacts/additional-source.failure.json
           if-no-files-found: error
           retention-days: 30
       - name: Retain verified separate source
         uses: actions/upload-artifact@v4
         with:
-          name: m1-signal-source-${{ github.sha }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT_PREFIX }}-source-${{ github.sha }}-${{ github.run_attempt }}
           path: artifacts/additional-source/
           if-no-files-found: error
           retention-days: 30
@@ -115,7 +130,7 @@ jobs:
       - name: Retain local preview for later browser acceptance
         uses: actions/upload-artifact@v4
         with:
-          name: m1-signal-preview-${{ github.sha }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT_PREFIX }}-preview-${{ github.sha }}-${{ github.run_attempt }}
           path: artifacts/additional-preview/
           if-no-files-found: error
           retention-days: 30
