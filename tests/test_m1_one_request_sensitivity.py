@@ -1,10 +1,14 @@
 """Synthetic boundary controls, not additional Wikimedia observations."""
 import csv
+from datetime import timedelta
+from hashlib import sha256
+from unittest.mock import patch
 from fractions import Fraction
 from io import StringIO
 import unittest
 
 from tools import m1_one_request_sensitivity as diagnostic
+from tools import m1_weekday_sensitivity as source
 
 
 class OneRequestSensitivityTests(unittest.TestCase):
@@ -57,6 +61,38 @@ class OneRequestSensitivityTests(unittest.TestCase):
     def test_real_source_guard_rejects_unpinned_bytes(self):
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
             diagnostic.build(b"not the pinned reader")
+
+    def test_dec06_panel_pin_and_complete_history(self):
+        # Synthetic HTML checks the existing extraction path; not source evidence.
+        self.assertEqual(source.DEC06_PIN,
+                         "940555867a024d0fdbf80fc462c4e378f09bbef36e18b39a6bb9d3d072c5ad0b")
+        chunks = []
+        for key in sorted(source.DEC06_IDS):
+            chunks.append(f'<h3 id="heading-{key}">Synthetic title</h3>')
+            for i in range(35):
+                day = (source.DEC06_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>1</td></tr>')
+        raw = "".join(chunks).encode()
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            diagnostic.build(raw, "dec06-low-volume")
+        with patch.object(source, "DEC06_PIN", sha256(raw).hexdigest()):
+            output = diagnostic.build(raw, "dec06-low-volume")
+            self.assertEqual(output, diagnostic.build(raw, "dec06-low-volume"))
+            rows = list(csv.DictReader(StringIO(output)))
+            self.assertEqual(len(rows), 110)
+            self.assertEqual({r["title_history_id"] for r in rows}, source.DEC06_IDS)
+            self.assertEqual({r["source"] for r in rows}, {source.DEC06_SOURCE})
+            self.assertEqual({r["observation_start"] for r in rows}, {"2026-11-02"})
+            self.assertEqual({r["observation_end"] for r in rows}, {"2026-12-06"})
+            self.assertEqual(sum(r["scenario"] == "observed" for r in rows), 10)
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                diagnostic.build(raw)  # old default must not accept Dec 6
+        incomplete = "".join(chunks[:-1]).encode()
+        with patch.object(source, "DEC06_PIN", sha256(incomplete).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "incomplete daily table"):
+                diagnostic.build(incomplete, "dec06-low-volume")
+        with self.assertRaisesRegex(ValueError, "unknown one-request panel"):
+            diagnostic.build(raw, "unknown")
 
 
 if __name__ == "__main__":

@@ -37,9 +37,9 @@ def summarize(rows):
     return profiles
 
 
-def build(raw):
+def build(raw, panel="dec1-signal"):
     from . import m1_weekday_sensitivity as source
-    checked = source.extract(raw, "dec1-signal")  # exact hash, dates, identities, complete cohort
+    checked = source.extract(raw, panel)  # exact hash, dates, identities, complete cohort
     rows = []
     text = raw.decode("utf-8")
     for row in checked["rows"]:
