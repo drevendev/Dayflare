@@ -193,6 +193,52 @@ DEC03_WEEKDAY_RECEIPT = {
     "evidence_run": 47800122394,
     "browser_artifact": 16051366408
 }
+# Exact #437 native deployment; only the three reviewed CSVs extend #432.
+WEEKDAY_CSV_MANIFEST_SHA256 = 'd62eca3f3ffdebbb2cf305c2a9378ed221a57db391f81c6e79d86d4797d548a4'
+WEEKDAY_CSV_ROOT_SHA256 = '06301c9125c7908f6e579a5a1bd33cdd139a918a554e600358238f89e7cedd17'
+WEEKDAY_CSV_RECEIPT = {
+    "source_revision": "1fb4607f1bd78a0067fde70861b6650ce0325985",
+    "diagnostic_version": "matched-weekday-omission-v1",
+    "panels": [
+        {
+            "panel": "nov28",
+            "route": "weekday-10-2026-11-28.csv",
+            "sha256": "66007eae65ba6c0c357ce247172865b3d513830efc6f6e2a241e0e6dfeb59d7f",
+            "source_html": "dayflare-10-2026-11-28.html",
+            "source_html_sha256": "179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63",
+            "observation_window_utc": [
+                "2026-10-25",
+                "2026-11-28"
+            ],
+            "rows": 80
+        },
+        {
+            "panel": "dec1-signal",
+            "route": "weekday-10-2026-12-01-signal.csv",
+            "sha256": "abe80654c5816323705df5f0c8e0245f27c5251103233527fb9e442f902e4bf8",
+            "source_html": "dayflare-10-2026-12-01-signal.html",
+            "source_html_sha256": "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1",
+            "observation_window_utc": [
+                "2026-10-28",
+                "2026-12-01"
+            ],
+            "rows": 80
+        },
+        {
+            "panel": "dec03",
+            "route": "weekday-10-2026-12-03.csv",
+            "sha256": "a82b6f9e32277ff7a63b2f4b5beece81764edee0d964e8bd3db774e5bd7b9e0e",
+            "source_html": "dayflare-10-2026-12-03.html",
+            "source_html_sha256": "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+            "observation_window_utc": [
+                "2026-10-30",
+                "2026-12-03"
+            ],
+            "rows": 80
+        }
+    ]
+}
+WEEKDAY_CSV_PINS = {panel['route']: panel['sha256'] for panel in WEEKDAY_CSV_RECEIPT['panels']}
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -218,6 +264,7 @@ MIME = {
     '.css': {'text/css'},
     '.json': {'application/json', 'text/json'},
     '.zip': {'application/zip', 'application/x-zip-compressed', 'application/octet-stream'},
+    '.csv': {'text/csv', 'application/csv', 'application/octet-stream'},
     '.md': {'text/plain', 'text/markdown', 'text/x-markdown', 'application/octet-stream'},
 }
 
@@ -267,7 +314,7 @@ def _type(name: str, header: str) -> None:
     mime = header.split(';', 1)[0].strip().lower()
     if ext not in MIME or mime not in MIME[ext]:
         raise VerificationError(f'Incorrect Content-Type for {name}: {header!r}')
-    if name.endswith(('.html','.js','.css','.json','.md')) and 'charset=' in header.lower():
+    if name.endswith(('.html','.js','.css','.json','.md','.csv')) and 'charset=' in header.lower():
         charset = header.lower().split('charset=', 1)[1].strip().split(';', 1)[0].strip('"')
         if charset not in ('utf-8', 'utf8'):
             raise VerificationError(f'Unsupported charset for {name}: {charset}')
@@ -320,7 +367,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    dec03_weekday = expected_manifest_sha256 == DEC03_WEEKDAY_MANIFEST_SHA256
+    weekday_csv = expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
+    dec03_weekday = weekday_csv or expected_manifest_sha256 == DEC03_WEEKDAY_MANIFEST_SHA256
     dec03 = dec03_weekday or expected_manifest_sha256 == DEC03_MANIFEST_SHA256
     dec1_weekday = dec03 or expected_manifest_sha256 == DEC1_WEEKDAY_MANIFEST_SHA256
     signal = dec1_weekday or expected_manifest_sha256 == SIGNAL_MANIFEST_SHA256
@@ -344,6 +392,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets.add(DEC03_ROUTE)
     if dec03_weekday:
         expected_assets.add(DEC03_WEEKDAY_ROUTE)
+    if weekday_csv:
+        expected_assets |= set(WEEKDAY_CSV_PINS)
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -392,6 +442,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         root_pin, css_pin = DEC03_ROOT_SHA256, DEC03_CSS_SHA256
     if dec03_weekday:
         root_pin, css_pin = DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256
+    if weekday_csv:
+        root_pin = WEEKDAY_CSV_ROOT_SHA256
     if edition_share:
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
@@ -427,6 +479,15 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or changed Dec 3 weekday diagnostic pin')
     elif 'auxiliary_dec03_weekday_diagnostic' in manifest:
         raise VerificationError('Unexpected Dec 3 weekday diagnostic receipt')
+    if weekday_csv:
+        if manifest.get('auxiliary_weekday_csv_exports') != WEEKDAY_CSV_RECEIPT:
+            raise VerificationError('Missing or changed weekday CSV receipt')
+        for panel in WEEKDAY_CSV_RECEIPT['panels']:
+            if (assets[panel['route']] != panel['sha256']
+                    or assets[panel['source_html']] != panel['source_html_sha256']):
+                raise VerificationError('Missing or changed weekday CSV/source pin')
+    elif 'auxiliary_weekday_csv_exports' in manifest:
+        raise VerificationError('Unexpected weekday CSV receipt')
     return assets
 
 
