@@ -1,0 +1,63 @@
+"""Synthetic boundary controls, not additional Wikimedia observations."""
+import csv
+from fractions import Fraction
+from io import StringIO
+import unittest
+
+from tools import m1_one_request_sensitivity as diagnostic
+
+
+class OneRequestSensitivityTests(unittest.TestCase):
+    def test_tiny_and_zero_baseline(self):
+        self.assertEqual(diagnostic.measure([0, 0, 1, 1, 1]),
+                         (Fraction(1, 2), Fraction(1, 2), Fraction(1), 0))
+        self.assertEqual(diagnostic.measure([0, 0, 1, 1, 2])[2], Fraction(3))
+        self.assertIsNone(diagnostic.measure([0, 0, 0, 1, 1])[2])
+        self.assertIsNone(diagnostic.measure([0, 0, 0, 0, 0])[2])
+
+    def test_invalid_counts(self):
+        for weeks in ([1]*4, [1]*6, [1, 2, 3, 4, -1], [1, 2, 3, 4, True],
+                      [1, 2, 3, 4, 1.0], [1, 2, 3, 4, None]):
+            with self.subTest(weeks=weeks), self.assertRaises(ValueError):
+                diagnostic.measure(weeks)
+
+    def test_single_change_and_zero_removal(self):
+        original = [0, 1, 2, 3, 4]
+        variants = list(diagnostic.scenarios(original))
+        self.assertEqual(len(variants), 10)
+        self.assertEqual(variants[0], (0, 0, tuple(original)))
+        for week, change, totals in variants[1:]:
+            self.assertEqual([x-y for x, y in zip(totals, original)],
+                             [change if i == week else 0 for i in range(1, 6)])
+            self.assertGreaterEqual(min(totals), 0)
+        self.assertEqual(original, [0, 1, 2, 3, 4])
+
+    def test_csv_exact_and_deterministic(self):
+        report = {"source": "synthetic", "source_html_sha256": "synthetic",
+                  "observation_start": "2026-10-28", "observation_end": "2026-12-01",
+                  "rows": [{"id": "detail-ru-wikipedia-1", "title": 'Тест, "пример"',
+                            "weeks": [0, 0, 1, 1, 1]}]}
+        raw = diagnostic.render_csv(report)
+        self.assertEqual(raw, diagnostic.render_csv(report))
+        rows = list(csv.DictReader(StringIO(raw)))
+        self.assertEqual(len(rows), 9)
+        self.assertEqual(rows[0]["scenario"], "observed")
+        self.assertEqual(rows[0]["title"], 'Тест, "пример"')
+        self.assertEqual(rows[0]["relative_lift_numerator"], "1")
+        self.assertEqual(rows[0]["relative_lift_denominator"], "1")
+        self.assertTrue(all(r["scenario"] == "hypothetical" for r in rows[1:]))
+        zero = [r for r in rows if r["relative_status"] == "zero_baseline"]
+        self.assertEqual(len(zero), 2)
+        self.assertTrue(all(not r["relative_lift_numerator"] and
+                            not r["relative_lift_denominator"] for r in zero))
+        for r in rows:
+            self.assertEqual(r["source"], "synthetic")
+            self.assertEqual(r["edition"], "ru")
+
+    def test_real_source_guard_rejects_unpinned_bytes(self):
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            diagnostic.build(b"not the pinned reader")
+
+
+if __name__ == "__main__":
+    unittest.main()

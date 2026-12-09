@@ -1,0 +1,86 @@
+"""Export one-request sensitivity on the pinned Dec 1 specialist reader.
+
+Usage: python -m tools.m1_one_request_sensitivity reader.html > sensitivity.csv
+Only the original row is observed. Each other row changes one complete UTC
+weekly total by one request, without assigning it to a particular day. A
+negative weekly count is impossible and its scenario is omitted. This is a
+hypothetical arithmetic stress test, not a confidence interval, error model,
+threshold recommendation, lifecycle label, or additional measurement.
+"""
+import argparse
+import csv
+from fractions import Fraction
+from io import StringIO
+from pathlib import Path
+import sys
+
+VERSION = "one-request-sensitivity-v1"
+
+
+def measure(weeks):
+    if len(weeks) != 5 or any(type(n) is not int or n < 0 for n in weeks):
+        raise ValueError("five complete nonnegative integer weekly totals required")
+    prior = sorted(weeks[:4])
+    baseline = Fraction(prior[1] + prior[2], 2)
+    delta = weeks[4] - baseline
+    relative = delta / baseline if baseline else None
+    return baseline, delta, relative, weeks[4] - weeks[3]
+
+
+def scenarios(weeks):
+    measure(weeks)
+    yield 0, 0, tuple(weeks)
+    for i, count in enumerate(weeks):
+        for change in (-1, 1):
+            if count + change < 0:
+                continue
+            modified = list(weeks)
+            modified[i] += change
+            yield i + 1, change, tuple(modified)
+
+
+def render_csv(report):
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(("method", "source", "source_html_sha256", "observation_start",
+                     "observation_end", "title_history_id", "edition", "title",
+                     "scenario", "changed_utc_week", "request_adjustment",
+                     "week1", "week2", "week3", "week4", "week5",
+                     "baseline_numerator", "baseline_denominator",
+                     "median_delta_numerator", "median_delta_denominator",
+                     "relative_lift_numerator", "relative_lift_denominator",
+                     "relative_status", "prior_week_delta_requests"))
+    prefix = (VERSION, *(report[k] for k in ("source", "source_html_sha256",
+                                             "observation_start", "observation_end")))
+    for row in sorted(report["rows"], key=lambda r: r["id"]):
+        for week, adjustment, totals in scenarios(row["weeks"]):
+            baseline, delta, relative, step = measure(totals)
+            writer.writerow((*prefix, row["id"], row["id"].split("-")[1], row["title"],
+                             "hypothetical" if week else "observed", week or "", adjustment,
+                             *totals, baseline.numerator, baseline.denominator,
+                             delta.numerator, delta.denominator,
+                             "" if relative is None else relative.numerator,
+                             "" if relative is None else relative.denominator,
+                             "zero_baseline" if relative is None else "available", step))
+    return output.getvalue()
+
+
+def build(raw):
+    from . import m1_quiet_sensitivity as source
+    # Reuse the exact accepted HTML SHA, dates, title IDs and complete-history gate.
+    return render_csv(source.build(raw))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reader", type=Path)
+    args = parser.parse_args()
+    try:
+        result = build(args.reader.read_bytes())
+    except (OSError, ValueError) as exc:
+        parser.exit(2, f"ONE_REQUEST_DIAGNOSTIC_REJECTED: {exc}\n")
+    sys.stdout.buffer.write(result.encode("utf-8"))
+
+
+if __name__ == "__main__":
+    main()

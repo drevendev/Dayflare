@@ -93,6 +93,24 @@ jobs:
           persist-credentials: false
           sparse-checkout: dayflare-10-2026-12-01-signal.html
           sparse-checkout-cone-mode: false
+      - name: Replay exact Dec 1 one-request CLI twice (no acquisition)
+        run: |
+          mkdir -p artifacts/m1-one-request-sensitivity
+          reader=artifacts/pinned-dec1-reader/dayflare-10-2026-12-01-signal.html
+          output=artifacts/m1-one-request-sensitivity/one-request-10-2026-12-01.csv
+          printf '%s  %s\n' 6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1 "$reader" | sha256sum --check
+          python -m tools.m1_one_request_sensitivity "$reader" > "$output"
+          python -m tools.m1_one_request_sensitivity "$reader" > "$output.repeat"
+          cmp "$output" "$output.repeat"
+          printf '%s  %s\n' 0c663692cf086c0c85ad97ab6d3cb3d59fa35c3a5cfebbe13e9d028a4512e350 "$output" | sha256sum --check
+          rm "$output.repeat"
+      - name: Retain verified one-request CSV candidate (not deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-one-request-sensitivity-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-one-request-sensitivity/one-request-10-2026-12-01.csv
+          if-no-files-found: error
+          retention-days: 7
       - name: Replay exact Dec 1 diagnostic and verify native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_weekday_reader.py artifacts/pinned-dec1-reader/dayflare-10-2026-12-01-signal.html --panel dec1-signal
       - name: Retain Dec 1 weekday diagnostic HTML, JSON, screenshots and receipt (not deployed)
