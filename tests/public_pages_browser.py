@@ -898,7 +898,8 @@ def one_request_csv_journey(browser, address, width):
         assert page.url == address
     return {'width': width, 'route': pin['route'], 'sha256': pin['sha256'],
             'http_status': 200, 'content_type': mime, 'bytes': len(raw),
-            'rows': len(rows), 'observed': len(observed), 'hypothetical': len(hypothetical),
+            'rows': len(rows), 'columns': len(reader.fieldnames),
+            'observed': len(observed), 'hypothetical': len(hypothetical),
             'screenshots': [{'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()}]}
 
 
