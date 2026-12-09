@@ -1,0 +1,58 @@
+# Exact retained #443 acquisition. Read-only visitor acceptance, never deployment.
+name: M1 low-volume retained visitor acceptance
+on:
+  pull_request:
+    paths:
+      - .github/workflows/m1-low-volume-visitor-acceptance.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  visitor:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Fetch the exact source and preview ZIPs from accepted master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/Dayflare
+          for item in '16304799796 source' '16308210629 preview'; do
+            read -r artifact label <<< "$item"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 60 --max-filesize 100000 \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact/zip" \
+              --output "artifacts/Dayflare/$label.zip"
+          done
+          printf '%s  %s\n' d917866a29d32fc8734809c3d91402234391baa4312c9bd9dc4ce4b87b8a2285 artifacts/Dayflare/source.zip | sha256sum --check
+          printf '%s  %s\n' e05960482578995b1a6299a3d74a26fedfe52e06c218149783d24f047fc45d27 artifacts/Dayflare/preview.zip | sha256sum --check
+      - name: Replay original source, match archived bytes and build hosted candidate twice
+        run: |
+          PYTHONPATH=. python tests/m1/browser_additional_source_artifact.py prepare-hosted-low-volume artifacts/Dayflare
+      - name: Install pinned Chromium
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Exercise actual candidate at three widths with zero counts and CSV/share
+        run: |
+          PYTHONPATH=. python tests/m1/browser_additional_source_artifact.py browser-hosted-low-volume artifacts/Dayflare
+      - name: Retain verified candidate and browser evidence (not published)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-low-volume-visitor-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/Dayflare/edition/
+            artifacts/Dayflare/browser/
+          if-no-files-found: error
+          retention-days: 30
