@@ -1,0 +1,17 @@
+# New editorial cohort; same tested source contract, no recurring trigger.
+name: M1 low-volume candidate coverage (unpublished)
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/m1-low-volume-coverage.yml
+      - examples/m1_curated_low_volume_10_enru.json
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/m1-signal-coverage.yml
+    with:
+      cohort: low-volume

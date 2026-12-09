@@ -61,3 +61,36 @@ EN/RU pair with 70 daily CSV rows and dataset-bound share restoration at
 320/390/1280 px. This is a local HTTP candidate, not publication; separate
 review, served-byte verification and visual acceptance are still required.
 No new observations or lifecycle threshold are implied.
+
+## Separate low-volume candidate extension (2026-12-09)
+
+[Ten additional candidate titles](../examples/m1_curated_low_volume_10_enru.json)
+cover five subjects and both editions: Praxinoscope / Праксиноскоп;
+Mythopoeic Awards and Премия Андрея Белого; Dungeon Crawl Stone Soup and
+Dungeon Crawl (игра); Geissler tube and Крутильные весы; Korfball / Корфбол.
+The book, game and science entries are independent selections, not translation
+pairs; all relations remain ambiguous. These are editorial hypotheses about
+specialist traffic, not measured low-volume or returning examples. The candidate
+article pages were inspected on 9 December 2026; title and numeric ID eligibility
+must still be checked in the target runtime, not inferred from article links.
+
+The [new entry point](../.github/workflows/m1-low-volume-coverage.yml) invokes the
+existing signal acquisition workflow with the fixed low-volume cohort; the
+original entry point and artifact prefix remain unchanged. The new lane uses
+its own artifact prefix and concurrency group. At most ten title lookups, ten
+independent ID lookups and ten complete-history requests, with no scheduled
+trigger, no retry loop, no refresh floor from another cohort and no publish.
+On the first merge the existing workflow-file push trigger may also run the
+original signal cohort; each lane remains independently bounded.
+
+Acceptance: 10 exact local identities and 350 dated requests, or explicitly
+retained exclusion/failure evidence without a valid atlas. Preserve unknown days
+rather than filling zeros, per the [Analytics troubleshooting reference](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/documentation/troubleshooting.html)
+(checked 2026-12-09), and follow the [access policy](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/documentation/access-policy.html)
+(identified sequential client; CC0 metrics only). Evaluate observed weekly
+baseline and absolute/relative/adjacent change separately after real acquisition;
+no frozen low-volume threshold, seasonality or title-identity continuity claim.
+Review retained source bytes and deterministic preview independently before
+public browser acceptance. Existing dated cohorts and publication are untouched.
+
+Offline: `python -m unittest discover -s tests -p 'test_m1_low_volume_coverage.py' -v`.

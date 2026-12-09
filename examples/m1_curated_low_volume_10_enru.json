@@ -1,0 +1,77 @@
+{
+  "schema_version": "dayflare.curated-title-discovery.v1",
+  "panel_id": "m1.low-volume-candidates-20261209-10",
+  "selected_at": "2026-12-09",
+  "pages": [
+    {
+      "project": "en.wikipedia",
+      "title": "Praxinoscope",
+      "topic_id": "praxinoscope",
+      "subject": "culture",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Праксиноскоп",
+      "topic_id": "praxinoscope",
+      "subject": "culture",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Mythopoeic Awards",
+      "topic_id": "mythopoeic-awards",
+      "subject": "books",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Премия Андрея Белого",
+      "topic_id": "andrei-bely-prize",
+      "subject": "books",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Dungeon Crawl Stone Soup",
+      "topic_id": "dungeon-crawl-stone-soup",
+      "subject": "games",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Dungeon Crawl (игра)",
+      "topic_id": "linley-dungeon-crawl",
+      "subject": "games",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Geissler tube",
+      "topic_id": "geissler-tube",
+      "subject": "science",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Крутильные весы",
+      "topic_id": "torsion-balance",
+      "subject": "science",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "en.wikipedia",
+      "title": "Korfball",
+      "topic_id": "korfball",
+      "subject": "sport",
+      "relation": "ambiguous"
+    },
+    {
+      "project": "ru.wikipedia",
+      "title": "Корфбол",
+      "topic_id": "korfball",
+      "subject": "sport",
+      "relation": "ambiguous"
+    }
+  ]
+}
