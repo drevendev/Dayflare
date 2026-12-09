@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 33
+              assert type(expected) is dict and len(expected) == 34
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               assert files[".nojekyll"] == b""
@@ -181,6 +181,13 @@ jobs:
                   assert expected[panel["source_html"]] == panel["source_html_sha256"]
                   entry = f'id="download-weekday-{panel["panel"]}" href="{route}" download'.encode("ascii")
                   assert files["index.html"].count(entry) == 1
+              one_request = {"source_revision":"4a540ef822ef49e50068f3ab712d87486edb9d65","diagnostic_version":"one-request-sensitivity-v1","route":"one-request-10-2026-12-01.csv","sha256":"0c663692cf086c0c85ad97ab6d3cb3d59fa35c3a5cfebbe13e9d028a4512e350","source_html":"dayflare-10-2026-12-01-signal.html","source_html_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","observation_window_utc":["2026-10-28","2026-12-01"],"title_histories":10,"daily_observations":350,"observed_rows":10,"hypothetical_rows":100,"rows":110,"columns":24,"evidence_run":48243365859,"source_artifact":16255831588}
+              assert manifest["auxiliary_one_request_csv_export"] == one_request
+              route = one_request["route"]
+              assert len(files[route]) == 33864
+              assert expected[route] == one_request["sha256"] == sha(files[route])
+              assert expected[one_request["source_html"]] == one_request["source_html_sha256"]
+              assert files["index.html"].count(b'id="download-one-request-dec1" href="one-request-10-2026-12-01.csv" download') == 1
               edition_share = {"route":"edition-share-2026-11-29.html","html_sha256":"8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b","source_revision":"66f1ad1af28cf372d22c2ec8a52d6f6488b61a39","atlas_route":"dayflare-10-2026-11-29.html","source_html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","diagnostic_version":"edition-share-weekly-v1","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_utc":"2026-12-03T19:22:50.572361+00:00","title_histories":2,"title_daily_observations":70,"aggregate_daily_observations":70,"source_receipt_sha256":"0c5c8d761613d78103d26e688b439da6f91384cfbee9f2e43e799ed78f9dbf72","report_json_sha256":"5a9806d95c5f9ac6b9138783b6630d78ab390ac3e4568c72e36f1c648349e9a0","evidence_run":47184291221,"source_artifact":15763702503,"browser_artifact":15764558210,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
               assert manifest["auxiliary_edition_share"] == edition_share
               assert expected[edition_share["route"]] == edition_share["html_sha256"] == sha(files[edition_share["route"]])
@@ -457,7 +464,19 @@ jobs:
           wrong_csv = dict(files)
           wrong_csv["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("incorrect CSV provenance", wrong_csv)
-          print("PASS: 58 fail-closed negative controls including exact dated CSVs, links and metadata")
+          corrupt_one = dict(files)
+          corrupt_one["one-request-10-2026-12-01.csv"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["one-request-10-2026-12-01.csv"] = sha(corrupt_one["one-request-10-2026-12-01.csv"])
+          corrupt_one["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed one-request CSV with rehashed inventory", corrupt_one)
+          must_reject("broken one-request CSV entry", changed_hero(b'id="download-one-request-dec1"', b'id="broken-one-request"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_one_request_csv_export"]["hypothetical_rows"] = 99
+          wrong_one = dict(files)
+          wrong_one["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("incorrect one-request provenance", wrong_one)
+          print("PASS: 61 fail-closed negative controls including exact dated CSVs, links and metadata")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -2144,6 +2163,12 @@ jobs:
           ref: 1fb4607f1bd78a0067fde70861b6650ce0325985
           path: csv-source
           persist-credentials: false
+      - name: Checkout accepted one-request exporter without stored credentials
+        uses: actions/checkout@v6
+        with:
+          ref: 4a540ef822ef49e50068f3ab712d87486edb9d65
+          path: one-request-source
+          persist-credentials: false
       - name: Replay exact CSVs and verify root download links in Chromium
         shell: bash
         run: |
@@ -2161,6 +2186,18 @@ jobs:
           from playwright.sync_api import sync_playwright, expect
           root = Path("release").resolve()
           manifest = json.loads((root / "release-manifest.json").read_bytes())
+          one = manifest["auxiliary_one_request_csv_export"]
+          one_csv = (root / one["route"]).read_bytes()
+          rebuilt_one = subprocess.check_output([sys.executable, "-m", "tools.m1_one_request_sensitivity",
+              str(root / one["source_html"])], cwd="one-request-source")
+          assert one_csv == rebuilt_one and sha256(one_csv).hexdigest() == one["sha256"]
+          one_rows = list(csv.DictReader(StringIO(one_csv.decode("utf-8"))))
+          assert len(one_rows) == 110 and len(one_rows[0]) == 24
+          assert len({r["title_history_id"] for r in one_rows}) == 10
+          assert sum(r["scenario"] == "observed" for r in one_rows) == 10
+          assert sum(r["scenario"] == "hypothetical" for r in one_rows) == 100
+          assert all(r["source_html_sha256"] == one["source_html_sha256"] for r in one_rows)
+          assert len({(r["title_history_id"], r["changed_utc_week"], r["request_adjustment"]) for r in one_rows}) == 110
           panels = manifest["auxiliary_weekday_csv_exports"]["panels"]
           for panel in panels:
               actual = (root / panel["route"]).read_bytes()
@@ -2202,11 +2239,29 @@ jobs:
                               page.keyboard.press("Enter")
                           assert downloaded.value.suggested_filename == panel["route"]
                           assert sha256(downloaded.value.path().read_bytes()).hexdigest() == panel["sha256"]
+                      one_link = page.locator("#download-one-request-dec1")
+                      expect(one_link).to_have_count(1)
+                      expect(one_link).to_be_visible()
+                      one_link.focus()
+                      page.keyboard.press("Shift+Tab")
+                      page.keyboard.press("Tab")
+                      expect(one_link).to_be_focused()
+                      assert one_link.evaluate("el => el.matches(':focus-visible')")
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                      with page.expect_download() as downloaded:
+                          page.keyboard.press("Enter")
+                      assert downloaded.value.suggested_filename == one["route"]
+                      assert sha256(downloaded.value.path().read_bytes()).hexdigest() == one["sha256"]
+                      one_screenshot = out / f"one-request-csv-root-{width}.png"
+                      page.locator("#one-request-csv-download").screenshot(path=str(one_screenshot))
                       downloads.scroll_into_view_if_needed()
                       screenshot = out / f"weekday-csv-root-{width}.png"
                       downloads.screenshot(path=str(screenshot))
                       assert not errors, errors
-                      receipt.append({"width":width, "downloads":3, "screenshot":screenshot.name,
+                      receipt.append({"width":width, "downloads":3, "one_request_downloads":1,
+                                       "one_request_screenshot":one_screenshot.name,
+                                       "one_request_sha256":sha256(one_screenshot.read_bytes()).hexdigest(),
+                                       "screenshot":screenshot.name,
                                       "sha256":sha256(screenshot.read_bytes()).hexdigest()})
                       context.close()
                   browser.close()
@@ -2215,7 +2270,7 @@ jobs:
               server.server_close()
               thread.join(timeout=5)
           (out / "weekday-csv-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED",
-              "panels":panels,"receipts":receipt}, indent=2)+"\n", encoding="utf-8")
+              "panels":panels,"one_request":one,"receipts":receipt}, indent=2)+"\n", encoding="utf-8")
           PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
