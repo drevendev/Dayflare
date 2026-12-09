@@ -255,7 +255,7 @@ class VisitorQuickstartTests(unittest.TestCase):
             "48175077830/job/147862834247", "16222744561", "7534411008",
             "d62eca3f3ffdebbb2cf305c2a9378ed221a57db391f81c6e79d86d4797d548a4",
             "d93931280b6539cb535881a192126ba3bcfb94096e680b872897be15f29fa7b8",
-            "32/32 served assets", "nine no-JavaScript keyboard downloads",
+            "32/32 served assets", "Nine no-JavaScript keyboard downloads",
             "144 screenshot hashes", "240 scenarios", "not a continuous availability or freshness guarantee",
             "not independently authenticated",
         ):
