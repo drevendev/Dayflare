@@ -77,7 +77,8 @@ must still be checked in the target runtime, not inferred from article links.
 The [new entry point](../.github/workflows/m1-low-volume-coverage.yml) invokes the
 existing signal acquisition workflow with the fixed low-volume cohort; the
 original entry point and artifact prefix remain unchanged. The new lane uses
-its own artifact prefix and concurrency group. At most ten title lookups, ten
+its own artifact prefix and shares the existing concurrency group, so the two
+cohorts cannot make simultaneous source calls. At most ten title lookups, ten
 independent ID lookups and ten complete-history requests, with no scheduled
 trigger, no retry loop, no refresh floor from another cohort and no publish.
 On the first merge the existing workflow-file push trigger may also run the

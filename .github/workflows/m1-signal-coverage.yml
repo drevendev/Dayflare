@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ inputs.cohort == 'low-volume' && 'dayflare-m1-low-volume-coverage' || 'dayflare-m1-signal-coverage' }}
+  group: dayflare-m1-signal-coverage
   cancel-in-progress: false
 jobs:
   evidence:
