@@ -107,11 +107,43 @@ DEC03_WEEKS = {
 }
 
 
+# Exact #443 accepted-master replay, not an acquisition or historical identity proof.
+LOW_VOLUME_PINS = (
+    'd917866a29d32fc8734809c3d91402234391baa4312c9bd9dc4ce4b87b8a2285',
+    'e05960482578995b1a6299a3d74a26fedfe52e06c218149783d24f047fc45d27',
+    '9aef4d8567abab3af9e916cbcf7d0990423a0728d357bd7b63e80e6a608929a5',
+    '254ed6d6185643d9879a475e3713287693a6f4dc6b81e9358c5e235488525dc7',
+    '2026-12-06', '2026-12-09T16:22:28Z',
+)
+LOW_VOLUME_IDS = {
+    'en.wikipedia': (16824, 506305, 703971, 949096, 15132961),
+    'ru.wikipedia': (71037, 126535, 1360495, 1979770, 3733588),
+}
+LOW_VOLUME_WEEKS = {
+    'detail-en-wikipedia-16824': [1510, 1615, 1384, 1358, 1453],
+    'detail-en-wikipedia-506305': [296, 279, 299, 275, 305],
+    'detail-en-wikipedia-703971': [283, 226, 262, 202, 213],
+    'detail-en-wikipedia-949096': [240, 276, 228, 254, 227],
+    'detail-en-wikipedia-15132961': [546, 571, 618, 477, 629],
+    'detail-ru-wikipedia-71037': [244, 264, 262, 232, 300],
+    'detail-ru-wikipedia-126535': [70, 58, 49, 50, 38],
+    'detail-ru-wikipedia-1360495': [81, 70, 71, 42, 67],
+    'detail-ru-wikipedia-1979770': [9, 17, 18, 13, 16],
+    'detail-ru-wikipedia-3733588': [61, 51, 80, 70, 71],
+}
+LOW_VOLUME_OPPOSITE = {'detail-en-wikipedia-703971', 'detail-ru-wikipedia-1360495'}
+LOW_VOLUME_ZERO = ('2026-11-02', '2026-11-04', '2026-11-11')
+
+
 def cohort_ids(refresh):
+    if refresh == 'low-volume':
+        return LOW_VOLUME_IDS
     return SIGNAL_IDS if refresh == 'signal' else IDS
 
 
 def opposite_ids(refresh):
+    if refresh == 'low-volume':
+        return LOW_VOLUME_OPPOSITE
     if refresh == 'dec03':
         return {'detail-en-wikipedia-23579', 'detail-en-wikipedia-7239234'}
     if refresh == 'signal':
@@ -120,6 +152,8 @@ def opposite_ids(refresh):
 
 
 def pins(refresh):
+    if refresh == 'low-volume':
+        return LOW_VOLUME_PINS
     if refresh == 'dec03':
         return DEC03_PINS
     if refresh == 'signal':
@@ -167,6 +201,12 @@ def signals(root, *, refresh=False):
         rows[key] = (weeks, 2*weeks[-1]-ordered[1]-ordered[2], weeks[-1]-weeks[-2])
     assert len(rows) == 10
     assert {k for k, (_, d, s) in rows.items() if d*s < 0} == opposite_ids(refresh)
+    if refresh == 'low-volume':
+        assert {k: weeks for k, (weeks, _, _) in rows.items()} == LOW_VOLUME_WEEKS
+        assert rows['detail-ru-wikipedia-1979770'] == ([9, 17, 18, 13, 16], 2, 3)
+        zeros = {(r['project'], r['page_id'], d['date'])
+                 for r in candidate['series'] for d in r['daily'] if d['views'] == 0}
+        assert zeros == {('ru.wikipedia', 1979770, date) for date in LOW_VOLUME_ZERO}
     if refresh == 'dec03':
         assert {k: weeks for k, (weeks, _, _) in rows.items()} == DEC03_WEEKS
     if refresh == 'signal':
@@ -276,7 +316,9 @@ def browser(root, *, hosted=False, refresh=False):
         'detail-en-wikipedia-6644', 'detail-en-wikipedia-23579')
     if refresh == 'dec03':
         left, right = 'detail-en-wikipedia-333987', 'detail-ru-wikipedia-36225'
-    if refresh in ('signal', 'dec03'):
+    if refresh == 'low-volume':
+        left, right = 'detail-en-wikipedia-15132961', 'detail-ru-wikipedia-1979770'
+    if refresh in ('signal', 'dec03', 'low-volume'):
         candidate = json.loads((root / 'source/candidate.json').read_bytes())
         daily_expected = {
             f"detail-{row['project'].replace('.', '-')}-{row['page_id']}":
@@ -355,6 +397,16 @@ def browser(root, *, hosted=False, refresh=False):
                         expect(daily.locator('td')).to_have_text('590')
                         detail.locator('.daily-curve').scroll_into_view_if_needed(); shot('curling-chart')
                         daily.scroll_into_view_if_needed(); shot('curling-exact-day')
+                    if refresh == 'low-volume':
+                        detail = page.locator('#detail-ru-wikipedia-1979770')
+                        expect(detail.locator('.metrics')).to_contain_text('16')
+                        for date in LOW_VOLUME_ZERO:
+                            point = detail.locator(f'#day-detail-ru-wikipedia-1979770-{date}')
+                            expect(point.locator('td')).to_have_text('0')
+                        point = detail.locator(f'#day-detail-ru-wikipedia-1979770-{LOW_VOLUME_ZERO[0]}')
+                        point.scroll_into_view_if_needed()
+                        expect(point).to_be_visible()
+                        shot('explicit-zero')
                     page.locator('#atlas-query').fill('no-matching-additional-test-123')
                     expect(page.locator('#atlas-empty')).to_be_visible(); shot('empty')
                     if refresh == 'signal':
@@ -364,6 +416,14 @@ def browser(root, *, hosted=False, refresh=False):
                         page.locator('#atlas-edition').select_option('en.wikipedia')
                         page.locator('#atlas-query').fill('Bandy')
                         assert visible('.card:not([hidden])') == {left}
+                        reset_signal_filters()
+                    elif refresh == 'low-volume':
+                        reset_signal_filters()
+                        page.locator('#atlas-edition').select_option('ru.wikipedia')
+                        expect(page.locator('.card:not([hidden])')).to_have_count(5)
+                        page.locator('#atlas-query').fill('Dungeon Crawl')
+                        expect(page.locator('.card:not([hidden])')).to_have_count(1)
+                        assert visible('.card:not([hidden])') == {right}
                         reset_signal_filters()
                     else:
                         page.locator('#atlas-filters button[type=reset]').click()
@@ -388,7 +448,7 @@ def browser(root, *, hosted=False, refresh=False):
                     shared = urljoin(page.url, page.locator('#atlas-filter-link').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_step'] == ['opposite']; visit(shared)
                     assert visible('.card:not([hidden])') == matches
-                    if refresh == 'signal':
+                    if refresh in ('signal', 'low-volume'):
                         reset_signal_filters()
                     else:
                         page.locator('#atlas-filters button[type=reset]').click()
@@ -401,7 +461,7 @@ def browser(root, *, hosted=False, refresh=False):
                         expect(page.locator('#pair-changes-table tbody tr')).to_have_count(5)
                         expect(page.locator('#pair-daily-charts svg')).to_have_count(2)
                     pair(); page.locator('#pair-output').scroll_into_view_if_needed(); shot('pair')
-                    if refresh in ('signal', 'dec03'):
+                    if refresh in ('signal', 'dec03', 'low-volume'):
                         expect(page.locator('#pair-status')).to_contain_text(
                             'does not establish cross-edition entity equivalence')
                         with page.expect_download() as download:
@@ -416,7 +476,7 @@ def browser(root, *, hosted=False, refresh=False):
                                     if r['snapshot_series_key'] == key] == daily_expected[key]
                     shared = urljoin(page.url, page.locator('#pair-share').get_attribute('href'))
                     assert parse_qs(urlsplit(shared).query)['af_dataset'] == [dataset]; visit(shared); pair()
-                    if refresh in ('signal', 'dec03'):
+                    if refresh in ('signal', 'dec03', 'low-volume'):
                         params = parse_qs(urlsplit(shared).query)
                         assert params['af_left'] == [left] and params['af_right'] == [right]
                     visit(shared.replace(dataset, '0'*64)); expect(page.locator('#pair-output')).to_be_hidden()
@@ -427,7 +487,7 @@ def browser(root, *, hosted=False, refresh=False):
     receipt = {'status': 'LOCAL_HTTP_NOT_PUBLISHED', 'source_zip_sha256': source,
                'dataset_sha256': dataset, 'screenshots': receipts}
     if hosted:
-        assert len(receipts) == (18 if refresh in ('nov28', 'nov29') else 12)
+        assert len(receipts) == (18 if refresh in ('nov28', 'nov29') else 15 if refresh == 'low-volume' else 12)
         receipt.update(status='HOSTED_EDITION_LOCAL_HTTP_NOT_PUBLISHED',
                        html_sha256=digest(root / 'edition/index.html'),
                        manifest_sha256=digest(root / 'edition/preview-manifest.json'),
@@ -442,11 +502,15 @@ def browser(root, *, hosted=False, refresh=False):
         receipt.update(opposite_matches=sorted(matches), filtered_export_rows=15,
                        pair=[left, right], pair_daily_export_rows=70,
                        weekly_counts=SIGNAL_WEEKS)
+    if refresh == 'low-volume':
+        receipt.update(opposite_matches=sorted(matches), filtered_export_rows=10,
+                       pair=[left, right], pair_daily_export_rows=70,
+                       weekly_counts=LOW_VOLUME_WEEKS, observed_zero_dates=list(LOW_VOLUME_ZERO))
     (output/'receipt.json').write_text(json.dumps(receipt, sort_keys=True)+'\n')
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29','prepare-hosted-signal','browser-hosted-signal','prepare-hosted-dec03','browser-hosted-dec03')
+    assert len(sys.argv) == 3 and sys.argv[1] in ('prepare','browser','prepare-hosted','browser-hosted','prepare-refresh','browser-refresh','prepare-hosted-refresh','browser-hosted-refresh','prepare-hosted-nov28','browser-hosted-nov28','prepare-hosted-nov29','browser-hosted-nov29','prepare-hosted-signal','browser-hosted-signal','prepare-hosted-dec03','browser-hosted-dec03','prepare-hosted-low-volume','browser-hosted-low-volume')
     root = Path(sys.argv[2]).resolve()
     {'prepare': prepare, 'browser': browser, 'prepare-hosted': prepare_hosted,
      'browser-hosted': lambda path: browser(path, hosted=True),
@@ -461,4 +525,6 @@ if __name__ == '__main__':
      'prepare-hosted-signal': lambda path: build_refresh_hosted(path, refresh='signal'),
      'browser-hosted-signal': lambda path: browser(path, hosted=True, refresh='signal'),
      'prepare-hosted-dec03': lambda path: build_refresh_hosted(path, refresh='dec03'),
-     'browser-hosted-dec03': lambda path: browser(path, hosted=True, refresh='dec03')}[sys.argv[1]](root)
+     'browser-hosted-dec03': lambda path: browser(path, hosted=True, refresh='dec03'),
+     'prepare-hosted-low-volume': lambda path: build_refresh_hosted(path, refresh='low-volume'),
+     'browser-hosted-low-volume': lambda path: browser(path, hosted=True, refresh='low-volume')}[sys.argv[1]](root)
