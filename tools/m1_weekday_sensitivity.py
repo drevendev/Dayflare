@@ -26,6 +26,12 @@ DEC03_PIN = '9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c'
 DEC03_ROUTE = 'https://drevendev.github.io/Dayflare/dayflare-10-2026-12-03.html'
 DEC03_START = date(2026, 10, 30)
 # The Dec 3 snapshot uses the same ten local title-history keys as Nov 28.
+# Retained accepted visitor artifact, not a published Pages route.
+DEC06_PIN = '940555867a024d0fdbf80fc462c4e378f09bbef36e18b39a6bb9d3d072c5ad0b'
+DEC06_SOURCE = 'https://github.com/drevendev/Dayflare/actions/runs/48374156717/artifacts/16319675472'
+DEC06_START = date(2026, 11, 2)
+DEC06_IDS = {'detail-en-wikipedia-' + str(i) for i in (15132961, 16824, 506305, 703971, 949096)} | {
+    'detail-ru-wikipedia-' + str(i) for i in (126535, 1360495, 1979770, 3733588, 71037)}
 WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
 
@@ -61,6 +67,8 @@ def extract(raw, panel='nov28'):
         pin, route, start, ids = SIGNAL_PIN, SIGNAL_ROUTE, SIGNAL_START, SIGNAL_IDS
     elif panel == 'dec03':
         pin, route, start, ids = DEC03_PIN, DEC03_ROUTE, DEC03_START, IDS
+    elif panel == 'dec06-low-volume':
+        pin, route, start, ids = DEC06_PIN, DEC06_SOURCE, DEC06_START, DEC06_IDS
     else:
         raise ValueError('unknown historical panel')
     if sha256(raw).hexdigest() != pin:

@@ -1,6 +1,9 @@
-"""Export one-request sensitivity on the pinned Dec 1 specialist reader.
+"""Export one-request sensitivity on an explicitly pinned historical reader.
 
 Usage: python -m tools.m1_one_request_sensitivity reader.html > sensitivity.csv
+Use --panel dec06-low-volume for the accepted Dec 6 visitor artifact's
+edition/index.html. Its source is an Actions artifact (sign-in may be required),
+not a claim that the edition is published. The default remains Dec 1.
 Only the original row is observed. Each other row changes one complete UTC
 weekly total by one request, without assigning it to a particular day. A
 negative weekly count is impossible and its scenario is omitted. This is a
@@ -65,18 +68,22 @@ def render_csv(report):
     return output.getvalue()
 
 
-def build(raw):
+def build(raw, panel="dec1-signal"):
+    if panel not in ("dec1-signal", "dec06-low-volume"):
+        raise ValueError("unknown one-request panel")
     from . import m1_quiet_sensitivity as source
     # Reuse the exact accepted HTML SHA, dates, title IDs and complete-history gate.
-    return render_csv(source.build(raw))
+    return render_csv(source.build(raw, panel))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
+    parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume"),
+                        default="dec1-signal")
     args = parser.parse_args()
     try:
-        result = build(args.reader.read_bytes())
+        result = build(args.reader.read_bytes(), args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"ONE_REQUEST_DIAGNOSTIC_REJECTED: {exc}\n")
     sys.stdout.buffer.write(result.encode("utf-8"))
