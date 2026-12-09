@@ -22,7 +22,8 @@ and durable source evidence. The Dec 1 specialist atlas and edition-share diagno
 [dated public visitor receipt](../docs/PAGES_VISITOR_RECEIPT_2026-12-04.md). The separate Dec 1 weekday diagnostic now has its own
 [dated public visitor receipt](../docs/PAGES_VISITOR_RECEIPT_2026-12-05.md). The Dec 3 same-cohort refresh has a
 [dated public visitor receipt](../docs/PAGES_VISITOR_RECEIPT_2026-12-06.md). Its separate weekday diagnostic has
-[dated visitor evidence](../docs/PAGES_VISITOR_RECEIPT_2026-12-08.md) with formal verifier acceptance pending at the recorded date. Earlier Nov 29 and Nov 28 editions retain
+[dated visitor evidence](../docs/PAGES_VISITOR_RECEIPT_2026-12-08.md) with formal verifier acceptance pending at the recorded date. Three separate weekday CSV downloads now have
+[a dated public visitor receipt](../docs/PAGES_VISITOR_RECEIPT_2026-12-09.md) following #437 and #438; keep the source windows and diagnostic scenarios separate. Earlier Nov 29 and Nov 28 editions retain
 separate evidence in [README](../README.md#public-hosting--verified-dated-atlas);
 no ongoing freshness guarantee follows from those receipts.
 Keep the separately dated hosted editions and their existing share links immutable:

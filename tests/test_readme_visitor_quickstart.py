@@ -28,8 +28,10 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
                          [HOSTED, HOSTED + "dayflare-10-2026-12-03.html",
                           HOSTED + "weekday-10-2026-12-03.html",
+                          HOSTED + "weekday-10-2026-12-03.csv",
                           HOSTED + "dayflare-10-2026-12-01-signal.html",
                           HOSTED + "weekday-10-2026-12-01-signal.html",
+                          HOSTED + "weekday-10-2026-12-01-signal.csv",
                           HOSTED + "dayflare-10-2026-11-29.html",
                           HOSTED + "dayflare-10-2026-11-29.html#detail-en-wikipedia-6644",
                           HOSTED + "dayflare-10-2026-11-28.html",
@@ -41,6 +43,7 @@ class VisitorQuickstartTests(unittest.TestCase):
                           HOSTED + "sensitivity-19-2026-11-23.html",
                           HOSTED + "sensitivity-10-2026-11-24.html",
                           HOSTED + "weekday-10-2026-11-28.html",
+                          HOSTED + "weekday-10-2026-11-28.csv",
                           HOSTED + "edition-share-2026-11-29.html"])
         self.assertIn("No installation or download required", section)
         self.assertIn("350 daily request counts across ten selected", section)
@@ -217,6 +220,44 @@ class VisitorQuickstartTests(unittest.TestCase):
             "70 omission cases", "10 unique history links", "nine new screenshots",
             "141 unique screenshot hashes", "remained pending", "not independently authenticated",
             "not a continuous availability or freshness guarantee",
+        ):
+            self.assertIn(expected, receipt)
+
+    def test_public_weekday_csv_links_match_dated_receipt(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        path = "docs/PAGES_VISITOR_RECEIPT_2026-12-09.md"
+        receipt = (ROOT / path).read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        self.assertIn("ten title histories × eight scenarios", section)
+        self.assertIn("Keep the three dated cohorts separate", section)
+        self.assertIn("no account or JavaScript required", section)
+        self.assertIn("](" + path + ")", section)
+        self.assertIn("](../" + path + ")", state)
+        for route, window, csv_pin, atlas_pin in (
+            ("weekday-10-2026-12-03.csv", "2026-10-30–2026-12-03",
+             "a82b6f9e32277ff7a63b2f4b5beece81764edee0d964e8bd3db774e5bd7b9e0e",
+             "9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c"),
+            ("weekday-10-2026-12-01-signal.csv", "2026-10-28–2026-12-01",
+             "abe80654c5816323705df5f0c8e0245f27c5251103233527fb9e442f902e4bf8",
+             "6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1"),
+            ("weekday-10-2026-11-28.csv", "2026-10-25–2026-11-28",
+             "66007eae65ba6c0c357ce247172865b3d513830efc6f6e2a241e0e6dfeb59d7f",
+             "179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63"),
+        ):
+            self.assertEqual(section.count(HOSTED + route + ")"), 1)
+            line = next(line for line in section.splitlines() if HOSTED + route + ")" in line)
+            self.assertIn(HOSTED + route.replace(".csv", ".html") + ")", line)
+            for value in (route, window, csv_pin, atlas_pin):
+                self.assertIn(value, receipt)
+        for expected in (
+            "5dc0716d192f510ea805634a96c10267d0a062a3", "48163370402",
+            "48175077830/job/147862834247", "16222744561", "7534411008",
+            "d62eca3f3ffdebbb2cf305c2a9378ed221a57db391f81c6e79d86d4797d548a4",
+            "d93931280b6539cb535881a192126ba3bcfb94096e680b872897be15f29fa7b8",
+            "32/32 served assets", "nine no-JavaScript keyboard downloads",
+            "144 screenshot hashes", "240 scenarios", "not a continuous availability or freshness guarantee",
+            "not independently authenticated",
         ):
             self.assertIn(expected, receipt)
 
