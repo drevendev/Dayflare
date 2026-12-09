@@ -31,7 +31,9 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          DEC03_WEEKDAY_MANIFEST_SHA256, DEC03_WEEKDAY_ROUTE, DEC03_WEEKDAY_SHA256,
                                          DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256, DEC03_WEEKDAY_RECEIPT,
                                          WEEKDAY_CSV_MANIFEST_SHA256, WEEKDAY_CSV_ROOT_SHA256,
-                                         WEEKDAY_CSV_RECEIPT, WEEKDAY_CSV_PINS, _type)
+                                         WEEKDAY_CSV_RECEIPT, WEEKDAY_CSV_PINS, _type,
+                                         ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256,
+                                         ONE_REQUEST_RECEIPT, ONE_REQUEST_ROUTE, ONE_REQUEST_SHA256)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -427,6 +429,35 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed['auxiliary_weekday_csv_exports'] = copy.deepcopy(WEEKDAY_CSV_RECEIPT)
         with self.assertRaisesRegex(VerificationError, 'Unexpected weekday CSV receipt'):
             validate_niche_inventory(changed, DEC03_WEEKDAY_MANIFEST_SHA256)
+
+        # #441 adds exactly one CSV and changes only the landing hash.
+        one = copy.deepcopy(published)
+        one['files_sha256'][ONE_REQUEST_ROUTE] = ONE_REQUEST_SHA256
+        one['files_sha256']['index.html'] = ONE_REQUEST_ROOT_SHA256
+        one['auxiliary_one_request_csv_export'] = copy.deepcopy(ONE_REQUEST_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(one, ONE_REQUEST_MANIFEST_SHA256)), 34)
+        for invalid, wrong_pin in ((one, WEEKDAY_CSV_MANIFEST_SHA256),
+                                   (published, ONE_REQUEST_MANIFEST_SHA256), (one, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for path in (ONE_REQUEST_ROUTE, SIGNAL_ROUTE, 'index.html', *WEEKDAY_CSV_PINS):
+            for missing in (True, False):
+                changed = copy.deepcopy(one)
+                if missing:
+                    del changed['files_sha256'][path]
+                else:
+                    changed['files_sha256'][path] = '0' * 64
+                with self.subTest(path=path, missing=missing), self.assertRaises(VerificationError):
+                    validate_niche_inventory(changed, ONE_REQUEST_MANIFEST_SHA256)
+        for field in ONE_REQUEST_RECEIPT:
+            changed = copy.deepcopy(one)
+            changed['auxiliary_one_request_csv_export'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaises(VerificationError):
+                validate_niche_inventory(changed, ONE_REQUEST_MANIFEST_SHA256)
+        changed = copy.deepcopy(published)
+        changed['auxiliary_one_request_csv_export'] = copy.deepcopy(ONE_REQUEST_RECEIPT)
+        with self.assertRaisesRegex(VerificationError, 'Unexpected one-request CSV receipt'):
+            validate_niche_inventory(changed, WEEKDAY_CSV_MANIFEST_SHA256)
 
     def test_weekday_csv_content_type(self):
         for mime in ('text/csv; charset=utf-8', 'application/csv', 'application/octet-stream'):
