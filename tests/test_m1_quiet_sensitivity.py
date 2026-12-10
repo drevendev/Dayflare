@@ -98,6 +98,40 @@ class QuietSensitivityTests(unittest.TestCase):
         self.assertNotIn('href="#quiet-', quiet.render(report))
         self.assertNotIn('id="quiet-detail-', quiet.render(report))
 
+    def test_dec03_cli_exact_window_and_hosted_evidence(self):
+        chunks = []
+        for key in sorted(source.IDS):
+            title = "Синтетическая тема" if "-ru-" in key else "Synthetic title"
+            chunks.append(f'<h3 id="heading-{key}">{title}</h3>')
+            for i in range(35):
+                day = (source.DEC03_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>20</td></tr>')
+        raw = "".join(chunks).encode("utf-8")
+        with patch.object(source, "DEC03_PIN", sha256(raw).hexdigest()):
+            report = quiet.build(raw, "dec03")
+            self.assertEqual((report["observation_start"], report["observation_end"]),
+                             ("2026-10-30", "2026-12-03"))
+            self.assertEqual(report["daily_observations"], 350)
+            self.assertEqual({row["id"] for row in report["rows"]}, source.IDS)
+            self.assertTrue(all(row["weeks"] == [140]*5 for row in report["rows"]))
+            self.assertTrue(all(p["eligible"] == 10 and p["quiet"] == 0 and not p["matches"]
+                                for p in report["profiles"]))
+            html = quiet.render(report)
+            for key in source.IDS:
+                self.assertIn(source.DEC03_ROUTE + "#" + key, html)
+            self.assertNotIn("Retained source archive", html)
+            for args, expected in (([], json.dumps(report, ensure_ascii=False, indent=2)),
+                                   (["--html"], html)):
+                with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec03", *args]), \
+                     patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                     patch("sys.stdout", StringIO()) as output:
+                    quiet.main()
+                    self.assertEqual(output.getvalue(), expected + "\n")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw + b"\n", "dec03")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw, "dec1-signal")
+
     def test_dec06_real_weekly_projection(self):
         # Calculation regression from the retained Dec 6 daily tables, not new retrieval.
         weeks = [[546,571,618,477,629], [1510,1615,1384,1358,1453],
