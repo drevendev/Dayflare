@@ -88,11 +88,12 @@ def verify_positive_links(browser, origin, width, digest, screenshots):
             foreign.append(route.request.url)
             route.abort()
     context.route("**/*", local_only)
-    page = context.new_page()
-    page.set_default_timeout(10000)
     url = origin + "/synthetic-positive.html"
     try:
         for index, edition in enumerate(("en", "ru")):
+            # A fresh document avoids same-document hash removal and stale tab focus.
+            page = context.new_page()
+            page.set_default_timeout(10000)
             response = page.goto(url, wait_until="load")
             assert response.status == 200 and sha256(response.body()).hexdigest() == digest
             assert "SYNTHETIC TEST FIXTURE" in page.locator("h1").inner_text()
@@ -129,6 +130,7 @@ def verify_positive_links(browser, origin, width, digest, screenshots):
             path = OUT / f"{width}-synthetic-{edition}-target.png"
             page.screenshot(path=str(path))
             screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
+            page.close()
         assert not foreign, foreign
     finally:
         context.close()
