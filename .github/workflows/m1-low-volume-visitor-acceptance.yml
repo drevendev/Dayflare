@@ -56,3 +56,16 @@ jobs:
             artifacts/Dayflare/browser/
           if-no-files-found: error
           retention-days: 30
+      - name: Replay exact Dec 6 weekday report and verify native HTTP Chromium
+        run: |
+          reader=artifacts/Dayflare/edition/index.html
+          printf '%s  %s\n' 940555867a024d0fdbf80fc462c4e378f09bbef36e18b39a6bb9d3d072c5ad0b "$reader" | sha256sum --check
+          timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_weekday_reader.py "$reader" --panel dec06-low-volume
+      - name: Retain verified Dec 6 weekday report and browser evidence (not deployed)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-dec06-weekday-reader-browser-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: artifacts/m1-dec06-weekday-reader-browser/
+          if-no-files-found: error
+          retention-days: 7
