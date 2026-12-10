@@ -63,20 +63,41 @@ def render(report):
     matched_titles = {key for p in report["profiles"] for key in p["matches"]}
     from .m1_weekday_sensitivity import DEC06_SOURCE
     artifact_only = report["source"] == DEC06_SOURCE
+    rows_by_id = {row["id"]: row for row in report["rows"]}
+    if not matched_titles <= rows_by_id.keys():
+        raise ValueError("unknown matching title identity")
+
+    def title_label(row):
+        return ('<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])
+                +'</span> · '+row["id"].split('-')[1].upper())
+
     def title_cell(row):
-        label = ('<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])
-                 +'</span> · '+row["id"].split('-')[1].upper())
+        label = title_label(row)
         if artifact_only:
             return label
         return '<a href="'+source+'#'+escape(row["id"], quote=True)+'">'+label+'</a>'
-    rows = ''.join('<tr><th scope="row">'+title_cell(row)+'</th>'
+
+    def row_start(row):
+        if row["id"] in matched_titles:
+            return '<tr id="quiet-'+escape(row["id"], quote=True)+'" tabindex="-1">'
+        return '<tr>'
+
+    def match_cell(profile):
+        matches = profile["matches"]
+        if not matches:
+            return "0"
+        links = [('<a href="#quiet-'+escape(key, quote=True)+'">'+title_label(rows_by_id[key])+'</a>')
+                 for key in matches]
+        return str(len(matches))+': '+', '.join(links)
+
+    rows = ''.join(row_start(row)+'<th scope="row">'+title_cell(row)+'</th>'
                    +''.join(f'<td>{n:,}</td>' for n in row["weeks"])+'</tr>' for row in report["rows"])
     artifact_note = ('<p><a href="'+source+'">Retained source archive</a> (GitHub sign-in may be required). '
                      'Extract edition/index.html to inspect the exact daily tables. This edition is not asserted to be published.</p>'
                      if artifact_only else '')
     profiles = ''.join(f'<tr><td>{p["floor_each_earlier_week"]}</td><td>{p["quiet_max_fraction"]}</td>'
                        f'<td>{p["recovery_min_fraction"]}</td><td>{p["eligible"]}</td><td>{p["quiet"]}</td>'
-                       f'<td>{len(p["matches"])}</td></tr>' for p in report["profiles"])
+                       f'<td>{match_cell(p)}</td></tr>' for p in report["profiles"])
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Dayflare · Quiet and recovery sensitivity</title><style>body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
             'main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}'
