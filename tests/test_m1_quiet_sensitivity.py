@@ -1,4 +1,8 @@
 import unittest
+from datetime import timedelta
+from hashlib import sha256
+from unittest.mock import patch
+from tools import m1_weekday_sensitivity as source
 from tools import m1_quiet_sensitivity as quiet
 
 
@@ -68,6 +72,46 @@ class QuietSensitivityTests(unittest.TestCase):
         html = quiet.render(report)
         self.assertIn("0 of 12 experimental profiles found a match.", html)
         self.assertIn("0 of 2 selected title histories matched at least one profile.", html)
+
+    def test_dec06_real_weekly_projection(self):
+        # Calculation regression from the retained Dec 6 daily tables, not new retrieval.
+        weeks = [[546,571,618,477,629], [1510,1615,1384,1358,1453],
+                 [296,279,299,275,305], [283,226,262,202,213], [240,276,228,254,227],
+                 [70,58,49,50,38], [81,70,71,42,67], [9,17,18,13,16],
+                 [61,51,80,70,71], [244,264,262,232,300]]
+        profiles = quiet.summarize([{"id": str(i), "weeks": w} for i, w in enumerate(weeks)])
+        self.assertEqual([p["eligible"] for p in profiles], [9]*6 + [6]*6)
+        self.assertTrue(all(p["quiet"] == 0 and not p["matches"] for p in profiles))
+
+    def test_dec06_cli_and_artifact_source_link(self):
+        chunks = []
+        for key in sorted(source.DEC06_IDS):
+            chunks.append(f'<h3 id="heading-{key}">Synthetic title</h3>')
+            for i in range(35):
+                day = (source.DEC06_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>1</td></tr>')
+        raw = "".join(chunks).encode()
+        with patch.object(source, "DEC06_PIN", sha256(raw).hexdigest()):
+            report = quiet.build(raw, "dec06-low-volume")
+            html = quiet.render(report)
+            self.assertEqual(report["daily_observations"], 350)
+            self.assertEqual(report["observation_end"], "2026-12-06")
+            self.assertIn('href="'+source.DEC06_SOURCE+'"', html)
+            self.assertNotIn(source.DEC06_SOURCE+"#", html)
+            self.assertIn("Extract edition/index.html", html)
+            self.assertIn("not asserted to be published", html)
+            with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec06-low-volume", "--html"]), \
+                 patch.object(quiet.Path, "read_bytes", return_value=raw), patch("builtins.print") as output:
+                quiet.main()
+                output.assert_called_once_with(html)
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw)
+        with patch.object(source, "DEC06_PIN", sha256(raw).hexdigest()), \
+             patch("sys.argv", ["quiet", "reader.html", "--panel", "dec06-low-volume"]), \
+             patch.object(quiet.Path, "read_bytes", return_value=b"wrong"):
+            with self.assertRaises(SystemExit) as exc:
+                quiet.main()
+            self.assertEqual(exc.exception.code, 2)
 
 
 if __name__ == "__main__":
