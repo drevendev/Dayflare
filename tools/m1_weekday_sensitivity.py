@@ -90,7 +90,7 @@ def extract(raw, panel='nov28'):
         if len(titles) != 1:
             raise ValueError('missing or ambiguous title heading')
         row = {'id': key, 'title': unescape(titles[0]), **diagnose(daily, start)}
-        if panel in ('dec1-signal', 'dec03'):
+        if panel in ('dec1-signal', 'dec03', 'dec06-low-volume'):
             weeks = [sum(daily[i:i+7]) for i in range(0, 35, 7)]
             row['latest_views'] = weeks[-1]
             row['prior_median_exact'] = str(weeks[-1] - deltas(weeks)[0])
@@ -106,6 +106,10 @@ def render(report):
         if value.denominator == 1:
             return str(value)
         return ('-' if value < 0 else '') + str(abs(value.numerator) // 2) + '.5'
+    artifact_only = report['source'] == DEC06_SOURCE
+    archive_note = (f'<p><a href="{DEC06_SOURCE}">Retained source archive</a> (GitHub sign-in may be required). '
+                    'Extract edition/index.html to inspect the exact daily tables. This edition is not asserted to be published.</p>'
+                    if artifact_only else '')
     cards = []
     for row in sorted(report['rows'], key=lambda r: not (r['median']['direction_sensitive'] or r['adjacent']['direction_sensitive'])):
         fields = []
@@ -120,9 +124,11 @@ def render(report):
         if 'latest_views' in row:
             volume = (f'<p>Latest complete week: {row["latest_views"]:,} requests; '
                       f'prior four-week median: {fmt(row["prior_median_exact"])} requests.</p>')
+        history_link = ('' if artifact_only else
+                        f'<p><a href="{report["source"]}#{row["id"]}">Inspect exact seven-day history</a></p>')
         cards.append(f'<section><h2><span lang="{edition}">{title_text}</span> · {edition.upper()}</h2>{volume}<dl>{"".join(fields)}</dl>'
                      f'<table><caption>Six-day deltas by omitted UTC weekday</caption><thead><tr><th scope="col">Omit</th><th scope="col">Median</th><th scope="col">Prior</th></tr></thead><tbody>{details}</tbody></table>'
-                     f'<p><a href="{report["source"]}#{row["id"]}">Inspect exact seven-day history</a></p></section>')
+                     f'{history_link}</section>')
     m, a = (sum(r[k]['direction_sensitive'] for r in report['rows']) for k in ('median', 'adjacent'))
     start, end = (date.fromisoformat(report[k]) for k in ('observation_start', 'observation_end'))
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
@@ -133,7 +139,7 @@ def render(report):
             f'<h1>Does one weekday change the direction?</h1><p>{window} UTC · ten selected EN/RU title histories · dated historical diagnostic.</p>'
             f'<p><strong>{m}/{count} median directions; {a}/{count} adjacent-week directions change.</strong></p>'
             '<p>Remove the same weekday from all five weeks. Compare six-day totals only with other six-day totals. The seven-day atlas metrics remain canonical. Zero is a distinct direction. These are pageview requests, not people; the test is not a confidence interval, seasonal control, causal explanation or lifecycle label.</p>'
-            + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
+            + archive_note + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
 
 
 def render_csv(report):
@@ -169,7 +175,7 @@ def main():
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument('--html', action='store_true')
     formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as UTF-8 CSV')
-    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03'), default='nov28')
+    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03', 'dec06-low-volume'), default='nov28')
     args = parser.parse_args()
     try:
         result = extract(args.reader.read_bytes(), args.panel)
