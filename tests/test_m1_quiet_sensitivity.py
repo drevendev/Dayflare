@@ -75,6 +75,29 @@ class QuietSensitivityTests(unittest.TestCase):
         self.assertIn("0 of 12 experimental profiles found a match.", html)
         self.assertIn("0 of 2 selected title histories matched at least one profile.", html)
 
+    def test_matching_profile_links_exact_title_rows_without_artifact_fragments(self):
+        rows = [{"id": "detail-en-wikipedia-42", "title": "Same & title", "weeks": [100,100,30,30,100]},
+                {"id": "detail-ru-wikipedia-42", "title": "Same & title", "weeks": [100,100,30,30,100]},
+                {"id": "detail-en-wikipedia-43", "title": "Steady", "weeks": [100]*5}]
+        report = {"source": source.DEC06_SOURCE, "source_html_sha256": "a"*64,
+                  "observation_start": "2026-11-02", "observation_end": "2026-12-06",
+                  "title_histories": 3, "daily_observations": 105, "rows": rows,
+                  "profiles": quiet.summarize(rows)}
+        html = quiet.render(report)
+        for key in ("detail-en-wikipedia-42", "detail-ru-wikipedia-42"):
+            self.assertEqual(html.count('id="quiet-'+key+'" tabindex="-1"'), 1)
+            self.assertEqual(html.count('href="#quiet-'+key+'"'), 8)
+        self.assertIn('<a href="#quiet-detail-ru-wikipedia-42"><span lang="ru">Same &amp; title</span> · RU</a>', html)
+        self.assertNotIn('href="#quiet-detail-en-wikipedia-43"', html)
+        self.assertNotIn(source.DEC06_SOURCE+"#", html)
+        self.assertEqual(html, quiet.render(report))
+        report["profiles"][0]["matches"] = ["unknown"]
+        with self.assertRaisesRegex(ValueError, "unknown matching title identity"):
+            quiet.render(report)
+        report["profiles"] = quiet.summarize([{**row, "weeks": [100]*5} for row in rows])
+        self.assertNotIn('href="#quiet-', quiet.render(report))
+        self.assertNotIn('id="quiet-detail-', quiet.render(report))
+
     def test_dec06_real_weekly_projection(self):
         # Calculation regression from the retained Dec 6 daily tables, not new retrieval.
         weeks = [[546,571,618,477,629], [1510,1615,1384,1358,1453],
