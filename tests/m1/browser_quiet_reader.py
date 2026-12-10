@@ -1,9 +1,11 @@
 """Replay a pinned historical quiet/recovery diagnostic; local HTTP, no deployment."""
 import argparse
+import csv
 from fractions import Fraction
 from functools import partial
 from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
@@ -72,6 +74,40 @@ def verify_json(report, panel="dec1-signal"):
         assert p["eligible"] == (10 if floor == 20 else high_floor_count)
         assert p["quiet"] == 0 and p["matches"] == []
     return rows, profiles
+
+
+def verify_explained_csv(raw, report):
+    metadata = ("method", "source", "source_html_sha256", "observation_start", "observation_end", "scope")
+    margin_fields = ("earlier_activity_margin_requests", "quiet_ceiling_margin_requests",
+                     "strict_increase_margin_requests", "recovery_floor_margin_requests")
+    names = ("earlier_activity", "quiet_ceiling", "strict_increase", "recovery_floor")
+    columns = [*metadata, "local_title_id", *(f"week{i}" for i in range(1, 6)),
+               "floor_each_earlier_week", "quiet_max_fraction", "recovery_min_fraction", "matched",
+               *margin_fields, "failed_constraints"]
+    reader = csv.DictReader(StringIO(raw.decode("utf-8")))
+    assert reader.fieldnames == columns
+    records = list(reader)
+    expected = []
+    for row in report["rows"]:
+        a, b, c, d, e = row["weeks"]
+        peak = max(c, d)
+        for profile in report["profiles"]:
+            floor = profile["floor_each_earlier_week"]
+            q = int(Fraction(profile["quiet_max_fraction"]) * 4)
+            r = int(Fraction(profile["recovery_min_fraction"]) * 4)
+            # Independent integer-scaled oracle (eight times each exact margin).
+            scaled = (8 * (min(a, b) - floor), (a + b) * q - 8 * peak,
+                      8 * (e - peak), 8 * e - (a + b) * r)
+            failed = [name for i, (name, value) in enumerate(zip(names, scaled))
+                      if value < 0 or (i == 2 and value == 0)]
+            matched = row["id"] in profile["matches"]
+            assert matched == (not failed)
+            values = [*(report[key] for key in metadata), row["id"], *row["weeks"], floor,
+                      profile["quiet_max_fraction"], profile["recovery_min_fraction"], int(matched),
+                      *(Fraction(value, 8) for value in scaled), "|".join(failed)]
+            expected.append(dict(zip(columns, map(str, values))))
+    assert len(records) == len(expected) == 120
+    assert records == expected
 
 
 def cli(source, *args, panel="dec1-signal"):
@@ -175,7 +211,8 @@ def main():
     assert sha256(raw).hexdigest() == pin
     out.mkdir(parents=True, exist_ok=True)
     outputs = {}
-    for name, options in (("quiet.json", ()), ("quiet.html", ("--html",))):
+    for name, options in (("quiet.json", ()), ("quiet.html", ("--html",)),
+                          ("quiet-explained.csv", ("--explained-csv",))):
         command = cli(source, *options, panel=panel)
         result = subprocess.check_output(command, cwd=ROOT, timeout=20)
         assert result == subprocess.check_output(command, cwd=ROOT, timeout=20)
@@ -186,13 +223,19 @@ def main():
         assert positive == synthetic_positive_fixture()
         (out / "synthetic-positive.html").write_bytes(positive)
         outputs["synthetic-positive.html"] = sha256(positive).hexdigest()
-    rows, profiles = verify_json(json.loads((out / "quiet.json").read_bytes()), panel)
+    report = json.loads((out / "quiet.json").read_bytes())
+    rows, profiles = verify_json(report, panel)
+    verify_explained_csv((out / "quiet-explained.csv").read_bytes(), report)
     with TemporaryDirectory() as scratch:
         changed = Path(scratch) / "tampered.html"
         changed.write_bytes(raw + b"\n")
-        rejection = subprocess.run(cli(changed, panel=panel), cwd=ROOT, capture_output=True, timeout=20)
-        assert rejection.returncode == 2 and not rejection.stdout
-        assert b"SHA-256 mismatch" in rejection.stderr
+        for options in ((), ("--explained-csv",)):
+            rejection = subprocess.run(cli(changed, *options, panel=panel), cwd=ROOT, capture_output=True, timeout=20)
+            assert rejection.returncode == 2 and not rejection.stdout
+            assert b"SHA-256 mismatch" in rejection.stderr
+    incompatible = subprocess.run(cli(source, "--html", "--explained-csv", panel=panel),
+                                  cwd=ROOT, capture_output=True, timeout=20)
+    assert incompatible.returncode == 2 and not incompatible.stdout
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(out)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -280,7 +323,8 @@ def main():
     receipt = {"scope": "immutable Git input, local HTTP Chromium, no deployment",
                "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
                "histories": 10, "observations": 350, "weekly_totals": 50,
-               "experimental_profiles": 12, "matched_profiles": 0}
+               "experimental_profiles": 12, "matched_profiles": 0,
+               "explained_csv_rows": 120}
     if panel == "dec1-signal":
         receipt["synthetic_positive"] = {"histories": 3, "matched_histories": 2,
                                          "matched_profiles": 8, "internal_links": 16,
@@ -289,7 +333,7 @@ def main():
         receipt["panel"] = panel
         receipt["observation_window"] = list(dates)
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print("PASS pinned quiet diagnostic: deterministic CLI JSON/HTML, 50 weekly totals, 12 profiles, tamper rejection, 320/390/1280 no-JS keyboard and tables"
+    print("PASS pinned quiet diagnostic: deterministic CLI JSON/HTML/CSV, 120 exact CSV rows, 50 weekly totals, 12 profiles, tamper rejection, 320/390/1280 no-JS keyboard and tables"
           + ("; synthetic positive EN/RU fragment focus" if panel == "dec1-signal" else "; separate Dec 3 panel"))
 
 
