@@ -122,7 +122,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
     parser.add_argument("--html", action="store_true")
-    parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume"), default="dec1-signal")
+    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume"), default="dec1-signal")
     args = parser.parse_args()
     try:
         report = build(args.reader.read_bytes(), args.panel)

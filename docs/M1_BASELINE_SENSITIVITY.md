@@ -113,3 +113,24 @@ minimum-volume threshold, statistical significance, seasonal model or lifecycle 
 The sample is selected, not representative, and no new provider observations are made.
 Default November 28 CLI behavior and existing dated publication remain unchanged.
 The new diagnostic is local output; hosted/browser acceptance and publication are separate.
+
+## Separate quiet/recovery diagnostic (3 December atlas)
+
+Save the exact [Git-retained Dec 3 reader](https://raw.githubusercontent.com/drevendev/Dayflare/754f92338cf12ceb32438a60963ba25beec6682b/dayflare-10-2026-12-03.html) as `dec03.html`.
+From the repository root:
+
+```sh
+python -m tools.m1_quiet_sensitivity dec03.html --panel dec03 > dec03-quiet.json
+python -m tools.m1_quiet_sensitivity dec03.html --panel dec03 --html > dec03-quiet.html
+python -m unittest discover -s tests -p 'test_m1_quiet_sensitivity.py' -v
+```
+
+Open the HTML locally. The source pin, ten local identities and all 35 UTC days
+(30 October–3 December 2026) must match. Independent replay of the retained
+350 counts yielded 50 weekly totals: all ten histories meet both experimental
+earlier-week floors, but none meet the quiet gate in any of the twelve profiles.
+Thus none match the recovery gate. This is a separate dated observation window,
+not independent evidence from overlapping same-cohort snapshots, not a population
+estimate and not proof that returns never occur. No threshold is validated.
+The report links to the original public title histories, but the diagnostic itself
+is local output, not a newly published Pages route.

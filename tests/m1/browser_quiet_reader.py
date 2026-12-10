@@ -1,4 +1,5 @@
 """Replay a pinned historical quiet/recovery diagnostic; local HTTP, no deployment."""
+import argparse
 from fractions import Fraction
 from functools import partial
 from hashlib import sha256
@@ -28,16 +29,39 @@ ORACLE = {
     "ru-2214990": [56, 49, 55, 62, 73],
 }
 
+# Independent integer extraction from immutable Dec 3 reader blob
+# 936ba2f16cde0a6a24e2be33531d54e7c886a6cd, 350 dated observations.
+DEC03_ORACLE = {
+    "en-23579": [3425, 3434, 3429, 3084, 3291],
+    "en-333987": [8750, 8499, 8621, 8334, 9221],
+    "en-48193": [3580, 3755, 3812, 3564, 3914],
+    "en-6644": [3596, 3384, 3217, 3493, 5915],
+    "en-7239234": [2226, 2851, 2616, 2257, 2280],
+    "ru-1016844": [231, 264, 226, 280, 244],
+    "ru-149670": [546, 521, 502, 593, 645],
+    "ru-36225": [6996, 5336, 4989, 5317, 6055],
+    "ru-7817": [791, 959, 926, 783, 891],
+    "ru-83471": [464, 465, 449, 411, 593],
+}
+PANELS = {
+    "dec1-signal": (PIN, ROUTE, OUT, ORACLE, ("2026-10-28", "2026-12-01"), 6),
+    "dec03": ("9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
+              "https://drevendev.github.io/Dayflare/dayflare-10-2026-12-03.html",
+              ROOT / "artifacts/m1-dec03-quiet-reader-browser", DEC03_ORACLE,
+              ("2026-10-30", "2026-12-03"), 10),
+}
 
-def verify_json(report):
+
+def verify_json(report, panel="dec1-signal"):
+    pin, route, _, oracle, dates, high_floor_count = PANELS[panel]
     assert report["method"] == "quiet-recovery-sensitivity-v1"
-    assert report["source_html_sha256"] == PIN and report["source"] == ROUTE
-    assert (report["observation_start"], report["observation_end"]) == ("2026-10-28", "2026-12-01")
+    assert report["source_html_sha256"] == pin and report["source"] == route
+    assert (report["observation_start"], report["observation_end"]) == dates
     assert (report["title_histories"], report["daily_observations"]) == (10, 350)
     rows = report["rows"]
     assert len(rows) == 10
     assert {row["id"]: row["weeks"] for row in rows} == {
-        "detail-" + key.replace("-", "-wikipedia-"): value for key, value in ORACLE.items()
+        "detail-" + key.replace("-", "-wikipedia-"): value for key, value in oracle.items()
     }
     profiles = report["profiles"]
     assert len(profiles) == 12
@@ -45,13 +69,14 @@ def verify_json(report):
                                                     for q in (1, 2, 3) for r in (3, 4))):
         assert (p["floor_each_earlier_week"], Fraction(p["quiet_max_fraction"]),
                 Fraction(p["recovery_min_fraction"])) == (floor, Fraction(q, 4), Fraction(r, 4))
-        assert p["eligible"] == (10 if floor == 20 else 6)
+        assert p["eligible"] == (10 if floor == 20 else high_floor_count)
         assert p["quiet"] == 0 and p["matches"] == []
     return rows, profiles
 
 
-def cli(source, *args):
-    return [sys.executable, "-m", "tools.m1_quiet_sensitivity", str(source), *args]
+def cli(source, *args, panel="dec1-signal"):
+    options = () if panel == "dec1-signal" else ("--panel", panel)
+    return [sys.executable, "-m", "tools.m1_quiet_sensitivity", str(source), *options, *args]
 
 
 def synthetic_positive_fixture():
@@ -139,29 +164,36 @@ def verify_positive_links(browser, origin, width, digest, screenshots):
 def main():
     from playwright.sync_api import sync_playwright
 
-    source = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--panel", choices=tuple(PANELS), default="dec1-signal")
+    args = parser.parse_args()
+    panel = args.panel
+    pin, route, out, _, dates, _ = PANELS[panel]
+    source = args.source.resolve()
     raw = source.read_bytes()
-    assert sha256(raw).hexdigest() == PIN
-    OUT.mkdir(parents=True, exist_ok=True)
+    assert sha256(raw).hexdigest() == pin
+    out.mkdir(parents=True, exist_ok=True)
     outputs = {}
     for name, options in (("quiet.json", ()), ("quiet.html", ("--html",))):
-        command = cli(source, *options)
+        command = cli(source, *options, panel=panel)
         result = subprocess.check_output(command, cwd=ROOT, timeout=20)
         assert result == subprocess.check_output(command, cwd=ROOT, timeout=20)
-        (OUT / name).write_bytes(result)
+        (out / name).write_bytes(result)
         outputs[name] = sha256(result).hexdigest()
-    positive = synthetic_positive_fixture()
-    assert positive == synthetic_positive_fixture()
-    (OUT / "synthetic-positive.html").write_bytes(positive)
-    outputs["synthetic-positive.html"] = sha256(positive).hexdigest()
-    rows, profiles = verify_json(json.loads((OUT / "quiet.json").read_bytes()))
+    if panel == "dec1-signal":
+        positive = synthetic_positive_fixture()
+        assert positive == synthetic_positive_fixture()
+        (out / "synthetic-positive.html").write_bytes(positive)
+        outputs["synthetic-positive.html"] = sha256(positive).hexdigest()
+    rows, profiles = verify_json(json.loads((out / "quiet.json").read_bytes()), panel)
     with TemporaryDirectory() as scratch:
         changed = Path(scratch) / "tampered.html"
         changed.write_bytes(raw + b"\n")
-        rejection = subprocess.run(cli(changed), cwd=ROOT, capture_output=True, timeout=20)
-        assert rejection.returncode != 0 and not rejection.stdout
+        rejection = subprocess.run(cli(changed, panel=panel), cwd=ROOT, capture_output=True, timeout=20)
+        assert rejection.returncode == 2 and not rejection.stdout
         assert b"SHA-256 mismatch" in rejection.stderr
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(OUT)))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(out)))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     origin = f"http://127.0.0.1:{server.server_port}"
@@ -187,6 +219,7 @@ def main():
                 assert page.locator("h1").count() == 1
                 assert "Hypothetical profiles only" in page.locator("main").inner_text()
                 assert "Historical, not live." in page.locator("main").inner_text()
+                assert f"{dates[0]} – {dates[1]} UTC" in page.locator("main").inner_text()
                 outcome = page.locator("#quiet-outcome")
                 assert outcome.count() == 1 and outcome.is_visible()
                 assert outcome.inner_text() == ("0 of 12 experimental profiles found a match. "
@@ -205,7 +238,7 @@ def main():
                 assert table.count() == 10
                 for i, row in enumerate(rows):
                     tr = table.nth(i)
-                    assert tr.locator("th a").get_attribute("href") == ROUTE + "#" + row["id"]
+                    assert tr.locator("th a").get_attribute("href") == route + "#" + row["id"]
                     title = tr.locator("th a span")
                     assert title.get_attribute("lang") == row["id"].split("-")[1]
                     assert title.inner_text() == row["title"]
@@ -215,7 +248,7 @@ def main():
                         e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth + 1)
                     && [...document.querySelectorAll('.scroll')].every(e => getComputedStyle(e).overflowX === 'auto')""")
                 def shot(label):
-                    path = OUT / f"{width}-{label}.png"
+                    path = out / f"{width}-{label}.png"
                     page.screenshot(path=str(path))
                     screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
                 shot("overview")
@@ -229,7 +262,7 @@ def main():
                 for i, row in enumerate(rows):
                     page.keyboard.press("Tab")
                     focus = page.locator(":focus")
-                    assert focus.get_attribute("href") == ROUTE + "#" + row["id"]
+                    assert focus.get_attribute("href") == route + "#" + row["id"]
                     assert focus.evaluate("e => getComputedStyle(e).outlineStyle !== 'none'")
                     if i == 0:
                         shot("first-history-focus")
@@ -237,21 +270,27 @@ def main():
                 assert page.locator(":focus").get_attribute("href") == "https://github.com/drevendev/Dayflare"
                 assert not foreign, foreign
                 context.close()
-                verify_positive_links(browser, origin, width, outputs["synthetic-positive.html"], screenshots)
+                if panel == "dec1-signal":
+                    verify_positive_links(browser, origin, width, outputs["synthetic-positive.html"], screenshots)
             browser.close()
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
     receipt = {"scope": "immutable Git input, local HTTP Chromium, no deployment",
-               "source_sha256": PIN, "outputs": outputs, "screenshots": screenshots,
+               "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
                "histories": 10, "observations": 350, "weekly_totals": 50,
-               "experimental_profiles": 12, "matched_profiles": 0,
-               "synthetic_positive": {"histories": 3, "matched_histories": 2,
-                                      "matched_profiles": 8, "internal_links": 16,
-                                      "keyboard_fragment_focus": [320, 390, 1280]}}
-    (OUT / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print("PASS pinned quiet diagnostic: deterministic CLI JSON/HTML, 50 weekly totals, 12 profiles, tamper rejection, 320/390/1280 no-JS keyboard and tables; synthetic positive EN/RU fragment focus")
+               "experimental_profiles": 12, "matched_profiles": 0}
+    if panel == "dec1-signal":
+        receipt["synthetic_positive"] = {"histories": 3, "matched_histories": 2,
+                                         "matched_profiles": 8, "internal_links": 16,
+                                         "keyboard_fragment_focus": [320, 390, 1280]}
+    else:
+        receipt["panel"] = panel
+        receipt["observation_window"] = list(dates)
+    (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    print("PASS pinned quiet diagnostic: deterministic CLI JSON/HTML, 50 weekly totals, 12 profiles, tamper rejection, 320/390/1280 no-JS keyboard and tables"
+          + ("; synthetic positive EN/RU fragment focus" if panel == "dec1-signal" else "; separate Dec 3 panel"))
 
 
 if __name__ == "__main__":
