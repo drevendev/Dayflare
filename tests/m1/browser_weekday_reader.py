@@ -91,6 +91,31 @@ DEC03_VOLUMES = {
     "ru-7817": (891,1717),
     "ru-83471": (593,913),
 }
+# Independent doubled-integer replay of all 350 dates from the exact #444
+# accepted visitor HTML (SHA-256 940555867a024d0fdbf80fc462c4e378f09bbef36e18b39a6bb9d3d072c5ad0b).
+# Original followed by Monday–Sunday; a zero is a measured direction, not missing.
+DEC06_ORACLE = {
+    "en-15132961": [(141,304),(133,282),(70,220),(129,242),(135,262),(103,258),(160,264),(116,296)],
+    "en-16824": [(12,190),(77,240),(190,392),(-12,136),(96,238),(-394,-256),(42,146),(53,244)],
+    "en-506305": [(35,60),(28,68),(49,48),(8,42),(24,32),(56,72),(41,58),(7,40)],
+    "en-703971": [(-62,22),(-58,10),(-44,18),(-54,22),(-58,24),(-50,2),(-61,36),(-45,20)],
+    "en-949096": [(-40,-54),(-26,-36),(-24,-56),(-40,-52),(-45,-62),(-44,-44),(-28,-30),(-35,-44)],
+    "ru-126535": [(-32,-24),(-26,-18),(-33,-32),(-35,-18),(-25,-20),(-29,-18),(-34,-22),(-17,-16)],
+    "ru-1360495": [(-7,50),(7,46),(1,48),(-33,24),(-3,40),(-16,38),(7,58),(-5,46)],
+    "ru-1979770": [(2,6),(8,10),(0,4),(6,8),(-1,2),(-2,0),(4,8),(3,4)],
+    "ru-3733588": [(11,2),(13,4),(13,6),(12,2),(18,14),(4,0),(21,12),(-15,-26)],
+    "ru-71037": [(94,136),(81,102),(120,156),(96,134),(94,108),(92,130),(67,94),(43,92)],
+}
+DEC06_VOLUMES = {
+    "en-15132961": (629,1117), "en-16824": (1453,2894),
+    "en-506305": (305,575), "en-703971": (213,488), "en-949096": (227,494),
+    "ru-126535": (38,108), "ru-1360495": (67,141), "ru-1979770": (16,30),
+    "ru-3733588": (71,131), "ru-71037": (300,506),
+}
+DEC06_REPORT_PINS = {
+    "weekday.html": "8cac9e17c9dfb86f2831f2b12c0e723397b000ec960a30f805266be71de0cb87",
+    "weekday.csv": "4c0cb061ef43c005f8e6282cd57e6b42696bbb57893633f0abc6e0c373560349",
+}
 LEGACY_HTML_PIN = "f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e"
 PANELS = {
     "nov28": (PIN, ROUTE, OUT, WEEKDAYS, ORACLE, ("2026-10-25", "2026-11-28"), (3, 2), {}),
@@ -107,6 +132,13 @@ PANELS = {
         ROOT / "artifacts/m1-dec03-weekday-reader-browser",
         ("Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"),
         DEC03_ORACLE, ("2026-10-30", "2026-12-03"), (2, 1), DEC03_VOLUMES,
+    ),
+    "dec06-low-volume": (
+        "940555867a024d0fdbf80fc462c4e378f09bbef36e18b39a6bb9d3d072c5ad0b",
+        "https://github.com/drevendev/Dayflare/actions/runs/48374156717/artifacts/16319675472",
+        ROOT / "artifacts/m1-dec06-weekday-reader-browser",
+        ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
+        DEC06_ORACLE, ("2026-11-02", "2026-12-06"), (4, 3), DEC06_VOLUMES,
     ),
 }
 
@@ -229,6 +261,8 @@ def main():
     verify_csv(csv_payload, report, panel)
     (out / "weekday.csv").write_bytes(csv_payload)
     outputs["weekday.csv"] = sha256(csv_payload).hexdigest()
+    if panel == "dec06-low-volume":
+        assert all(outputs[name] == pin for name, pin in DEC06_REPORT_PINS.items()), outputs
     with TemporaryDirectory() as scratch:
         changed = Path(scratch) / "tampered.html"
         changed.write_bytes(source.read_bytes() + b"\n")
@@ -267,6 +301,13 @@ def main():
                     assert "28 October–1 December 2026 UTC" in page.locator("main").inner_text()
                 elif panel == "dec03":
                     assert "30 October–3 December 2026 UTC" in page.locator("main").inner_text()
+                elif panel == "dec06-low-volume":
+                    assert "2 November–6 December 2026 UTC" in page.locator("main").inner_text()
+                    assert "This edition is not asserted to be published." in page.locator("main").inner_text()
+                    assert "GitHub sign-in may be required" in page.locator("main").inner_text()
+                    archive = page.get_by_role("link", name="Retained source archive", exact=True)
+                    assert archive.count() == 1 and archive.get_attribute("href") == history_route
+                    assert page.locator('a[href*="#detail-"]').count() == 0
                 else:
                     assert "25 October–28 November 2026 UTC" in page.locator("main").inner_text()
                 cards = page.locator("main > section")
@@ -281,7 +322,10 @@ def main():
                     title = heading.locator("span")
                     assert title.get_attribute("lang") == edition
                     assert title.inner_text() == row["title"]
-                    assert card.locator("a").get_attribute("href") == history_route + "#" + row["id"]
+                    if panel == "dec06-low-volume":
+                        assert card.locator("a").count() == 0
+                    else:
+                        assert card.locator("a").get_attribute("href") == history_route + "#" + row["id"]
                     if volumes:
                         volume, median = volumes[row["id"].removeprefix("detail-").replace("-wikipedia-", "-")]
                         expected_median = str(median // 2) + (".5" if median % 2 else "")
@@ -306,16 +350,25 @@ def main():
                     page.screenshot(path=str(path))
                     screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
                 shot("overview")
-                for i, row in enumerate(rows):
+                if panel == "dec06-low-volume":
+                    focus_targets = [history_route]
+                else:
+                    focus_targets = [history_route + "#" + row["id"] for row in rows]
+                for i, target in enumerate(focus_targets):
                     page.keyboard.press("Tab")
                     focus = page.locator(":focus")
-                    assert focus.get_attribute("href") == history_route + "#" + row["id"]
+                    assert focus.get_attribute("href") == target
                     assert focus.evaluate("""e => {
                         const s = getComputedStyle(e);
                         return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2;
                     }""")
                     if i == 0:
                         shot("first-focus")
+                if panel == "dec06-low-volume":
+                    zero_card = cards.filter(has=page.get_by_role("heading", name="Dungeon Crawl (игра) · RU", exact=True))
+                    assert zero_card.count() == 1
+                    zero_card.locator("table").scroll_into_view_if_needed()
+                    shot("low-volume-table")
                 page.keyboard.press("Tab")
                 assert page.locator(":focus").get_attribute("href") == "https://github.com/drevendev/Dayflare"
                 shot("feedback-focus")
@@ -326,7 +379,9 @@ def main():
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
-    receipt = {"scope": "immutable Git input, local HTTP Chromium, no deployment",
+    scope = ("exact retained replay input, local HTTP Chromium, no deployment"
+             if panel == "dec06-low-volume" else "immutable Git input, local HTTP Chromium, no deployment")
+    receipt = {"scope": scope,
                "panel": panel, "observation_start": dates[0], "observation_end": dates[1],
                "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
                "histories": 10, "observations": 350, "omission_pairs": 70,
