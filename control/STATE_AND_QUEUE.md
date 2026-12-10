@@ -58,16 +58,15 @@ those canonical sources. Its proposed acceptance is tracked in #197 / #198.
 | 3 | Independently replay and browser-check new source, then publish a separately reviewed dated edition | #12; native gh-pages release route; retain old URLs and version-bound shares |
 | 4 | Exercise each new published visitor journey on anonymous HTTPS with keyboard, mobile and share restoration; make archive navigation compact and keyboard-accessible on the maintained landing; provide a plain source/feedback link on the maintained landing and future editions | #12; preserve historical assets; HTTP receipt is not browser proof |
 
-The [29 November attributed retention handoff](https://github.com/drevendev/Dayflare/pull/374#issuecomment-7257220386)
-reports separate owner-side backup and checksum readback of both browser ZIPs.
-Independent repository-side durable-copy verification remains outstanding in #12;
-this report is not a publicly retrievable archive or a new browser acceptance.
+The [10 December independent retention readback](https://github.com/drevendev/Dayflare/issues/12#issuecomment-7599287120)
+verifies the two existing owner-side browser ZIPs against the historical pins,
+including exact embedded HTML and all 16 screenshot digests. The #12 readback
+obligation for these two copies is satisfied at that date; this is not a publicly
+retrievable archive, a guarantee of continued retention, or new browser acceptance.
 GitHub artifacts 14979370888 and 15095526200 expired respectively on 9 December
-00:23:51 UTC and 10 December 07:21:04 UTC (2026); both original run artifact listings
-were empty on 10 December. Reconcile retention evidence when an authorized readback
-or shareable receipt is available;
-do not repeat denied transfers or duplicate reported backups. This obligation does
-not block the independent refresh above. #373 implements the baseline sensitivity
+00:23:51 UTC and 10 December 07:21:04 UTC (2026); use the Git-retained HTML and
+source replay routes in README for public recovery. Do not duplicate the backups
+or retry denied transfers. Other #12 publication and visitor checks remain open. #373 implements the baseline sensitivity
 diagnostic without introducing lifecycle labels.
 
 ## Publication and maintenance boundaries

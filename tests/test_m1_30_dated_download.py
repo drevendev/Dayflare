@@ -27,7 +27,11 @@ class DatedDownloadTests(unittest.TestCase):
         self.assertLess(first.index(url), first.index("artifact 14979370888"))
         self.assertIn("expired on 9 December 2026 at 00:23:51 UTC", first)
         self.assertIn("expired on 10 December 2026 at 07:21:04 UTC", first)
-        self.assertIn("independent repository-side verification remains outstanding", first)
+        receipt = "https://github.com/drevendev/Dayflare/issues/12#issuecomment-7599287120"
+        self.assertEqual(first.count(receipt), 2)
+        self.assertEqual(first.count("not a public archive download or fresh browser acceptance"), 2)
+        self.assertNotIn("independent repository-side verification remains outstanding", first)
+        self.assertIn(receipt, (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8"))
         for artifact in ("14979370888", "15095526200"):
             self.assertNotIn("/artifacts/" + artifact, readme)
         self.assertIn("dfb41cebe4cf324cb63a32e2d88f0489d2a44600782409c6ba6b2e96bb9b44ba", first)
