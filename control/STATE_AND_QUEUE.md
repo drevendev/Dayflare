@@ -62,9 +62,10 @@ The [29 November attributed retention handoff](https://github.com/drevendev/Dayf
 reports separate owner-side backup and checksum readback of both browser ZIPs.
 Independent repository-side durable-copy verification remains outstanding in #12;
 this report is not a publicly retrievable archive or a new browser acceptance.
-GitHub artifacts 14979370888 and 15095526200 expire respectively on 9 December
-00:23:51 UTC and 10 December 07:21:04 UTC (2026). Before those deadlines, reconcile
-retention evidence when an authorized readback or shareable receipt is available;
+GitHub artifacts 14979370888 and 15095526200 expired respectively on 9 December
+00:23:51 UTC and 10 December 07:21:04 UTC (2026); both original run artifact listings
+were empty on 10 December. Reconcile retention evidence when an authorized readback
+or shareable receipt is available;
 do not repeat denied transfers or duplicate reported backups. This obligation does
 not block the independent refresh above. #373 implements the baseline sensitivity
 diagnostic without introducing lifecycle labels.
