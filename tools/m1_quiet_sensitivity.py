@@ -60,9 +60,19 @@ def render(report):
     source = escape(report["source"], quote=True)
     matched_profiles = sum(bool(p["matches"]) for p in report["profiles"])
     matched_titles = {key for p in report["profiles"] for key in p["matches"]}
-    rows = ''.join('<tr><th scope="row"><a href="'+source+'#'+escape(row["id"], quote=True)+'">'
-                   +'<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])+'</span> · '+row["id"].split('-')[1].upper()+'</a></th>'
+    from .m1_weekday_sensitivity import DEC06_SOURCE
+    artifact_only = report["source"] == DEC06_SOURCE
+    def title_cell(row):
+        label = ('<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])
+                 +'</span> · '+row["id"].split('-')[1].upper())
+        if artifact_only:
+            return label
+        return '<a href="'+source+'#'+escape(row["id"], quote=True)+'">'+label+'</a>'
+    rows = ''.join('<tr><th scope="row">'+title_cell(row)+'</th>'
                    +''.join(f'<td>{n:,}</td>' for n in row["weeks"])+'</tr>' for row in report["rows"])
+    artifact_note = ('<p><a href="'+source+'">Retained source archive</a> (GitHub sign-in may be required). '
+                     'Extract edition/index.html to inspect the exact daily tables. This edition is not asserted to be published.</p>'
+                     if artifact_only else '')
     profiles = ''.join(f'<tr><td>{p["floor_each_earlier_week"]}</td><td>{p["quiet_max_fraction"]}</td>'
                        f'<td>{p["recovery_min_fraction"]}</td><td>{p["eligible"]}</td><td>{p["quiet"]}</td>'
                        f'<td>{len(p["matches"])}</td></tr>' for p in report["profiles"])
@@ -79,7 +89,7 @@ def render(report):
             '<p>Hypothetical profiles only. Both first weeks must reach the activity floor; their mean is the reference. Both next weeks must be at or below the quiet fraction of that reference. The last week must exceed both quiet weeks and reach the recovery fraction. A first-time spike with no earlier activity is not a match.</p>'
             '<p>These are title-scoped pageview requests, not people. No thresholds are frozen; no matches does not prove that returns never occur. This selected 35-day sample does not establish seasonality or historical identity continuity.</p>'
             '<p id="table-guide">On narrow screens, scroll each table sideways. Keyboard users can focus either table region and use the arrow keys.</p>'
-            '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table" aria-describedby="table-guide"><table><caption>Twelve experimental profiles</caption><thead><tr>'
+            + artifact_note + '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table" aria-describedby="table-guide"><table><caption>Twelve experimental profiles</caption><thead><tr>'
             '<th scope="col">Floor</th><th scope="col">Quiet max</th><th scope="col">Recovery min</th><th scope="col">Eligible</th><th scope="col">Quiet</th><th scope="col">Matches</th></tr></thead><tbody>'+profiles+'</tbody></table></div></section>'
             '<section><h2>Exact weekly counts</h2><div class="scroll" tabindex="0" role="region" aria-label="Weekly counts" aria-describedby="table-guide"><table><caption>Earlier weeks 1–2, quiet candidate weeks 3–4, latest week 5</caption>'
             '<thead><tr><th scope="col">Title</th>'+''.join(f'<th scope="col">W{i}</th>' for i in range(1,6))+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>'
@@ -90,8 +100,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
     parser.add_argument("--html", action="store_true")
+    parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume"), default="dec1-signal")
     args = parser.parse_args()
-    report = build(args.reader.read_bytes())
+    try:
+        report = build(args.reader.read_bytes(), args.panel)
+    except (OSError, ValueError) as exc:
+        parser.exit(2, f"QUIET_DIAGNOSTIC_REJECTED: {exc}\n")
     print(render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2))
 
 
