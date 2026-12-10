@@ -24,7 +24,18 @@ class DatedDownloadTests(unittest.TestCase):
         self.assertIn(HTML_PIN, first)
         self.assertIn("no sign-in or build required", first)
         self.assertIn("not a new public release or live site", first)
-        self.assertLess(first.index(url), first.index("/artifacts/14979370888"))
+        self.assertLess(first.index(url), first.index("artifact 14979370888"))
+        self.assertIn("expired on 9 December 2026 at 00:23:51 UTC", first)
+        self.assertIn("expired on 10 December 2026 at 07:21:04 UTC", first)
+        self.assertIn("independent repository-side verification remains outstanding", first)
+        for artifact in ("14979370888", "15095526200"):
+            self.assertNotIn("/artifacts/" + artifact, readme)
+        self.assertIn("dfb41cebe4cf324cb63a32e2d88f0489d2a44600782409c6ba6b2e96bb9b44ba", first)
+        self.assertIn("da0126be5e76912092cfd207847bd343df0e9858523f1de44cfd43669cfbb3d5", first)
+        for artifact in ("14935003422", "15090355289"):
+            self.assertIn("/artifacts/" + artifact, first)
+        self.assertIn("python -m tools.m1_30_source_capsule replay", first)
+        self.assertIn("python -m tools.m1_niche_replay restore", first)
 
 
 if __name__ == "__main__":
