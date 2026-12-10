@@ -365,7 +365,7 @@ def main():
                     if i == 0:
                         shot("first-focus")
                 if panel == "dec06-low-volume":
-                    zero_card = cards.filter(has=page.get_by_role("heading", name="Dungeon Crawl · RU", exact=True))
+                    zero_card = cards.filter(has=page.get_by_role("heading", name="Dungeon Crawl (игра) · RU", exact=True))
                     assert zero_card.count() == 1
                     zero_card.locator("table").scroll_into_view_if_needed()
                     shot("low-volume-table")
