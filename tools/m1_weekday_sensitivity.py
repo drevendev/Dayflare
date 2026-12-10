@@ -181,15 +181,16 @@ def main():
         result = extract(args.reader.read_bytes(), args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f'WEEKDAY_DIAGNOSTIC_REJECTED: {exc}\n')
-    if args.csv:
-        csv_text = render_csv(result)
-        # CSV is a UTF-8 interchange format, independent of the console locale.
+    if args.csv or args.html:
+        # Both exports are UTF-8 interchange files, independent of the console
+        # locale. Preserve the existing HTML CLI's final extra newline.
+        output = render_csv(result) if args.csv else render(result) + '\n'
         if hasattr(sys.stdout, 'buffer'):
-            sys.stdout.buffer.write(csv_text.encode('utf-8'))
+            sys.stdout.buffer.write(output.encode('utf-8'))
         else:
-            sys.stdout.write(csv_text)
+            sys.stdout.write(output)
     else:
-        print(render(result) if args.html else json.dumps(result, ensure_ascii=True, indent=2), end='\n')
+        print(json.dumps(result, ensure_ascii=True, indent=2), end='\n')
 
 
 if __name__ == '__main__':

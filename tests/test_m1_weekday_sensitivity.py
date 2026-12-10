@@ -82,8 +82,39 @@ class WeekdayTests(unittest.TestCase):
             self.assertEqual(len(rows), 80)
             self.assertTrue(all(row['source'] == source.DEC06_SOURCE for row in rows))
             with patch('sys.argv', ['weekday', 'reader.html', '--panel', 'dec06-low-volume', '--html']), \
-                 patch.object(source.Path, 'read_bytes', return_value=raw), patch('builtins.print') as output:
+                 patch.object(source.Path, 'read_bytes', return_value=raw), patch('sys.stdout', StringIO()) as output:
                 source.main()
-                output.assert_called_once_with(html, end='\n')
+                self.assertEqual(output.getvalue(), html + '\n')
             with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
                 source.extract(raw)
+
+    def test_html_cli_is_utf8_under_legacy_stdout_encodings(self):
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        from tempfile import TemporaryDirectory
+        from tools import m1_weekday_sensitivity as source
+
+        # A synthetic complete bilingual cohort; no network or new observation.
+        raw = ''.join(
+            f'<h3 id="heading-{key}">{"Синтетика" if "-ru-" in key else "Synthetic"}</h3>' +
+            ''.join(f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>1</td></tr>'
+                    for d in ((source.DEC06_START + timedelta(days=i)).isoformat() for i in range(35)))
+            for key in sorted(source.DEC06_IDS)).encode('utf-8')
+        pin = sha256(raw).hexdigest()
+        with patch.object(source, 'DEC06_PIN', pin):
+            expected = (source.render(source.extract(raw, 'dec06-low-volume')) + '\n').encode('utf-8')
+        self.assertIn('Синтетика'.encode('utf-8'), expected)
+        with TemporaryDirectory() as scratch:
+            reader = Path(scratch) / 'synthetic.html'
+            reader.write_bytes(raw)
+            command = [sys.executable, '-c',
+                       'import sys; from tools import m1_weekday_sensitivity as source; '
+                       'source.DEC06_PIN = sys.argv.pop(1); source.main()',
+                       pin, str(reader), '--panel', 'dec06-low-volume', '--html']
+            for encoding in ('utf-8', 'cp1252:strict', 'ascii:strict'):
+                with self.subTest(encoding=encoding):
+                    actual = subprocess.check_output(command, cwd=Path(__file__).resolve().parents[1],
+                                                     env=dict(os.environ, PYTHONIOENCODING=encoding), timeout=20)
+                    self.assertEqual(actual, expected)

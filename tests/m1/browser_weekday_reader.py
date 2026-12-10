@@ -246,6 +246,11 @@ def main():
         command = cli(source, panel, *args)
         payload = subprocess.check_output(command, cwd=ROOT, timeout=20)
         assert payload == subprocess.check_output(command, cwd=ROOT, timeout=20)
+        if filename == "weekday.html":
+            for encoding in ("cp1252:strict", "ascii:strict"):
+                assert payload == subprocess.check_output(
+                    command, cwd=ROOT, timeout=20,
+                    env=dict(os.environ, PYTHONIOENCODING=encoding))
         (out / filename).write_bytes(payload)
         outputs[filename] = sha256(payload).hexdigest()
     if panel == "nov28":
