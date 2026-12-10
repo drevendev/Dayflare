@@ -50,3 +50,40 @@ class WeekdayTests(unittest.TestCase):
         incomplete = raw.replace(b'<td>1</td>', b'<td>?</td>', 1)
         with patch('tools.m1_weekday_sensitivity.PIN', sha256(incomplete).hexdigest()), self.assertRaises(ValueError):
             extract(incomplete)
+
+    def test_dec06_low_volume_omissions(self):
+        from tools.m1_weekday_sensitivity import DEC06_START
+        # Transcribed from the retained Dec 6 daily table; not a new acquisition.
+        counts = [0,3,0,1,1,3,1,5,1,0,3,1,3,4,4,1,5,2,4,1,1,3,1,2,2,1,3,1,1,2,1,4,4,2,2]
+        result = diagnose(counts, DEC06_START)
+        self.assertEqual(result['median']['original'], '1')
+        self.assertEqual(result['adjacent']['original'], '3')
+        self.assertEqual([o['weekday'] for o in result['omissions'] if int(o['adjacent']) <= 0], ['Friday'])
+        from fractions import Fraction
+        self.assertEqual([o['weekday'] for o in result['omissions'] if Fraction(o['median']) <= 0], ['Tuesday', 'Thursday', 'Friday'])
+
+    def test_dec06_cli_and_archive_navigation(self):
+        import csv
+        from io import StringIO
+        from tools import m1_weekday_sensitivity as source
+        raw = ''.join(f'<h3 id="heading-{key}">Synthetic &amp; title</h3>' + ''.join(
+            f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>1</td></tr>'
+            for d in ((source.DEC06_START+timedelta(days=i)).isoformat() for i in range(35)))
+            for key in sorted(source.DEC06_IDS)).encode()
+        with patch.object(source, 'DEC06_PIN', sha256(raw).hexdigest()):
+            report = source.extract(raw, 'dec06-low-volume')
+            html = source.render(report)
+            self.assertEqual(html.count('<caption>'), 10)
+            self.assertEqual(html.count('href="'+source.DEC06_SOURCE+'"'), 1)
+            self.assertNotIn(source.DEC06_SOURCE+'#', html)
+            self.assertIn('not asserted to be published', html)
+            self.assertEqual(html.count('Latest complete week: 7 requests; prior four-week median: 7 requests.'), 10)
+            rows = list(csv.DictReader(StringIO(source.render_csv(report))))
+            self.assertEqual(len(rows), 80)
+            self.assertTrue(all(row['source'] == source.DEC06_SOURCE for row in rows))
+            with patch('sys.argv', ['weekday', 'reader.html', '--panel', 'dec06-low-volume', '--html']), \
+                 patch.object(source.Path, 'read_bytes', return_value=raw), patch('builtins.print') as output:
+                source.main()
+                output.assert_called_once_with(html, end='\n')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                source.extract(raw)
