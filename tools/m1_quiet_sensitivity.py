@@ -5,6 +5,7 @@ from html import escape
 import json
 from pathlib import Path
 import re
+import sys
 
 VERSION = "quiet-recovery-sensitivity-v1"
 PROFILES = tuple((floor, q, r) for floor in (20, 100)
@@ -106,7 +107,12 @@ def main():
         report = build(args.reader.read_bytes(), args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"QUIET_DIAGNOSTIC_REJECTED: {exc}\n")
-    print(render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2))
+    output = (render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2)) + "\n"
+    # HTML and JSON are UTF-8 interchange files, not console-local text.
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout.buffer.write(output.encode("utf-8"))
+    else:
+        sys.stdout.write(output)
 
 
 if __name__ == "__main__":

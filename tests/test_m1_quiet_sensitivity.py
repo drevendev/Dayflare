@@ -1,4 +1,6 @@
 import unittest
+import json
+from io import BytesIO, StringIO, TextIOWrapper
 from datetime import timedelta
 from hashlib import sha256
 from unittest.mock import patch
@@ -86,7 +88,8 @@ class QuietSensitivityTests(unittest.TestCase):
     def test_dec06_cli_and_artifact_source_link(self):
         chunks = []
         for key in sorted(source.DEC06_IDS):
-            chunks.append(f'<h3 id="heading-{key}">Synthetic title</h3>')
+            title = "Синтетическая тема" if "-ru-" in key else "Synthetic title"
+            chunks.append(f'<h3 id="heading-{key}">{title}</h3>')
             for i in range(35):
                 day = (source.DEC06_START + timedelta(days=i)).isoformat()
                 chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>1</td></tr>')
@@ -100,10 +103,23 @@ class QuietSensitivityTests(unittest.TestCase):
             self.assertNotIn(source.DEC06_SOURCE+"#", html)
             self.assertIn("Extract edition/index.html", html)
             self.assertIn("not asserted to be published", html)
-            with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec06-low-volume", "--html"]), \
-                 patch.object(quiet.Path, "read_bytes", return_value=raw), patch("builtins.print") as output:
-                quiet.main()
-                output.assert_called_once_with(html)
+            self.assertIn("Синтетическая тема", html)
+            expected_json = json.dumps(report, ensure_ascii=False, indent=2)
+            self.assertIn("Синтетическая тема", expected_json)
+            for args, expected in (([], expected_json), (["--html"], html)):
+                argv = ["quiet", "reader.html", "--panel", "dec06-low-volume", *args]
+                for encoding in ("utf-8", "cp1252", "ascii"):
+                    with self.subTest(args=args, encoding=encoding), \
+                         TextIOWrapper(BytesIO(), encoding=encoding, errors="strict") as output, \
+                         patch("sys.argv", argv), patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                         patch("sys.stdout", output):
+                        quiet.main()
+                        output.flush()
+                        self.assertEqual(output.buffer.getvalue(), (expected + "\n").encode("utf-8"))
+                with patch("sys.argv", argv), patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                     patch("sys.stdout", StringIO()) as output:
+                    quiet.main()
+                    self.assertEqual(output.getvalue(), expected + "\n")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 quiet.build(raw)
         with patch.object(source, "DEC06_PIN", sha256(raw).hexdigest()), \
