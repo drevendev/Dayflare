@@ -27,6 +27,13 @@ def assess(weeks, profile):
     return {"earlier_activity": eligible, "quiet": quiet, "matched": recovered}
 
 
+def gate_counts(weeks):
+    """Count nested gate passes across the fixed experimental profiles."""
+    outcomes = [assess(weeks, profile) for profile in PROFILES]
+    return tuple(sum(result[gate] for result in outcomes)
+                 for gate in ("earlier_activity", "quiet", "matched"))
+
+
 def summarize(rows):
     profiles = []
     for profile in PROFILES:
@@ -68,6 +75,8 @@ def render(report):
     rows_by_id = {row["id"]: row for row in report["rows"]}
     if not matched_titles <= rows_by_id.keys():
         raise ValueError("unknown matching title identity")
+    if len(rows_by_id) != len(report["rows"]) or report["profiles"] != summarize(report["rows"]):
+        raise ValueError("experimental profile replay mismatch")
 
     def title_label(row):
         return ('<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])
@@ -92,7 +101,13 @@ def render(report):
                  for key in matches]
         return str(len(matches))+': '+', '.join(links)
 
-    rows = ''.join(row_start(row)+'<th scope="row">'+title_cell(row)+'</th>'
+    def gate_summary(row):
+        activity, quiet, matched = gate_counts(row["weeks"])
+        total = len(PROFILES)
+        return (f'<small class="gate-summary">Activity {activity}/{total} · '
+                f'Quiet {quiet}/{total} · Match {matched}/{total}</small>')
+
+    rows = ''.join(row_start(row)+'<th scope="row">'+title_cell(row)+gate_summary(row)+'</th>'
                    +''.join(f'<td>{n:,}</td>' for n in row["weeks"])+'</tr>' for row in report["rows"])
     artifact_note = ('<p><a href="'+source+'">Retained source archive</a> (GitHub sign-in may be required). '
                      'Extract edition/index.html to inspect the exact daily tables. This edition is not asserted to be published.</p>'
@@ -105,6 +120,7 @@ def render(report):
             'main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}'
             '.outcome{padding:.75rem;border-left:4px solid #164c85;background:#e6eff9;border-radius:.25rem}'
             '.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.4rem;border-bottom:1px solid #bbcbd9}'
+            '.gate-summary{display:block;max-width:13rem;font-size:.8rem;font-weight:400;color:#334c62;line-height:1.4;margin-top:.25rem}'
             'a{color:#164c85}:focus-visible{outline:3px solid #164c85;outline-offset:2px}code{overflow-wrap:anywhere}</style><main>'
             '<h1>What would count as a return after quiet weeks?</h1>'
             f'<p>{report["observation_start"]} – {report["observation_end"]} UTC · {report["title_histories"]} selected EN/RU title histories · {report["daily_observations"]} daily request counts. Historical, not live.</p>'
@@ -112,6 +128,7 @@ def render(report):
             f'{len(matched_titles)} of {report["title_histories"]} selected title histories matched at least one profile.</p>'
             '<p>Hypothetical profiles only. Both first weeks must reach the activity floor; their mean is the reference. Both next weeks must be at or below the quiet fraction of that reference. The last week must exceed both quiet weeks and reach the recovery fraction. A first-time spike with no earlier activity is not a match.</p>'
             '<p>These are title-scoped pageview requests, not people. No thresholds are frozen; no matches does not prove that returns never occur. This selected 35-day sample does not establish seasonality or historical identity continuity.</p>'
+            '<p>The weekly table shows how many of the 12 experimental profiles each title passes at each successive gate: activity, quiet, then match. These are counts of profiles, not requests or lifecycle labels.</p>'
             '<p id="table-guide">On narrow screens, scroll each table sideways. Keyboard users can focus either table region and use the arrow keys.</p>'
             + artifact_note + '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table" aria-describedby="table-guide"><table><caption>Twelve experimental profiles</caption><thead><tr>'
             '<th scope="col">Floor</th><th scope="col">Quiet max</th><th scope="col">Recovery min</th><th scope="col">Eligible</th><th scope="col">Quiet</th><th scope="col">Matches</th></tr></thead><tbody>'+profiles+'</tbody></table></div></section>'
