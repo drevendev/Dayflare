@@ -1,4 +1,5 @@
 import unittest
+import csv
 import json
 from io import BytesIO, StringIO, TextIOWrapper
 from datetime import timedelta
@@ -98,6 +99,44 @@ class QuietSensitivityTests(unittest.TestCase):
         self.assertNotIn('href="#quiet-', quiet.render(report))
         self.assertNotIn('id="quiet-detail-', quiet.render(report))
 
+    def test_explained_csv_exact_margins_and_identity(self):
+        rows = [{"id": "detail-en-wikipedia-42", "title": "Same", "weeks": [21,22,10,10,22]},
+                {"id": "detail-ru-wikipedia-42", "title": "Same", "weeks": [100,100,75,75,75]},
+                {"id": "detail-en-wikipedia-43", "title": "First flare", "weeks": [0,0,0,0,100]}]
+        report = {"method": quiet.VERSION, "source": source.DEC03_ROUTE, "source_html_sha256": "a"*64,
+                  "observation_start": "2026-10-30", "observation_end": "2026-12-03",
+                  "scope": "exploratory", "rows": rows, "profiles": quiet.summarize(rows)}
+        output = quiet.render_explained_csv(report)
+        self.assertEqual(output, quiet.render_explained_csv(report))
+        records = list(csv.DictReader(StringIO(output)))
+        self.assertEqual(len(records), 36)
+        self.assertEqual(len({(r["local_title_id"], r["floor_each_earlier_week"],
+                               r["quiet_max_fraction"], r["recovery_min_fraction"]) for r in records}), 36)
+        self.assertTrue(all(r["source_html_sha256"] == "a"*64 and r["method"] == quiet.VERSION
+                            and r["source"] == source.DEC03_ROUTE for r in records))
+
+        def pick(key, q, r):
+            return next(row for row in records if row["local_title_id"] == key
+                        and row["floor_each_earlier_week"] == "20"
+                        and row["quiet_max_fraction"] == q and row["recovery_min_fraction"] == r)
+        a = pick("detail-en-wikipedia-42", "1/2", "1")
+        self.assertEqual([a[k] for k in ("earlier_activity_margin_requests", "quiet_ceiling_margin_requests",
+                                         "strict_increase_margin_requests", "recovery_floor_margin_requests",
+                                         "matched", "failed_constraints")], ["1", "3/4", "12", "1/2", "1", ""])
+        b = pick("detail-ru-wikipedia-42", "3/4", "3/4")
+        self.assertEqual((b["strict_increase_margin_requests"], b["failed_constraints"], b["matched"]),
+                         ("0", "strict_increase", "0"))
+        self.assertTrue(all(r["matched"] == "0" and "earlier_activity" in r["failed_constraints"]
+                            for r in records if r["local_title_id"] == "detail-en-wikipedia-43"))
+        self.assertNotIn("First flare", output)  # stable IDs, not spreadsheet title text
+        report["profiles"][0]["matches"] = ["unknown"]
+        with self.assertRaisesRegex(ValueError, "profile replay mismatch"):
+            quiet.render_explained_csv(report)
+        rows[1]["id"] = rows[0]["id"]
+        report["profiles"] = quiet.summarize(rows)
+        with self.assertRaisesRegex(ValueError, "duplicate local title identity"):
+            quiet.render_explained_csv(report)
+
     def test_dec03_cli_exact_window_and_hosted_evidence(self):
         chunks = []
         for key in sorted(source.IDS):
@@ -120,13 +159,17 @@ class QuietSensitivityTests(unittest.TestCase):
             for key in source.IDS:
                 self.assertIn(source.DEC03_ROUTE + "#" + key, html)
             self.assertNotIn("Retained source archive", html)
-            for args, expected in (([], json.dumps(report, ensure_ascii=False, indent=2)),
-                                   (["--html"], html)):
+            explained = quiet.render_explained_csv(report)
+            records = list(csv.DictReader(StringIO(explained)))
+            self.assertEqual(len(records), 120)
+            self.assertTrue(all(r["matched"] == "0" and "quiet_ceiling" in r["failed_constraints"] for r in records))
+            for args, expected in (([], json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                                   (["--html"], html + "\n"), (["--explained-csv"], explained)):
                 with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec03", *args]), \
                      patch.object(quiet.Path, "read_bytes", return_value=raw), \
                      patch("sys.stdout", StringIO()) as output:
                     quiet.main()
-                    self.assertEqual(output.getvalue(), expected + "\n")
+                    self.assertEqual(output.getvalue(), expected)
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 quiet.build(raw + b"\n", "dec03")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
@@ -163,7 +206,9 @@ class QuietSensitivityTests(unittest.TestCase):
             self.assertIn("Синтетическая тема", html)
             expected_json = json.dumps(report, ensure_ascii=False, indent=2)
             self.assertIn("Синтетическая тема", expected_json)
-            for args, expected in (([], expected_json), (["--html"], html)):
+            explained = quiet.render_explained_csv(report)
+            for args, expected in (([], expected_json + "\n"), (["--html"], html + "\n"),
+                                   (["--explained-csv"], explained)):
                 argv = ["quiet", "reader.html", "--panel", "dec06-low-volume", *args]
                 for encoding in ("utf-8", "cp1252", "ascii"):
                     with self.subTest(args=args, encoding=encoding), \
@@ -172,11 +217,11 @@ class QuietSensitivityTests(unittest.TestCase):
                          patch("sys.stdout", output):
                         quiet.main()
                         output.flush()
-                        self.assertEqual(output.buffer.getvalue(), (expected + "\n").encode("utf-8"))
+                        self.assertEqual(output.buffer.getvalue(), expected.encode("utf-8"))
                 with patch("sys.argv", argv), patch.object(quiet.Path, "read_bytes", return_value=raw), \
                      patch("sys.stdout", StringIO()) as output:
                     quiet.main()
-                    self.assertEqual(output.getvalue(), expected + "\n")
+                    self.assertEqual(output.getvalue(), expected)
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 quiet.build(raw)
         with patch.object(source, "DEC06_PIN", sha256(raw).hexdigest()), \

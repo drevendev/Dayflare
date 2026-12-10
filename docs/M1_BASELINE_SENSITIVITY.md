@@ -134,3 +134,24 @@ not independent evidence from overlapping same-cohort snapshots, not a populatio
 estimate and not proof that returns never occur. No threshold is validated.
 The report links to the original public title histories, but the diagnostic itself
 is local output, not a newly published Pages route.
+
+### Explain individual threshold decisions (CSV)
+
+```sh
+python -m tools.m1_quiet_sensitivity dec03.html --panel dec03 --explained-csv > dec03-quiet-explained.csv
+```
+
+The same opt-in export supports `--panel dec1-signal` and
+`--panel dec06-low-volume` with their own exact pinned source readers.
+One row per local title identity and experimental profile (120 rows for each
+ten-title panel) records all five seven-day totals, the source URL and SHA-256,
+observation dates, profile fractions, match flag and four exact signed margins
+in requests. A negative margin fails its constraint; a zero margin fails only
+the strict increase constraint. `failed_constraints` lists all failed
+inequalities, including downstream inequalities even when an earlier gate fails.
+Fractions are exact (for example 3/4), not rounded percentages. The identities
+join to the existing JSON rows; display titles are deliberately not repeated
+in spreadsheet cells. CSV is UTF-8, deterministic, and separate from the
+historical matched-weekday archive's explained CSV. The original HTML and JSON
+modes are unchanged and mutually exclusive with this CSV mode. No new source
+observations, lifecycle labels, or public deployment follow from this export.

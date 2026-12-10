@@ -1,7 +1,9 @@
 """Exploratory quiet/recovery thresholds on one pinned dated reader; not labels."""
 import argparse
+import csv
 from fractions import Fraction
 from html import escape
+from io import StringIO
 import json
 from pathlib import Path
 import re
@@ -118,17 +120,53 @@ def render(report):
             f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>')
 
 
+def render_explained_csv(report):
+    """Export exact seven-day decision margins without changing the existing report."""
+    from .m1_quiet_weekday import decision_margins
+
+    rows = report["rows"]
+    ids = [row["id"] for row in rows]
+    if len(set(ids)) != len(ids) or any(not re.fullmatch(r"detail-(en|ru)-wikipedia-[1-9][0-9]*", key) for key in ids):
+        raise ValueError("invalid or duplicate local title identity")
+    if report["profiles"] != summarize(rows):
+        raise ValueError("experimental profile replay mismatch")
+    metadata = ("method", "source", "source_html_sha256", "observation_start", "observation_end", "scope")
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow([*metadata, "local_title_id", "week1", "week2", "week3", "week4", "week5",
+                     "floor_each_earlier_week", "quiet_max_fraction", "recovery_min_fraction", "matched",
+                     "earlier_activity_margin_requests", "quiet_ceiling_margin_requests",
+                     "strict_increase_margin_requests", "recovery_floor_margin_requests", "failed_constraints"])
+    prefix = [report[key] for key in metadata]
+    for row in rows:
+        for profile in PROFILES:
+            floor, q, r = profile
+            margins, failed = decision_margins(row["weeks"], 7, profile)
+            matched = assess(row["weeks"], profile)["matched"]
+            if matched != (not failed):
+                raise ValueError("explanation disagrees with profile decision")
+            writer.writerow([*prefix, row["id"], *row["weeks"], floor, str(Fraction(q, 4)),
+                             str(Fraction(r, 4)), int(matched), *(str(n) for n in margins), "|".join(failed)])
+    return output.getvalue()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
-    parser.add_argument("--html", action="store_true")
+    output_format = parser.add_mutually_exclusive_group()
+    output_format.add_argument("--html", action="store_true")
+    output_format.add_argument("--explained-csv", action="store_true",
+                               help="export exact per-title decision margins for all experimental profiles")
     parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume"), default="dec1-signal")
     args = parser.parse_args()
     try:
         report = build(args.reader.read_bytes(), args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"QUIET_DIAGNOSTIC_REJECTED: {exc}\n")
-    output = (render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2)) + "\n"
+    if args.explained_csv:
+        output = render_explained_csv(report)
+    else:
+        output = (render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2)) + "\n"
     # HTML and JSON are UTF-8 interchange files, not console-local text.
     if hasattr(sys.stdout, "buffer"):
         sys.stdout.buffer.write(output.encode("utf-8"))
