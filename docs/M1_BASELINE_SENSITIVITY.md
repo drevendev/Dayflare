@@ -180,3 +180,14 @@ exceptions at the higher floor are EN Ski orienteering, RU OpenTTD and RU
 These are selected title-scoped request counts, not unique people or a
 representative sample. No new retrieval, lifecycle threshold or hosted
 diagnostic is asserted.
+
+For separate local HTTP Chromium acceptance (Playwright installed), run:
+
+```sh
+python tests/m1/browser_quiet_reader.py downloads/dayflare-19-2026-11-23-summary.html --panel nov23-niche
+```
+
+The existing M1 visitor workflow runs this lane and retains a separate receipt,
+HTML, JSON, CSV and screenshots. Acceptance checks the exact 95 weekly totals,
+228 CSV rows and all 19 history links at 320/390/1280 px without JavaScript.
+A retained candidate is not a deployed diagnostic.
