@@ -45,12 +45,37 @@ DEC03_ORACLE = {
     "ru-7817": [791, 959, 926, 783, 891],
     "ru-83471": [464, 465, 449, 411, 593],
 }
+NOV23_ORACLE = {
+    "en-10011": [5725, 5496, 4839, 5138, 4370],
+    "en-21489": [1393, 1411, 1228, 1586, 1344],
+    "en-34526": [2193, 2310, 2824, 2155, 2216],
+    "en-52642": [2301, 2359, 2799, 1985, 1974],
+    "en-63136": [4166, 3725, 3868, 4073, 3778],
+    "en-72839": [2657, 4702, 2376, 7816, 6031],
+    "en-262723": [2510, 2015, 2544, 2535, 2378],
+    "en-488005": [920, 733, 908, 823, 808],
+    "en-703297": [983, 878, 797, 793, 739],
+    "en-17880813": [55, 46, 60, 37, 37],
+    "ru-24522": [215, 241, 151, 182, 198],
+    "ru-72002": [127, 112, 87, 90, 84],
+    "ru-128613": [797, 854, 706, 734, 768],
+    "ru-143474": [221, 206, 169, 203, 188],
+    "ru-280643": [112, 81, 96, 89, 82],
+    "ru-787715": [309, 338, 336, 272, 296],
+    "ru-1822889": [137, 253, 160, 144, 131],
+    "ru-1919610": [347, 304, 274, 268, 341],
+    "ru-5601656": [44, 22, 38, 30, 36],
+}
 PANELS = {
     "dec1-signal": (PIN, ROUTE, OUT, ORACLE, ("2026-10-28", "2026-12-01"), 6),
     "dec03": ("9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
               "https://drevendev.github.io/Dayflare/dayflare-10-2026-12-03.html",
               ROOT / "artifacts/m1-dec03-quiet-reader-browser", DEC03_ORACLE,
               ("2026-10-30", "2026-12-03"), 10),
+    "nov23-niche": ("8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64",
+                    "https://drevendev.github.io/Dayflare/dayflare-19-2026-11-23-summary.html",
+                    ROOT / "artifacts/m1-nov23-quiet-reader-browser", NOV23_ORACLE,
+                    ("2026-10-20", "2026-11-23"), 16),
 }
 
 
@@ -59,9 +84,10 @@ def verify_json(report, panel="dec1-signal"):
     assert report["method"] == "quiet-recovery-sensitivity-v1"
     assert report["source_html_sha256"] == pin and report["source"] == route
     assert (report["observation_start"], report["observation_end"]) == dates
-    assert (report["title_histories"], report["daily_observations"]) == (10, 350)
+    histories = len(oracle)
+    assert (report["title_histories"], report["daily_observations"]) == (histories, histories * 35)
     rows = report["rows"]
-    assert len(rows) == 10
+    assert len(rows) == histories
     assert {row["id"]: row["weeks"] for row in rows} == {
         "detail-" + key.replace("-", "-wikipedia-"): value for key, value in oracle.items()
     }
@@ -71,7 +97,7 @@ def verify_json(report, panel="dec1-signal"):
                                                     for q in (1, 2, 3) for r in (3, 4))):
         assert (p["floor_each_earlier_week"], Fraction(p["quiet_max_fraction"]),
                 Fraction(p["recovery_min_fraction"])) == (floor, Fraction(q, 4), Fraction(r, 4))
-        assert p["eligible"] == (10 if floor == 20 else high_floor_count)
+        assert p["eligible"] == (histories if floor == 20 else high_floor_count)
         assert p["quiet"] == 0 and p["matches"] == []
     return rows, profiles
 
@@ -106,7 +132,7 @@ def verify_explained_csv(raw, report):
                       profile["quiet_max_fraction"], profile["recovery_min_fraction"], int(matched),
                       *(Fraction(value, 8) for value in scaled), "|".join(failed)]
             expected.append(dict(zip(columns, map(str, values))))
-    assert len(records) == len(expected) == 120
+    assert len(records) == len(expected) == len(report["rows"]) * 12
     assert records == expected
 
 
@@ -207,7 +233,8 @@ def main():
     parser.add_argument("--panel", choices=tuple(PANELS), default="dec1-signal")
     args = parser.parse_args()
     panel = args.panel
-    pin, route, out, _, dates, _ = PANELS[panel]
+    pin, route, out, oracle, dates, _ = PANELS[panel]
+    histories = len(oracle)
     source = args.source.resolve()
     raw = source.read_bytes()
     assert sha256(raw).hexdigest() == pin
@@ -264,11 +291,11 @@ def main():
                 assert page.locator("h1").count() == 1
                 assert "Hypothetical profiles only" in page.locator("main").inner_text()
                 assert "Historical, not live." in page.locator("main").inner_text()
-                assert f"{dates[0]} – {dates[1]} UTC" in page.locator("main").inner_text()
+                assert f"{dates[0]} – {dates[1]} UTC · {histories} selected EN/RU title histories · {histories * 35} daily request counts." in page.locator("main").inner_text()
                 outcome = page.locator("#quiet-outcome")
                 assert outcome.count() == 1 and outcome.is_visible()
                 assert outcome.inner_text() == ("0 of 12 experimental profiles found a match. "
-                                                "0 of 10 selected title histories matched at least one profile.")
+                                                f"0 of {histories} selected title histories matched at least one profile.")
                 assert outcome.evaluate("e => e.getBoundingClientRect().bottom <= document.querySelector('main > section').getBoundingClientRect().top")
                 assert page.locator('[aria-describedby="table-guide"]').count() == 2
                 sections = page.locator("main > section")
@@ -280,7 +307,7 @@ def main():
                     assert cells == [str(p["floor_each_earlier_week"]), p["quiet_max_fraction"],
                                      p["recovery_min_fraction"], str(p["eligible"]), "0", "0"]
                 table = sections.nth(1).locator("tbody tr")
-                assert table.count() == 10
+                assert table.count() == histories
                 for i, row in enumerate(rows):
                     tr = table.nth(i)
                     assert tr.locator("th a").get_attribute("href") == route + "#" + row["id"]
@@ -328,9 +355,9 @@ def main():
         thread.join(timeout=5)
     receipt = {"scope": "immutable Git input, local HTTP Chromium, no deployment",
                "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
-               "histories": 10, "observations": 350, "weekly_totals": 50,
+               "histories": histories, "observations": histories * 35, "weekly_totals": histories * 5,
                "experimental_profiles": 12, "matched_profiles": 0,
-               "explained_csv_rows": 120}
+               "explained_csv_rows": histories * 12}
     if panel == "dec1-signal":
         receipt["synthetic_positive"] = {"histories": 3, "matched_histories": 2,
                                          "matched_profiles": 8, "internal_links": 16,
@@ -339,8 +366,10 @@ def main():
         receipt["panel"] = panel
         receipt["observation_window"] = list(dates)
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print("PASS pinned quiet diagnostic: deterministic CLI JSON/HTML/CSV, 120 exact CSV rows, 50 weekly totals, 12 profiles, tamper rejection, 320/390/1280 no-JS keyboard and tables"
-          + ("; synthetic positive EN/RU fragment focus" if panel == "dec1-signal" else "; separate Dec 3 panel"))
+    print(f"PASS pinned quiet diagnostic: {panel}, deterministic CLI JSON/HTML/CSV, "
+          f"{histories * 12} exact CSV rows, {histories * 5} weekly totals, 12 profiles, "
+          "tamper rejection, 320/390/1280 no-JS keyboard and tables"
+          + ("; synthetic positive EN/RU fragment focus" if panel == "dec1-signal" else ""))
 
 
 if __name__ == "__main__":
