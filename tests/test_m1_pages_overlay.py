@@ -284,7 +284,7 @@ class M1PagesOverlayTests(unittest.TestCase):
     def test_reviewed_release_workflow_pins_are_bounded(self):
         path = ".github/workflows/m1-release-candidate.yml"
         reviewed = APPROVED_RELEASE_METADATA_BLOBS[path]
-        self.assertEqual(len(reviewed), 22)
+        self.assertEqual(len(reviewed), 23)
         self.assertIn("68bc227fb8eb3585cc5df301a74610ea57e4e84d", reviewed)
         self.assertIn("f20477903f865c37a1a656b526a1872e0f3f35e3", reviewed)
         self.assertIn("7c84b1b928e965457470cbb793292e2f176890cf", reviewed)
@@ -315,6 +315,8 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertIn("30a4eaa0e50f4343377f15fd4c9ad75f20c7600a", reviewed)
         # PR #361: exact read-only workflow accepted on gh-pages 72b225f.
         self.assertIn("158404b40c3822e5202cc7b901513b7cd1163976", reviewed)
+        # PR #460: reviewed and landed Nov 23 weekday report workflow, not an arbitrary template.
+        self.assertIn("5c4fbb89640d6d3d226cb5caad3b80152e88917e", reviewed)
         self.assertEqual(len(reviewed), len(set(reviewed)))
 
     def test_unrecognized_workflow_rejected_by_real_metadata_allowlist(self):
@@ -554,8 +556,9 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertIn("4aba9ae0d51143ad668057077aa8672d1e087427", approved)
         self.assertIn("eb5a760838090f2a5cf89482a4bc85a400bcde6f", approved)
         self.assertIn("30a4eaa0e50f4343377f15fd4c9ad75f20c7600a", approved)
-        self.assertEqual(len(approved), 22)
+        self.assertEqual(len(approved), 23)
         self.assertIn("158404b40c3822e5202cc7b901513b7cd1163976", approved)
+        self.assertIn("5c4fbb89640d6d3d226cb5caad3b80152e88917e", approved)
         self.assertNotIn("0" * 40, approved)
 
 
