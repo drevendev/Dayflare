@@ -170,7 +170,7 @@ python -m tools.m1_quiet_sensitivity downloads/dayflare-19-2026-11-23-summary.ht
 ```
 
 This separate panel includes 19 selected EN/RU title histories and 665 daily
-requests (20 October–23 November 2026 UTC). Independent table extraction
+request counts (20 October–23 November 2026 UTC). Independent table extraction
 reconciles all 95 weekly totals. All 19 pass the lower earlier-activity floor
 and 16 pass the higher floor; none passes the quiet gate in any of the twelve
 profiles. The 228 CSV rows explain the exact decisions. The lower-volume

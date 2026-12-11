@@ -227,6 +227,8 @@ class QuietSensitivityTests(unittest.TestCase):
         self.assertEqual((report["title_histories"], report["daily_observations"]), (19, 665))
         self.assertEqual(report["source_html_sha256"], source.NICHE19_PIN)
         self.assertEqual(report["source"], source.NICHE19_ROUTE)
+        self.assertIn("19 selected EN/RU title histories",
+                      source.render(source.extract(raw, "nov23-niche")))
         self.assertEqual({row["id"]: row["weeks"] for row in report["rows"]},
                          {"detail-" + key.replace("-", "-wikipedia-"): w
                           for key, w in oracle.items()})
