@@ -33,7 +33,10 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          WEEKDAY_CSV_MANIFEST_SHA256, WEEKDAY_CSV_ROOT_SHA256,
                                          WEEKDAY_CSV_RECEIPT, WEEKDAY_CSV_PINS, _type,
                                          ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256,
-                                         ONE_REQUEST_RECEIPT, ONE_REQUEST_ROUTE, ONE_REQUEST_SHA256)
+                                         ONE_REQUEST_RECEIPT, ONE_REQUEST_ROUTE, ONE_REQUEST_SHA256,
+                                         NOV23_WEEKDAY_MANIFEST_SHA256, NOV23_WEEKDAY_ROOT_SHA256,
+                                         NOV23_WEEKDAY_CSS_SHA256, NOV23_WEEKDAY_RECEIPT,
+                                         NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -458,6 +461,40 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed['auxiliary_one_request_csv_export'] = copy.deepcopy(ONE_REQUEST_RECEIPT)
         with self.assertRaisesRegex(VerificationError, 'Unexpected one-request CSV receipt'):
             validate_niche_inventory(changed, WEEKDAY_CSV_MANIFEST_SHA256)
+
+        # #460 retains all previous immutable paths and adds two Nov 23 outputs.
+        niche = copy.deepcopy(one)
+        niche['files_sha256'].update({
+            NOV23_WEEKDAY_ROUTE: NOV23_WEEKDAY_RECEIPT['html_sha256'],
+            NOV23_WEEKDAY_CSV_ROUTE: NOV23_WEEKDAY_RECEIPT['csv_sha256'],
+            'index.html': NOV23_WEEKDAY_ROOT_SHA256,
+            'styles.css': NOV23_WEEKDAY_CSS_SHA256,
+        })
+        niche['auxiliary_nov23_weekday_diagnostic'] = copy.deepcopy(NOV23_WEEKDAY_RECEIPT)
+        self.assertEqual(len(validate_niche_inventory(niche, NOV23_WEEKDAY_MANIFEST_SHA256)), 36)
+        for invalid, wrong_pin in ((niche, ONE_REQUEST_MANIFEST_SHA256),
+                                   (one, NOV23_WEEKDAY_MANIFEST_SHA256), (niche, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for path in (NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE, 'index.html', 'styles.css',
+                     NOV23_WEEKDAY_RECEIPT['atlas_route'], ONE_REQUEST_ROUTE, *WEEKDAY_CSV_PINS):
+            for missing in (True, False):
+                changed = copy.deepcopy(niche)
+                if missing:
+                    del changed['files_sha256'][path]
+                else:
+                    changed['files_sha256'][path] = '0' * 64
+                with self.subTest(path=path, missing=missing), self.assertRaises(VerificationError):
+                    validate_niche_inventory(changed, NOV23_WEEKDAY_MANIFEST_SHA256)
+        for field in NOV23_WEEKDAY_RECEIPT:
+            changed = copy.deepcopy(niche)
+            changed['auxiliary_nov23_weekday_diagnostic'][field] = 'invalid'
+            with self.subTest(field=field), self.assertRaises(VerificationError):
+                validate_niche_inventory(changed, NOV23_WEEKDAY_MANIFEST_SHA256)
+        changed = copy.deepcopy(one)
+        changed['auxiliary_nov23_weekday_diagnostic'] = copy.deepcopy(NOV23_WEEKDAY_RECEIPT)
+        with self.assertRaisesRegex(VerificationError, 'Unexpected Nov 23 weekday diagnostic receipt'):
+            validate_niche_inventory(changed, ONE_REQUEST_MANIFEST_SHA256)
 
     def test_weekday_csv_content_type(self):
         for mime in ('text/csv; charset=utf-8', 'application/csv', 'application/octet-stream'):
