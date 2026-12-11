@@ -30,6 +30,8 @@ from tools.verify_public_release import (
     DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256,
     WEEKDAY_CSV_MANIFEST_SHA256, WEEKDAY_CSV_ROOT_SHA256, WEEKDAY_CSV_RECEIPT,
     ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256, ONE_REQUEST_RECEIPT, _type,
+    NOV23_WEEKDAY_MANIFEST_SHA256, NOV23_WEEKDAY_ROOT_SHA256, NOV23_WEEKDAY_CSS_SHA256,
+    NOV23_WEEKDAY_RECEIPT, NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE,
 )
 
 BASE = "https://drevendev.github.io/Dayflare/"
@@ -225,6 +227,8 @@ def compact_archive_journey(browser, address, width, *, edition_share=False, sig
         root_pin, css_pin = DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256
     if weekday_csv:
         root_pin = weekday_csv_root_sha256
+    if root_pin == NOV23_WEEKDAY_ROOT_SHA256:
+        css_pin = NOV23_WEEKDAY_CSS_SHA256
     height = {320: 700, 390: 844, 1280: 850}[width]
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -662,6 +666,83 @@ def dec03_weekday_journey(browser, address, width, *, weekday_csv=False, weekday
             'omissions': 70, 'history_links': 10, 'screenshots': shots}
 
 
+def nov23_weekday_journey(browser, address, width):
+    """Actual anonymous root -> immutable diagnostic -> exact same-cohort history, no JS."""
+    ids = {'detail-en-wikipedia-10011', 'detail-en-wikipedia-17880813', 'detail-en-wikipedia-21489', 'detail-en-wikipedia-262723', 'detail-en-wikipedia-34526', 'detail-en-wikipedia-488005', 'detail-en-wikipedia-52642', 'detail-en-wikipedia-63136', 'detail-en-wikipedia-703297', 'detail-en-wikipedia-72839', 'detail-ru-wikipedia-128613', 'detail-ru-wikipedia-143474', 'detail-ru-wikipedia-1822889', 'detail-ru-wikipedia-1919610', 'detail-ru-wikipedia-24522', 'detail-ru-wikipedia-280643', 'detail-ru-wikipedia-5601656', 'detail-ru-wikipedia-72002', 'detail-ru-wikipedia-787715'}
+    days = ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday']
+    shots = []
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    with browser.new_context(viewport={'width': width, 'height': height},
+                             java_script_enabled=False, reduced_motion='reduce',
+                             service_workers='block') as context:
+        page = context.new_page()
+
+        def check(response, digest):
+            assert response and response.status == 200
+            assert response.headers['content-type'].startswith('text/html')
+            assert sha256(response.body()).hexdigest() == digest
+
+        def capture(name, locator):
+            expect(locator).to_be_visible()
+            locator.scroll_into_view_if_needed()
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            path = OUT / f'nov23-weekday-{width}-{name}.png'
+            page.screenshot(path=str(path))
+            shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
+
+        check(page.goto(address, wait_until='load'), NOV23_WEEKDAY_ROOT_SHA256)
+        entry = page.locator('#open-weekday-nov23')
+        expect(entry).to_have_count(1)
+        assert entry.get_attribute('href') == NOV23_WEEKDAY_ROUTE
+        for label in ('20 Oct–23 Nov 2026 UTC', '5 of 19 median', '10 of 19 prior-week'):
+            expect(entry).to_contain_text(label)
+        entry.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        expect(entry).to_be_focused()
+        assert entry.evaluate("""el => {
+            const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+            return el.matches(':focus-visible') && r.height>=44 && r.width>=44 &&
+                   r.left>=0 && r.right<=innerWidth && el.scrollWidth<=el.clientWidth &&
+                   s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2;
+        }""")
+        capture('entry', entry)
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        check(nav.value, NOV23_WEEKDAY_RECEIPT['html_sha256'])
+        assert page.url == urljoin(address, NOV23_WEEKDAY_ROUTE)
+        expect(page.locator('main h1')).to_have_text('Does one weekday change the direction?')
+        expect(page.locator('main > p').nth(1)).to_contain_text('5/19 median directions; 10/19 adjacent-week directions change.')
+        expect(page.locator('main > p').nth(2)).to_contain_text('not a confidence interval')
+        sections = page.locator('main > section')
+        expect(sections).to_have_count(19)
+        expect(page.locator('tbody tr')).to_have_count(133)
+        for section in sections.all():
+            assert section.locator('tbody th').all_inner_texts() == days
+            assert section.locator('tbody td').count() == 14
+        capture('report', page.locator('main h1'))
+        links = page.locator('main > section a')
+        hrefs = links.evaluate_all('els => els.map(e => e.href)')
+        assert len(hrefs) == len(set(hrefs)) == 19
+        assert {urlsplit(link).fragment for link in hrefs} == ids
+        assert all(link == urljoin(address, NICHE_ROUTE) + '#' + urlsplit(link).fragment
+                   for link in hrefs)
+        first = links.first
+        destination = first.get_attribute('href')
+        first.focus()
+        expect(first).to_be_focused()
+        assert first.evaluate("el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth)>=2")
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        check(nav.value, NICHE_SHA256)
+        assert page.url == destination
+        for key in ids:
+            expect(page.locator('#' + key)).to_have_count(1)
+        capture('history', page.locator('#' + urlsplit(destination).fragment))
+    return {'width': width, 'route': NOV23_WEEKDAY_ROUTE, 'html_sha256': NOV23_WEEKDAY_RECEIPT['html_sha256'],
+            'omissions': 133, 'history_links': 19, 'screenshots': shots}
+
+
 def dec03_journey(browser, address, width, *, dec03_weekday=False, weekday_csv=False, weekday_csv_root_sha256=WEEKDAY_CSV_ROOT_SHA256):
     """Replay the exact #426 visitor lane over anonymous public HTTPS."""
     route = 'dayflare-10-2026-12-03.html'
@@ -774,6 +855,12 @@ def weekday_csv_journey(browser, address, width, *, weekday_csv_root_sha256=WEEK
     """Anonymous no-JS keyboard downloads from the exact published landing."""
     height = {320: 700, 390: 844, 1280: 850}[width]
     panels = {p['panel']: p for p in WEEKDAY_CSV_RECEIPT['panels']}
+    nov23 = weekday_csv_root_sha256 == NOV23_WEEKDAY_ROOT_SHA256
+    if nov23:
+        p = NOV23_WEEKDAY_RECEIPT
+        panels['nov23-niche'] = dict(route=p['csv_route'], sha256=p['csv_sha256'],
+                                    source_html=p['atlas_route'], source_html_sha256=p['source_html_sha256'],
+                                    observation_window_utc=p['observation_window_utc'], rows=p['csv_rows'])
     downloads = []
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -785,8 +872,8 @@ def weekday_csv_journey(browser, address, width, *, weekday_csv_root_sha256=WEEK
         assert sha256(response.body()).hexdigest() == weekday_csv_root_sha256
         group = page.locator('#weekday-csv-downloads')
         links = group.locator('a[download]')
-        expect(links).to_have_count(3)
-        ordered = ('dec03', 'dec1-signal', 'nov28')
+        ordered = ('dec03', 'dec1-signal', 'nov23-niche', 'nov28') if nov23 else ('dec03', 'dec1-signal', 'nov28')
+        expect(links).to_have_count(len(ordered))
         links.first.focus()
         for index, key in enumerate(ordered):
             if index:
@@ -815,9 +902,14 @@ def weekday_csv_journey(browser, address, width, *, weekday_csv_root_sha256=WEEK
             raw = item.path().read_bytes()
             assert sha256(raw).hexdigest() == panel['sha256']
             rows = list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))))
-            assert len(rows) == panel['rows'] == 80
-            assert len({r['title_history_id'] for r in rows}) == 10
-            assert len({(r['title_history_id'], r['omitted_utc_weekday']) for r in rows}) == 80
+            histories = 19 if key == 'nov23-niche' else 10
+            assert len(rows) == panel['rows'] == histories * 8
+            assert len({r['title_history_id'] for r in rows}) == histories
+            assert len({(r['title_history_id'], r['omitted_utc_weekday']) for r in rows}) == histories * 8
+            if key == 'nov23-niche':
+                assert len(raw) == 39861
+                assert len({r['title_history_id'] for r in rows if r['median_direction_changed'] == '1'}) == 5
+                assert len({r['title_history_id'] for r in rows if r['prior_week_direction_changed'] == '1'}) == 10
             assert all(r['method'] == WEEKDAY_CSV_RECEIPT['diagnostic_version']
                        and r['source'] == urljoin(address, panel['source_html'])
                        and r['source_html_sha256'] == panel['source_html_sha256']
@@ -831,7 +923,7 @@ def weekday_csv_journey(browser, address, width, *, weekday_csv_root_sha256=WEEK
             'screenshots': [{'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()}]}
 
 
-def one_request_csv_journey(browser, address, width):
+def one_request_csv_journey(browser, address, width, *, root_pin=ONE_REQUEST_ROOT_SHA256):
     """Verify an anonymous, no-JS download of the exact one-request export."""
     height = {320: 700, 390: 844, 1280: 850}[width]
     pin = ONE_REQUEST_RECEIPT
@@ -842,7 +934,7 @@ def one_request_csv_journey(browser, address, width):
         response = page.goto(address, wait_until='load')
         assert response and response.status == 200 and response.url == address
         assert response.headers['content-type'].startswith('text/html')
-        assert sha256(response.body()).hexdigest() == ONE_REQUEST_ROOT_SHA256
+        assert sha256(response.body()).hexdigest() == root_pin
         group = page.locator('#one-request-csv-download')
         link = group.locator('a[download]')
         expect(link).to_have_count(1)
@@ -927,10 +1019,13 @@ def main():
         "dec03_weekday_journeys": [],
         "weekday_csv_journeys": [],
         "one_request_csv_journeys": [],
+        "nov23_weekday_journeys": [],
     }
-    one_request = args.expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
+    nov23_weekday = args.expected_manifest_sha256 == NOV23_WEEKDAY_MANIFEST_SHA256
+    one_request = nov23_weekday or args.expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
     weekday_csv = one_request or args.expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
-    weekday_csv_root_sha256 = ONE_REQUEST_ROOT_SHA256 if one_request else WEEKDAY_CSV_ROOT_SHA256
+    weekday_csv_root_sha256 = (NOV23_WEEKDAY_ROOT_SHA256 if nov23_weekday else
+                                ONE_REQUEST_ROOT_SHA256 if one_request else WEEKDAY_CSV_ROOT_SHA256)
     # Dispatch all existing #432 journeys for this append-only release, but
     # keep the new exact manifest pin for both public HTTP byte verifications.
     journey_manifest = DEC03_WEEKDAY_MANIFEST_SHA256 if weekday_csv else args.expected_manifest_sha256
@@ -984,7 +1079,9 @@ def main():
                     if weekday_csv:
                         receipt["weekday_csv_journeys"].append(weekday_csv_journey(browser, BASE, width, weekday_csv_root_sha256=weekday_csv_root_sha256))
                     if one_request:
-                        receipt["one_request_csv_journeys"].append(one_request_csv_journey(browser, BASE, width))
+                        receipt["one_request_csv_journeys"].append(one_request_csv_journey(browser, BASE, width, root_pin=weekday_csv_root_sha256))
+                    if nov23_weekday:
+                        receipt["nov23_weekday_journeys"].append(nov23_weekday_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))

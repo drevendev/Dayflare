@@ -264,6 +264,34 @@ ONE_REQUEST_RECEIPT = {
 }
 ONE_REQUEST_ROUTE = ONE_REQUEST_RECEIPT['route']
 ONE_REQUEST_SHA256 = ONE_REQUEST_RECEIPT['sha256']
+# Exact #460 deployed inventory; historical routes remain byte-identical.
+NOV23_WEEKDAY_MANIFEST_SHA256 = 'f622228f0c94731314b105e341962570a9c6f229878d13d07a8ef3a0c45f4666'
+NOV23_WEEKDAY_ROOT_SHA256 = '02b80d0c6f3ab4018d8899ebf4c8154089cd4f2a3218b5cd611077cacb9d12a1'
+NOV23_WEEKDAY_CSS_SHA256 = '16b650ad84feff375a535fd15ff6a79b7a3c15ab0fee01350f8419c8474e6f4a'
+NOV23_WEEKDAY_RECEIPT = {
+    "route": "weekday-19-2026-11-23.html",
+    "html_sha256": "e42fe4563f750c8eaa11a4ba2105878467beaa8d59120daa110d26d2d0727520",
+    "csv_route": "weekday-19-2026-11-23.csv",
+    "csv_sha256": "55406d6aeb399adb6d9b240e55ad519662112028d4bc4b0d1eaf63f52eab514d",
+    "source_html_sha256": "8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64",
+    "atlas_route": "dayflare-19-2026-11-23-summary.html",
+    "source_revision": "ca71d1c76246142f6ec0febf7c7ce9b8e2e42749",
+    "diagnostic_version": "matched-weekday-omission-v1",
+    "observation_window_utc": [
+        "2026-10-20",
+        "2026-11-23"
+    ],
+    "title_histories": 19,
+    "daily_observations": 665,
+    "median_sensitive": 5,
+    "adjacent_sensitive": 10,
+    "csv_rows": 152,
+    "report_json_sha256": "ff6c87a796e6c25bb238efbd50b53ea3bde51ce0ae0b75411d9c5d05dee9216e",
+    "evidence_run": 48720515947,
+    "browser_artifact": 16489048291
+}
+NOV23_WEEKDAY_ROUTE = NOV23_WEEKDAY_RECEIPT['route']
+NOV23_WEEKDAY_CSV_ROUTE = NOV23_WEEKDAY_RECEIPT['csv_route']
 NOV29_ROUTE = 'dayflare-10-2026-11-29.html'
 NOV29_SHA256 = '825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e'
 NOV29_RECEIPT = {
@@ -392,7 +420,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    one_request = expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
+    nov23_weekday = expected_manifest_sha256 == NOV23_WEEKDAY_MANIFEST_SHA256
+    one_request = nov23_weekday or expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
     weekday_csv = one_request or expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
     dec03_weekday = weekday_csv or expected_manifest_sha256 == DEC03_WEEKDAY_MANIFEST_SHA256
     dec03 = dec03_weekday or expected_manifest_sha256 == DEC03_MANIFEST_SHA256
@@ -422,6 +451,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         expected_assets |= set(WEEKDAY_CSV_PINS)
     if one_request:
         expected_assets.add(ONE_REQUEST_ROUTE)
+    if nov23_weekday:
+        expected_assets.update((NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE))
     if not isinstance(assets, dict) or set(assets) != expected_assets:
         raise VerificationError('Manifest must enumerate the expected M0 files')
     if (manifest.get('auxiliary_niche_atlas') != NICHE_RECEIPT
@@ -472,6 +503,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         root_pin, css_pin = DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256
     if weekday_csv:
         root_pin = ONE_REQUEST_ROOT_SHA256 if one_request else WEEKDAY_CSV_ROOT_SHA256
+    if nov23_weekday:
+        root_pin, css_pin = NOV23_WEEKDAY_ROOT_SHA256, NOV23_WEEKDAY_CSS_SHA256
     if edition_share:
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
@@ -523,6 +556,14 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
             raise VerificationError('Missing or changed one-request CSV/source receipt')
     elif 'auxiliary_one_request_csv_export' in manifest:
         raise VerificationError('Unexpected one-request CSV receipt')
+    if nov23_weekday:
+        if (manifest.get('auxiliary_nov23_weekday_diagnostic') != NOV23_WEEKDAY_RECEIPT
+                or assets[NOV23_WEEKDAY_ROUTE] != NOV23_WEEKDAY_RECEIPT['html_sha256']
+                or assets[NOV23_WEEKDAY_CSV_ROUTE] != NOV23_WEEKDAY_RECEIPT['csv_sha256']
+                or assets[NICHE_ROUTE] != NOV23_WEEKDAY_RECEIPT['source_html_sha256']):
+            raise VerificationError('Missing or changed Nov 23 weekday diagnostic pin')
+    elif 'auxiliary_nov23_weekday_diagnostic' in manifest:
+        raise VerificationError('Unexpected Nov 23 weekday diagnostic receipt')
     return assets
 
 
