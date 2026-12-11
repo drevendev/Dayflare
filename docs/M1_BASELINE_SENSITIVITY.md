@@ -159,3 +159,24 @@ in spreadsheet cells. CSV is UTF-8, deterministic, and separate from the
 historical matched-weekday archive's explained CSV. The original HTML and JSON
 modes are unchanged and mutually exclusive with this CSV mode. No new source
 observations, lifecycle labels, or public deployment follow from this export.
+
+## Broader retained 19-title panel (23 November)
+
+Use the existing Git-retained summary reader directly from the repository root:
+
+```sh
+python -m tools.m1_quiet_sensitivity downloads/dayflare-19-2026-11-23-summary.html --panel nov23-niche --html > nov23-quiet.html
+python -m tools.m1_quiet_sensitivity downloads/dayflare-19-2026-11-23-summary.html --panel nov23-niche --explained-csv > nov23-quiet.csv
+```
+
+This separate panel includes 19 selected EN/RU title histories and 665 daily
+requests (20 October–23 November 2026 UTC). Independent table extraction
+reconciles all 95 weekly totals. All 19 pass the lower earlier-activity floor
+and 16 pass the higher floor; none passes the quiet gate in any of the twelve
+profiles. The 228 CSV rows explain the exact decisions. The lower-volume
+exceptions at the higher floor are EN Ski orienteering, RU OpenTTD and RU
+Подводный хоккей. The source remains the immutable
+[23 November summary reader](https://drevendev.github.io/Dayflare/dayflare-19-2026-11-23-summary.html).
+These are selected title-scoped request counts, not unique people or a
+representative sample. No new retrieval, lifecycle threshold or hosted
+diagnostic is asserted.
