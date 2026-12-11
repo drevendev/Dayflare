@@ -82,6 +82,7 @@ def validate(doc, *, now=None):
     series = doc["series"]
     require(type(series) is list and 1 <= len(series) <= MAX_SERIES, "invalid series count")
     refs = set()
+    query_paths = set()
     counts = {"en.wikipedia": 0, "ru.wikipedia": 0}
     previous_requested = None
     for index, item in enumerate(series):
@@ -113,6 +114,11 @@ def validate(doc, *, now=None):
         require(url.scheme == "https" and url.netloc == "wikimedia.org" and
                 url.path == expected_path and not url.query and not url.fragment,
                 f"{prefix}: endpoint does not match project/title/filters/window")
+        # Distinct local IDs must not count the same title-scoped query twice.
+        # Use the validated provider path, including edition and exact case.
+        require(expected_path not in query_paths,
+                f"{prefix}: duplicate title-based Analytics query across page IDs")
+        query_paths.add(expected_path)
         requested = stamp(receipt["requested_at"])
         require(datetime.combine(end + timedelta(days=1), datetime.min.time(), timezone.utc)
                 <= requested <= retrieved, f"{prefix}: invalid request chronology")
