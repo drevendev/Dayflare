@@ -40,6 +40,8 @@ class VisitorQuickstartTests(unittest.TestCase):
                           HOSTED + "dayflare-10-2026-11-24.html",
                           HOSTED + "dayflare-19-2026-11-23-v2.html",
                           HOSTED + "dayflare-19-2026-11-23-summary.html",
+                          HOSTED + "weekday-19-2026-11-23.html",
+                          HOSTED + "weekday-19-2026-11-23.csv",
                           HOSTED + "sensitivity-19-2026-11-23.html",
                           HOSTED + "sensitivity-10-2026-11-24.html",
                           HOSTED + "weekday-10-2026-11-28.html",
@@ -230,7 +232,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         receipt = (ROOT / path).read_text(encoding="utf-8")
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertIn("ten title histories × eight scenarios", section)
-        self.assertIn("Keep the three dated cohorts separate", section)
+        self.assertIn("Keep the four dated cohorts separate", section)
         self.assertIn("no account or JavaScript required", section)
         self.assertIn("](" + path + ")", section)
         self.assertIn("](../" + path + ")", state)
@@ -257,6 +259,36 @@ class VisitorQuickstartTests(unittest.TestCase):
             "d93931280b6539cb535881a192126ba3bcfb94096e680b872897be15f29fa7b8",
             "32/32 served assets", "Nine no-JavaScript keyboard downloads",
             "144 screenshot hashes", "240 scenarios", "not a continuous availability or freshness guarantee",
+            "not independently authenticated",
+        ):
+            self.assertIn(expected, receipt)
+
+    def test_nov23_weekday_receipt_and_four_downloads(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
+        path = "docs/PAGES_VISITOR_RECEIPT_2026-12-11.md"
+        receipt = (ROOT / path).read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Keep the four dated cohorts separate", section)
+        self.assertIn("152 rows", section)
+        line = next(line for line in section.splitlines()
+                    if HOSTED + "weekday-19-2026-11-23.csv)" in line)
+        for expected in ("weekday-19-2026-11-23.html", "19-title atlas",
+                         "five of 19 histories", "ten against the preceding",
+                         "Compare six-day totals only with six-day totals"):
+            self.assertIn(expected, line)
+        self.assertIn("](" + path + ")", section)
+        self.assertIn("](../" + path + ")", state)
+        for expected in (
+            "efb50fdde6e05a69d5d8218e98d4f0148e8a7edf", "48753828283",
+            "48763433805/job/149908969048", "16512040426", "6297232817",
+            "f622228f0c94731314b105e341962570a9c6f229878d13d07a8ef3a0c45f4666",
+            "e42fe4563f750c8eaa11a4ba2105878467beaa8d59120daa110d26d2d0727520",
+            "55406d6aeb399adb6d9b240e55ad519662112028d4bc4b0d1eaf63f52eab514d",
+            "8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64",
+            "35/35 served assets", "36 inventory entries", "320/390/1280 px",
+            "665 daily", "152 scenarios", "133 omission", "126 screenshot",
+            "12 screenshots", "not a continuous availability or freshness guarantee",
             "not independently authenticated",
         ):
             self.assertIn(expected, receipt)
