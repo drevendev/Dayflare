@@ -24,6 +24,48 @@ def key(row):
     return "detail-" + row["project"].replace(".", "-") + "-" + str(row["page_id"])
 
 
+def assert_pair_charts(page, selected):
+    """Check the selected pair, not a merely visible export button."""
+    charts = page.locator("#pair-daily-charts")
+    expect(charts).to_be_visible()
+    figures = charts.locator("figure.pair-daily-chart")
+    expect(figures).to_have_count(2)
+    expect(page.locator("#pair-table tbody tr")).to_have_count(2)
+    expect(page.locator("#pair-changes-table tbody tr")).to_have_count(5)
+    peak = max(day["views"] for row in selected for day in row["daily"])
+    first, last = selected[0]["daily"][0]["date"], selected[0]["daily"][-1]["date"]
+    expect(charts.locator(":scope > p")).to_contain_text(
+        f"SAME zero-origin scale (0 to {peak} requests)")
+    for i, row in enumerate(selected):
+        assert len(row["daily"]) == 35
+        assert (row["daily"][0]["date"], row["daily"][-1]["date"]) == (first, last)
+        figure = figures.nth(i)
+        expect(figure).to_be_visible()
+        edition = "RU" if row["project"] == "ru.wikipedia" else "EN"
+        expect(figure.locator("figcaption")).to_have_text(f"{edition} · {row['title']}")
+        svg = figure.locator("svg[role='img']")
+        expect(svg).to_be_visible()
+        assert svg.get_attribute("viewBox") == "0 0 360 124"
+        label = svg.get_attribute("aria-label") or ""
+        assert f"shared zero-to-{peak} request scale" in label
+        assert first in label and last in label
+        zero = svg.locator("line.pair-zero-axis")
+        assert tuple(zero.get_attribute(attr) for attr in ("x1", "y1", "x2", "y2")) == (
+            "12", "108", "348", "108")
+        points = (svg.locator("polyline.pair-daily-line").get_attribute("points") or "").split()
+        assert len(points) == 35
+        for j, (point, day) in enumerate(zip(points, row["daily"])):
+            x, y = map(int, point.split(","))
+            assert (x, y) == (12 + (j * 336 + 17) // 34,
+                              108 - ((day["views"] * 96 + peak // 2) // peak if peak else 0)), (
+                                  key(row), j)
+        assert figure.evaluate(
+            "el => { const b = el.getBoundingClientRect(); "
+            "return b.width > 0 && b.height > 0 && b.left >= -1 && b.right <= innerWidth + 1; }")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return charts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
@@ -134,6 +176,7 @@ def main():
                 page.locator("#pair-left").select_option(key(en))
                 page.locator("#pair-right").select_option(key(ru))
                 expect(page.locator("#pair-output")).to_be_visible()
+                assert_pair_charts(page, (en, ru))
                 with page.expect_download() as event:
                     page.locator("#pair-daily-csv").click()
                 pair = rows(event.value)
@@ -155,11 +198,17 @@ def main():
                 page.goto(share, wait_until="domcontentloaded")
                 expect(page.locator("#pair-left")).to_have_value(key(en))
                 expect(page.locator("#pair-right")).to_have_value(key(ru))
+                charts = assert_pair_charts(page, (en, ru))
+                # Element capture includes both actual figures and their shared
+                # legend even when the pair is far below the initial viewport.
+                charts.screenshot(path=str(args.screenshots / "real-pair-390.png"),
+                                  animations="disabled")
                 page.locator("#atlas-query").fill("no title matches this")
                 expect(page.locator(".card:visible")).to_have_count(0)
                 expect(page.locator("#pair-daily-csv")).to_be_visible()
-                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                page.screenshot(path=str(args.screenshots / "real-pair-390.png"),
+                assert_pair_charts(page, (en, ru))
+                page.locator("#atlas-query").scroll_into_view_if_needed()
+                page.screenshot(path=str(args.screenshots / "real-empty-filter-390.png"),
                                 animations="disabled")
                 # A valid distant deep link must keep its exact-version confirmation
                 # inside the restored article and genuinely inside the mobile viewport.
