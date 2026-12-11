@@ -117,6 +117,50 @@ DEC06_REPORT_PINS = {
     "weekday.csv": "4c0cb061ef43c005f8e6282cd57e6b42696bbb57893633f0abc6e0c373560349",
 }
 LEGACY_HTML_PIN = "f9a7f4edbd37998298fad28900d031e216eb701c166b0973163ecd7c5426222e"
+# Independent doubled-integer replay of Git-retained Nov 23 summary blob
+# b5f88431d31c99f30c5106d1118abc21cd76dee2; original then Tuesday–Monday.
+NICHE19_ORACLE = {
+    "en-10011": [(-1894,-1536),(-1728,-1548),(-1595,-1122),(-1644,-1482),(-1746,-1438),(-1639,-1298),(-1432,-1062),(-1597,-1266)],
+    "en-17880813": [(-27,0),(-29,-4),(-13,4),(-16,4),(-20,0),(-16,0),(-24,-2),(-31,-2)],
+    "en-21489": [(-116,-484),(-125,-568),(-127,-552),(-118,-530),(-127,-290),(-20,-120),(-110,-356),(-69,-488)],
+    "en-262723": [(-289,-314),(-332,-346),(-206,-244),(-180,-204),(-225,-262),(-251,-238),(-259,-266),(-250,-324)],
+    "en-34526": [(-71,122),(-60,78),(-199,42),(-80,16),(-30,282),(-37,60),(-13,126),(-3,128)],
+    "en-488005": [(-115,-30),(-98,-6),(-140,-86),(-125,-6),(22,-32),(-67,14),(-102,-24),(-88,-40)],
+    "en-52642": [(-712,-22),(-457,170),(-638,70),(-599,60),(-677,-40),(-657,-90),(-648,-128),(-493,-174)],
+    "en-63136": [(-385,-590),(-394,-522),(-432,-478),(-233,-462),(-306,-580),(-355,-592),(-289,-552),(-250,-354)],
+    "en-703297": [(-197,-108),(-203,-134),(-202,-80),(-162,-104),(-168,-84),(-192,-122),(-161,-50),(-144,-74)],
+    "en-72839": [(4703,-3570),(2489,-5798),(3720,-4674),(3358,-4970),(4294,-4452),(5393,-4384),(4493,-3850),(6603,6708)],
+    "ru-128613": [(5,68),(-13,16),(28,36),(-63,-10),(-32,24),(-49,32),(32,86),(94,224)],
+    "ru-143474": [(-33,-30),(-6,2),(-43,-42),(-31,-38),(-44,-36),(-25,-24),(-9,-8),(-26,-34)],
+    "ru-1822889": [(-42,-26),(-37,-20),(-6,4),(-51,-46),(-32,-26),(-24,2),(-54,-42),(-49,-28)],
+    "ru-1919610": [(104,146),(67,98),(70,92),(66,110),(104,124),(97,126),(102,140),(114,186)],
+    "ru-24522": [(-1,32),(-7,14),(-1,20),(15,30),(-5,32),(-32,2),(-2,26),(34,68)],
+    "ru-280643": [(-21,-14),(-21,-6),(-16,-8),(-18,-12),(-17,-14),(-16,-14),(-13,-4),(-25,-26)],
+    "ru-5601656": [(4,12),(-13,-2),(4,12),(1,4),(1,8),(8,14),(12,20),(11,16)],
+    "ru-72002": [(-34,-12),(-12,16),(-27,-12),(-18,-6),(-43,-18),(-29,-4),(-35,-16),(-49,-32)],
+    "ru-787715": [(-53,48),(-66,34),(-55,14),(-67,-14),(-52,42),(-32,46),(-14,80),(2,86)],
+}
+NICHE19_VOLUMES = {
+    "en-10011": (4370, 10634),
+    "en-17880813": (37, 101),
+    "en-21489": (1344, 2804),
+    "en-262723": (2378, 5045),
+    "en-34526": (2216, 4503),
+    "en-488005": (808, 1731),
+    "en-52642": (1974, 4660),
+    "en-63136": (3778, 7941),
+    "en-703297": (739, 1675),
+    "en-72839": (6031, 7359),
+    "ru-128613": (768, 1531),
+    "ru-143474": (188, 409),
+    "ru-1822889": (131, 304),
+    "ru-1919610": (341, 578),
+    "ru-24522": (198, 397),
+    "ru-280643": (82, 185),
+    "ru-5601656": (36, 68),
+    "ru-72002": (84, 202),
+    "ru-787715": (296, 645),
+}
 PANELS = {
     "nov28": (PIN, ROUTE, OUT, WEEKDAYS, ORACLE, ("2026-10-25", "2026-11-28"), (3, 2), {}),
     "dec1-signal": (
@@ -139,6 +183,13 @@ PANELS = {
         ROOT / "artifacts/m1-dec06-weekday-reader-browser",
         ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
         DEC06_ORACLE, ("2026-11-02", "2026-12-06"), (4, 3), DEC06_VOLUMES,
+    ),
+    "nov23-niche": (
+        "8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64",
+        "https://drevendev.github.io/Dayflare/dayflare-19-2026-11-23-summary.html",
+        ROOT / "artifacts/m1-nov23-weekday-reader-browser",
+        ("Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday"),
+        NICHE19_ORACLE, ("2026-10-20", "2026-11-23"), (5, 10), NICHE19_VOLUMES,
     ),
 }
 
@@ -164,7 +215,7 @@ def verify_json(report, panel="nov28"):
     assert report["version"] == "matched-weekday-omission-v1"
     assert (report["observation_start"], report["observation_end"]) == dates
     rows = report["rows"]
-    assert len(rows) == 10
+    assert len(rows) == len(oracle)
     assert {row["id"] for row in rows} == {
         "detail-" + key.replace("-", "-wikipedia-") for key in oracle
     }
@@ -201,8 +252,8 @@ def verify_csv(payload, report, panel):
         "median_direction_changed", "prior_week_direction_changed",
     ]
     rows = list(reader)
-    assert len(rows) == 80
-    assert len({(row["title_history_id"], row["omitted_utc_weekday"]) for row in rows}) == 80
+    assert len(rows) == 8 * len(oracle)
+    assert len({(row["title_history_id"], row["omitted_utc_weekday"]) for row in rows}) == 8 * len(oracle)
     assert any(any("\u0400" <= ch <= "\u04ff" for ch in row["title"]) for row in rows)
     for i, history in enumerate(sorted(report["rows"], key=lambda row: row["id"])):
         key = history["id"].removeprefix("detail-").replace("-wikipedia-", "-")
@@ -237,7 +288,8 @@ def main():
     parser.add_argument("--panel", choices=tuple(PANELS), default="nov28")
     args = parser.parse_args()
     panel = args.panel
-    pin, history_route, out, weekdays, _, dates, counts, volumes = PANELS[panel]
+    pin, history_route, out, weekdays, oracle, dates, counts, volumes = PANELS[panel]
+    count = len(oracle)
     source = args.source.resolve()
     assert sha256(source.read_bytes()).hexdigest() == pin
     out.mkdir(parents=True, exist_ok=True)
@@ -301,7 +353,7 @@ def main():
                 assert page.locator("h1").count() == 1
                 assert page.locator("html").get_attribute("lang") == "en"
                 assert "dated historical diagnostic" in page.locator("main > p").first.inner_text()
-                assert f"{counts[0]}/10 median directions; {counts[1]}/10 adjacent-week directions change." in page.locator("main").inner_text()
+                assert f"{counts[0]}/{count} median directions; {counts[1]}/{count} adjacent-week directions change." in page.locator("main").inner_text()
                 if panel == "dec1-signal":
                     assert "28 October–1 December 2026 UTC" in page.locator("main").inner_text()
                 elif panel == "dec03":
@@ -313,10 +365,12 @@ def main():
                     archive = page.get_by_role("link", name="Retained source archive", exact=True)
                     assert archive.count() == 1 and archive.get_attribute("href") == history_route
                     assert page.locator('a[href*="#detail-"]').count() == 0
+                elif panel == "nov23-niche":
+                    assert "20 October–23 November 2026 UTC" in page.locator("main").inner_text()
                 else:
                     assert "25 October–28 November 2026 UTC" in page.locator("main").inner_text()
                 cards = page.locator("main > section")
-                assert cards.count() == 10
+                assert cards.count() == count
                 for i, row in enumerate(rows):
                     card = cards.nth(i)
                     heading = card.locator("h2")
@@ -389,12 +443,12 @@ def main():
     receipt = {"scope": scope,
                "panel": panel, "observation_start": dates[0], "observation_end": dates[1],
                "source_sha256": pin, "outputs": outputs, "screenshots": screenshots,
-               "histories": 10, "observations": 350, "omission_pairs": 70,
-               "original_pairs": 10, "median_sensitive": counts[0], "adjacent_sensitive": counts[1],
-               "csv_scenarios": 80, "csv_legacy_stdout_utf8": True,
+               "histories": count, "observations": 35 * count, "omission_pairs": 7 * count,
+               "original_pairs": count, "median_sensitive": counts[0], "adjacent_sensitive": counts[1],
+               "csv_scenarios": 8 * count, "csv_legacy_stdout_utf8": True,
                "legacy_html_exact": outputs["weekday.html"] == LEGACY_HTML_PIN if panel == "nov28" else None}
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS {panel}: real pinned CLI JSON/HTML/CSV twice, 80 CSV scenarios and UTF-8 under cp1252 stdout, 160 exact doubled deltas, 40 range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
+    print(f"PASS {panel}: real pinned CLI JSON/HTML/CSV twice, {8 * count} CSV scenarios and UTF-8 under cp1252 stdout, {16 * count} exact doubled deltas, {4 * count} range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
 
 
 if __name__ == "__main__":
