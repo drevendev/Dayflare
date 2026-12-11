@@ -191,3 +191,27 @@ The existing M1 visitor workflow runs this lane and retains a separate receipt,
 HTML, JSON, CSV and screenshots. Acceptance checks the exact 95 weekly totals,
 228 CSV rows and all 19 history links at 320/390/1280 px without JavaScript.
 A retained candidate is not a deployed diagnostic.
+
+## Matched-weekday sensitivity for the broader 23 November panel
+
+The same immutable 19-title source also supports a separate weekday report.
+Generate it from the repository root, without a network request:
+
+```sh
+python -m tools.m1_weekday_sensitivity downloads/dayflare-19-2026-11-23-summary.html --panel nov23-niche --html > nov23-weekday.html
+python -m tools.m1_weekday_sensitivity downloads/dayflare-19-2026-11-23-summary.html --panel nov23-niche --csv > nov23-weekday.csv
+```
+
+Independent arithmetic on all 665 retained daily counts finds **5 of 19**
+median-delta directions and **10 of 19** prior-week directions sensitive to
+omitting the same UTC weekday from all five weeks. The export has 152 scenarios:
+19 original seven-day rows and 133 matched six-day rows. For example, RU
+underwater hockey (Подводный хоккей) has 36 latest-week requests against a prior
+median of 34; omitting Tuesday gives a six-day median delta of −6.5 and a
+prior-week delta of −1, versus original +2 and +6. Zero is a distinct direction.
+The reader retains exact title/edition links, volume context and all seven
+omission values; this is a selected historical panel, not a significance test,
+new observations, a trend label or a published diagnostic.
+
+The existing M1 browser lane exercises the new panel at 320/390/1280 px
+with no JavaScript and retains its own candidate HTML, JSON, CSV and receipt.

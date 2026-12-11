@@ -100,7 +100,7 @@ def extract(raw, panel='nov28'):
         if len(titles) != 1:
             raise ValueError('missing or ambiguous title heading')
         row = {'id': key, 'title': unescape(titles[0]), **diagnose(daily, start)}
-        if panel in ('dec1-signal', 'dec03', 'dec06-low-volume'):
+        if panel in ('dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche'):
             weeks = [sum(daily[i:i+7]) for i in range(0, 35, 7)]
             row['latest_views'] = weeks[-1]
             row['prior_median_exact'] = str(weeks[-1] - deltas(weeks)[0])
@@ -186,7 +186,7 @@ def main():
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument('--html', action='store_true')
     formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as UTF-8 CSV')
-    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03', 'dec06-low-volume'), default='nov28')
+    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche'), default='nov28')
     args = parser.parse_args()
     try:
         result = extract(args.reader.read_bytes(), args.panel)

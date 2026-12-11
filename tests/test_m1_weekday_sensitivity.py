@@ -118,3 +118,44 @@ class WeekdayTests(unittest.TestCase):
                     actual = subprocess.check_output(command, cwd=Path(__file__).resolve().parents[1],
                                                      env=dict(os.environ, PYTHONIOENCODING=encoding), timeout=20)
                     self.assertEqual(actual, expected)
+
+    def test_nov23_niche_real_reader_cli_and_csv(self):
+        import csv
+        import json
+        from io import StringIO
+        from pathlib import Path
+        from tools import m1_weekday_sensitivity as source
+
+        raw = (Path(__file__).resolve().parents[1] / "downloads" /
+               "dayflare-19-2026-11-23-summary.html").read_bytes()
+        report = source.extract(raw, "nov23-niche")
+        self.assertEqual((report["observation_start"], report["observation_end"]),
+                         ("2026-10-20", "2026-11-23"))
+        self.assertEqual({row["id"] for row in report["rows"]}, source.NICHE19_IDS)
+        self.assertEqual(sum(r["median"]["direction_sensitive"] for r in report["rows"]), 5)
+        self.assertEqual(sum(r["adjacent"]["direction_sensitive"] for r in report["rows"]), 10)
+        # Exact independent daily-table replay: Tuesday through Monday.
+        underwater = next(r for r in report["rows"] if r["id"] == "detail-ru-wikipedia-5601656")
+        self.assertEqual((underwater["latest_views"], underwater["prior_median_exact"]), (36, "34"))
+        self.assertEqual(underwater["median"], {"original": "2", "min": "-13/2", "max": "6",
+                                                "direction_sensitive": True})
+        self.assertEqual(underwater["omissions"][0], {"weekday": "Tuesday", "median": "-13/2", "adjacent": "-1"})
+        html = source.render(report)
+        self.assertIn("5/19 median directions; 10/19 adjacent-week directions change.", html)
+        self.assertEqual(html.count("<caption>"), 19)
+        self.assertEqual(html.count("Latest complete week:"), 19)
+        exported = source.render_csv(report)
+        records = list(csv.DictReader(StringIO(exported)))
+        self.assertEqual(len(records), 152)
+        self.assertEqual(len({(r["title_history_id"], r["omitted_utc_weekday"]) for r in records}), 152)
+        self.assertEqual(sum(r["days_per_week"] == "7" for r in records), 19)
+        for args, expected in (([], json.dumps(report, ensure_ascii=True, indent=2) + "\n"),
+                               (["--html"], html + "\n"), (["--csv"], exported)):
+            with patch("sys.argv", ["weekday", "reader.html", "--panel", "nov23-niche", *args]), \
+                 patch.object(source.Path, "read_bytes", return_value=raw), patch("sys.stdout", StringIO()) as output:
+                source.main()
+                self.assertEqual(output.getvalue(), expected)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            source.extract(raw + b"\n", "nov23-niche")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            source.extract(raw, "nov28")
