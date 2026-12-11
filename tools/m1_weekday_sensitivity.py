@@ -32,6 +32,14 @@ DEC06_SOURCE = 'https://github.com/drevendev/Dayflare/actions/runs/48374156717/a
 DEC06_START = date(2026, 11, 2)
 DEC06_IDS = {'detail-en-wikipedia-' + str(i) for i in (15132961, 16824, 506305, 703971, 949096)} | {
     'detail-ru-wikipedia-' + str(i) for i in (126535, 1360495, 1979770, 3733588, 71037)}
+# Git-retained, browser-accepted November 23 summary reader.
+NICHE19_PIN = '8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64'
+NICHE19_ROUTE = 'https://drevendev.github.io/Dayflare/dayflare-19-2026-11-23-summary.html'
+NICHE19_START = date(2026, 10, 20)
+NICHE19_IDS = {'detail-en-wikipedia-' + str(i) for i in
+               (10011, 21489, 34526, 52642, 63136, 72839, 262723, 488005, 703297, 17880813)} | {
+    'detail-ru-wikipedia-' + str(i) for i in
+    (24522, 72002, 128613, 143474, 280643, 787715, 1822889, 1919610, 5601656)}
 WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
 
@@ -69,6 +77,8 @@ def extract(raw, panel='nov28'):
         pin, route, start, ids = DEC03_PIN, DEC03_ROUTE, DEC03_START, IDS
     elif panel == 'dec06-low-volume':
         pin, route, start, ids = DEC06_PIN, DEC06_SOURCE, DEC06_START, DEC06_IDS
+    elif panel == 'nov23-niche':
+        pin, route, start, ids = NICHE19_PIN, NICHE19_ROUTE, NICHE19_START, NICHE19_IDS
     else:
         raise ValueError('unknown historical panel')
     if sha256(raw).hexdigest() != pin:
@@ -134,9 +144,10 @@ def render(report):
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
     window = f'{start.day} {months[start.month-1]}–{end.day} {months[end.month-1]} {end.year}'
     count = len(report['rows'])
+    count_label = 'ten' if count == 10 else str(count)
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Dayflare · Weekday sensitivity</title><style>body{font:1rem/1.5 system-ui;background:#f4f7fa;color:#17283b;margin:0}main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.3rem;border-bottom:1px solid #bbcbd9}dd{margin:0 0 .75rem}a{color:#164c85}a:focus-visible{outline:3px solid #164c85;outline-offset:3px}code{overflow-wrap:anywhere}</style><main>'
-            f'<h1>Does one weekday change the direction?</h1><p>{window} UTC · ten selected EN/RU title histories · dated historical diagnostic.</p>'
+            f'<h1>Does one weekday change the direction?</h1><p>{window} UTC · {count_label} selected EN/RU title histories · dated historical diagnostic.</p>'
             f'<p><strong>{m}/{count} median directions; {a}/{count} adjacent-week directions change.</strong></p>'
             '<p>Remove the same weekday from all five weeks. Compare six-day totals only with other six-day totals. The seven-day atlas metrics remain canonical. Zero is a distinct direction. These are pageview requests, not people; the test is not a confidence interval, seasonal control, causal explanation or lifecycle label.</p>'
             + archive_note + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')

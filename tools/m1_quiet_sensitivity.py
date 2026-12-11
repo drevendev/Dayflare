@@ -174,7 +174,7 @@ def main():
     output_format.add_argument("--html", action="store_true")
     output_format.add_argument("--explained-csv", action="store_true",
                                help="export exact per-title decision margins for all experimental profiles")
-    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume"), default="dec1-signal")
+    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche"), default="dec1-signal")
     args = parser.parse_args()
     try:
         report = build(args.reader.read_bytes(), args.panel)

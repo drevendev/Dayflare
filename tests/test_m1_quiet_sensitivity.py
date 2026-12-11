@@ -4,6 +4,7 @@ import json
 from io import BytesIO, StringIO, TextIOWrapper
 from datetime import timedelta
 from hashlib import sha256
+from pathlib import Path
 from unittest.mock import patch
 from tools import m1_weekday_sensitivity as source
 from tools import m1_quiet_sensitivity as quiet
@@ -193,6 +194,75 @@ class QuietSensitivityTests(unittest.TestCase):
                 quiet.build(raw + b"\n", "dec03")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 quiet.build(raw, "dec1-signal")
+
+    def test_nov23_niche_retained_reader(self):
+        # Independent extraction of the 665 daily table rows at Git blob
+        # b5f88431d31c99f30c5106d1118abc21cd76dee2. Not new provider retrieval.
+        oracle = {
+            "en-10011": [5725, 5496, 4839, 5138, 4370],
+            "en-21489": [1393, 1411, 1228, 1586, 1344],
+            "en-34526": [2193, 2310, 2824, 2155, 2216],
+            "en-52642": [2301, 2359, 2799, 1985, 1974],
+            "en-63136": [4166, 3725, 3868, 4073, 3778],
+            "en-72839": [2657, 4702, 2376, 7816, 6031],
+            "en-262723": [2510, 2015, 2544, 2535, 2378],
+            "en-488005": [920, 733, 908, 823, 808],
+            "en-703297": [983, 878, 797, 793, 739],
+            "en-17880813": [55, 46, 60, 37, 37],
+            "ru-24522": [215, 241, 151, 182, 198],
+            "ru-72002": [127, 112, 87, 90, 84],
+            "ru-128613": [797, 854, 706, 734, 768],
+            "ru-143474": [221, 206, 169, 203, 188],
+            "ru-280643": [112, 81, 96, 89, 82],
+            "ru-787715": [309, 338, 336, 272, 296],
+            "ru-1822889": [137, 253, 160, 144, 131],
+            "ru-1919610": [347, 304, 274, 268, 341],
+            "ru-5601656": [44, 22, 38, 30, 36],
+        }
+        raw = (Path(__file__).resolve().parents[1] / "downloads" /
+               "dayflare-19-2026-11-23-summary.html").read_bytes()
+        report = quiet.build(raw, "nov23-niche")
+        self.assertEqual((report["observation_start"], report["observation_end"]),
+                         ("2026-10-20", "2026-11-23"))
+        self.assertEqual((report["title_histories"], report["daily_observations"]), (19, 665))
+        self.assertEqual(report["source_html_sha256"], source.NICHE19_PIN)
+        self.assertEqual(report["source"], source.NICHE19_ROUTE)
+        self.assertIn("19 selected EN/RU title histories",
+                      source.render(source.extract(raw, "nov23-niche")))
+        self.assertEqual({row["id"]: row["weeks"] for row in report["rows"]},
+                         {"detail-" + key.replace("-", "-wikipedia-"): w
+                          for key, w in oracle.items()})
+        self.assertEqual([p["eligible"] for p in report["profiles"]], [19]*6 + [16]*6)
+        self.assertTrue(all(p["quiet"] == 0 and not p["matches"] for p in report["profiles"]))
+        html = quiet.render(report)
+        self.assertIn("0 of 19 selected title histories matched", html)
+        self.assertEqual(html.count("Activity 6/12"), 3)
+        self.assertEqual(html.count("Activity 12/12"), 16)
+        for key in source.NICHE19_IDS:
+            self.assertIn(source.NICHE19_ROUTE + "#" + key, html)
+        csv_text = quiet.render_explained_csv(report)
+        records = list(csv.DictReader(StringIO(csv_text)))
+        self.assertEqual(len(records), 228)
+        self.assertTrue(all(row["matched"] == "0" and row["source"] == source.NICHE19_ROUTE
+                            for row in records))
+        for args, expected in (([], json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                               (["--html"], html + "\n"), (["--explained-csv"], csv_text)):
+            with patch("sys.argv", ["quiet", "reader.html", "--panel", "nov23-niche", *args]), \
+                 patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                 patch("sys.stdout", StringIO()) as output:
+                quiet.main()
+                self.assertEqual(output.getvalue(), expected)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            quiet.build(raw + b"\n", "nov23-niche")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            quiet.build(raw, "dec03")
+        # A re-pinned but incomplete cohort must still fail validation.
+        bad = raw.replace(b'id="day-detail-en-wikipedia-10011-2026-10-20"',
+                          b'id="removed-day-detail-en-wikipedia-10011-2026-10-20"', 1)
+        self.assertNotEqual(bad, raw)
+        with patch.object(source, "NICHE19_PIN", sha256(bad).hexdigest()), \
+             self.assertRaises(ValueError):
+            quiet.build(bad, "nov23-niche")
 
     def test_dec06_real_weekly_projection(self):
         # Calculation regression from the retained Dec 6 daily tables, not new retrieval.
