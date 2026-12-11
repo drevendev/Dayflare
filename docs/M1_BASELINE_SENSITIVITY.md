@@ -132,6 +132,10 @@ earlier-week floors, but none meet the quiet gate in any of the twelve profiles.
 Thus none match the recovery gate. This is a separate dated observation window,
 not independent evidence from overlapping same-cohort snapshots, not a population
 estimate and not proof that returns never occur. No threshold is validated.
+The weekly table shows per-title counts of the 12 experimental profiles passing
+each successive gate (earlier activity, quiet, and match). This makes a zero-match
+result inspectable without opening the CSV. These are profile counts, not views
+or lifecycle labels; the exact four margins remain in the optional CSV.
 The report links to the original public title histories, but the diagnostic itself
 is local output, not a newly published Pages route.
 

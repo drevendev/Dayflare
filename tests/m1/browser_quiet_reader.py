@@ -182,7 +182,9 @@ def verify_positive_links(browser, origin, width, digest, screenshots):
             row = page.locator("#" + target_id)
             expect(row).to_be_focused()
             assert row.locator("th span").get_attribute("lang") == edition
-            assert row.locator("th").inner_text() == "Same & title · " + edition.upper()
+            assert row.locator("th").inner_text().splitlines()[0] == "Same & title · " + edition.upper()
+            assert row.locator(".gate-summary").inner_text() == "Activity 12/12 · Quiet 8/12 · Match 8/12"
+            assert page.locator("main > section").nth(1).locator("tbody tr").nth(2).locator(".gate-summary").inner_text() == "Activity 12/12 · Quiet 0/12 · Match 0/12"
             assert row.locator("td").all_inner_texts() == ["100", "100", "30", "30", "100"]
             assert row.evaluate("e => { const r = e.getBoundingClientRect(); "
                                 "return r.top >= 0 && r.bottom <= innerHeight && "
@@ -286,6 +288,10 @@ def main():
                     assert title.get_attribute("lang") == row["id"].split("-")[1]
                     assert title.inner_text() == row["title"]
                     assert [int(v.replace(",", "")) for v in tr.locator("td").all_inner_texts()] == row["weeks"]
+                    activity = 6 * sum(min(row["weeks"][:2]) >= floor for floor in (20, 100))
+                    summary = tr.locator(".gate-summary")
+                    assert summary.inner_text() == f"Activity {activity}/12 · Quiet 0/12 · Match 0/12"
+                    assert summary.evaluate("e => getComputedStyle(e).display === 'block' && e.scrollWidth <= e.clientWidth + 1")
                 assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth
                     && [...document.querySelectorAll('section, .scroll, code')].every(e =>
                         e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth + 1)

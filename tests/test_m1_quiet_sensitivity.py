@@ -59,6 +59,20 @@ class QuietSensitivityTests(unittest.TestCase):
         self.assertLess(html.index('id="quiet-outcome"'), html.index("<table>"))
         self.assertEqual(html.count('aria-describedby="table-guide"'), 2)
 
+    def test_per_title_gate_counts_and_summary(self):
+        cases = [
+            ([100, 100, 30, 30, 100], (12, 8, 8)),
+            ([100, 100, 75, 75, 75], (12, 4, 0)),
+            ([100]*5, (12, 0, 0)),
+            ([20, 20, 0, 0, 20], (6, 6, 6)),
+            ([0, 0, 0, 0, 100], (0, 0, 0)),
+        ]
+        for weeks, counts in cases:
+            with self.subTest(weeks=weeks):
+                self.assertEqual(quiet.gate_counts(weeks), counts)
+        with self.assertRaises(ValueError):
+            quiet.gate_counts([1]*4)
+
     def test_summary_deduplicates_titles_and_reports_zero(self):
         rows = [{"id": "detail-ru-wikipedia-42", "title": "Тест", "weeks": [100,100,30,30,100]},
                 {"id": "detail-en-wikipedia-43", "title": "Steady", "weeks": [100]*5}]
@@ -69,6 +83,8 @@ class QuietSensitivityTests(unittest.TestCase):
         html = quiet.render(report)
         self.assertIn("8 of 12 experimental profiles found a match.", html)
         self.assertIn("1 of 2 selected title histories matched at least one profile.", html)
+        self.assertIn('class="gate-summary">Activity 12/12 · Quiet 8/12 · Match 8/12</small>', html)
+        self.assertIn('class="gate-summary">Activity 12/12 · Quiet 0/12 · Match 0/12</small>', html)
         self.assertIn('<span lang="ru">Тест</span>', html)
         rows[0]["weeks"] = [100]*5
         report["profiles"] = quiet.summarize(rows)
@@ -96,6 +112,9 @@ class QuietSensitivityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown matching title identity"):
             quiet.render(report)
         report["profiles"] = quiet.summarize([{**row, "weeks": [100]*5} for row in rows])
+        with self.assertRaisesRegex(ValueError, "profile replay mismatch"):
+            quiet.render(report)
+        report["rows"] = [{**row, "weeks": [100]*5} for row in rows]
         self.assertNotIn('href="#quiet-', quiet.render(report))
         self.assertNotIn('id="quiet-detail-', quiet.render(report))
 
