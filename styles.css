@@ -120,10 +120,10 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 /* Separate dated diagnostic links; no changes to existing atlas cards. */
 #edition-share-entry,#baseline-diagnostic-entry{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:24px 0 0}
 #edition-share-entry h2,#baseline-diagnostic-entry h2,#baseline-diagnostic-entry p{margin:0}
-#open-edition-share,#open-baseline-19,#open-baseline-10,#open-weekday-10,#open-weekday-dec1,#open-weekday-dec03{display:inline-flex;flex-direction:column;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;color:var(--ink);background:transparent;text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
-#open-edition-share small,#open-baseline-19 small,#open-baseline-10 small,#open-weekday-10 small,#open-weekday-dec1 small,#open-weekday-dec03 small{font-size:.85rem;line-height:1.45}
-#open-edition-share:focus-visible,#open-baseline-19:focus-visible,#open-baseline-10:focus-visible,#open-weekday-10:focus-visible,#open-weekday-dec1:focus-visible,#open-weekday-dec03:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-@media(max-width:580px){#open-edition-share,#open-baseline-19,#open-baseline-10,#open-weekday-10,#open-weekday-dec1,#open-weekday-dec03{width:100%}}
+#open-edition-share,#open-baseline-19,#open-baseline-10,#open-weekday-10,#open-weekday-dec1,#open-weekday-dec03,#open-weekday-nov23{display:inline-flex;flex-direction:column;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;color:var(--ink);background:transparent;text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
+#open-edition-share small,#open-baseline-19 small,#open-baseline-10 small,#open-weekday-10 small,#open-weekday-dec1 small,#open-weekday-dec03 small,#open-weekday-nov23 small{font-size:.85rem;line-height:1.45}
+#open-edition-share:focus-visible,#open-baseline-19:focus-visible,#open-baseline-10:focus-visible,#open-weekday-10:focus-visible,#open-weekday-dec1:focus-visible,#open-weekday-dec03:focus-visible,#open-weekday-nov23:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-width:580px){#open-edition-share,#open-baseline-19,#open-baseline-10,#open-weekday-10,#open-weekday-dec1,#open-weekday-dec03,#open-weekday-nov23{width:100%}}
 
 /* Compact archive navigation on the maintained landing only. All dates,
    scope descriptions and native links stay visible, including without JS. */
