@@ -95,6 +95,33 @@ class RollingGateTests(unittest.TestCase):
         self.doc["series"][1]["page_id"] = 128
         self.reject("duplicate stable")
 
+    def test_duplicate_title_queries_across_distinct_ids_are_rejected(self):
+        for title in ("Example_English", "Example English"):
+            with self.subTest(title=title):
+                self.doc = example()
+                duplicate = copy.deepcopy(self.doc["series"][0])
+                duplicate["page_id"] = 129
+                duplicate["title"] = title
+                self.doc["series"][1] = duplicate
+                self.reject("duplicate title-based Analytics query")
+
+    def test_same_title_query_in_distinct_editions_is_allowed(self):
+        other = copy.deepcopy(self.doc["series"][0])
+        other["project"] = "ru.wikipedia"
+        other["source"]["endpoint"] = other["source"]["endpoint"].replace(
+            "en.wikipedia.org/", "ru.wikipedia.org/")
+        self.doc["series"][1] = other
+        self.assertEqual(validate(self.doc, now=NOW)["observations"], 70)
+
+    def test_case_distinct_title_queries_in_one_edition_are_allowed(self):
+        other = copy.deepcopy(self.doc["series"][0])
+        other["page_id"] = 129
+        other["title"] = "Example_english"
+        other["source"]["endpoint"] = other["source"]["endpoint"].replace(
+            "Example_English/", "Example_english/")
+        self.doc["series"][1] = other
+        self.assertEqual(validate(self.doc, now=NOW)["observations"], 70)
+
     def test_control_codepoints_are_not_valid_candidate_titles(self):
         for title in ("Ch\tess", "Chess\x00extra", "Chess\x7fextra", "Chess\ud800extra"):
             with self.subTest(title=repr(title)):
