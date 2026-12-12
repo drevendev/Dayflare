@@ -67,7 +67,9 @@ class PreviewTests(unittest.TestCase):
         return export_verified_preview(self.source, self.root / name, now=NOW)
 
     def test_future_reader_has_plain_source_feedback_link_in_footer(self):
-        self.export("source-feedback")
+        legacy = self.export("legacy-feedback")
+        future = export_verified_preview(self.source, self.root / "source-feedback",
+                                         now=NOW, source_feedback=True)
         html = (self.root / "source-feedback" / "index.html").read_text(
             encoding="utf-8")
         footer = re.search(r'<footer>.*?</footer>', html, re.S)
@@ -78,6 +80,11 @@ class PreviewTests(unittest.TestCase):
             footer.group()
         )
         self.assertIn('canonical candidate SHA-256', footer.group())
+        old_html = (self.root / "legacy-feedback" / "index.html").read_bytes()
+        link = b'<p><a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p>'
+        self.assertNotIn(b'id="source-feedback"', old_html)
+        self.assertEqual(html.encode("utf-8").replace(link, b'', 1), old_html)
+        self.assertEqual(future, dict(legacy, html_sha256=sha256(html.encode("utf-8")).hexdigest()))
 
     def test_print_view_preserves_source_dated_evidence_without_javascript(self):
         self.export("printable-evidence")
