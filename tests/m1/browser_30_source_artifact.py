@@ -151,8 +151,53 @@ def check_interactions(browser, url, candidate, manifest, screenshots):
     return receipt
 
 
+def check_feedback(browser, url, manifest, screenshots):
+    """Check the real opt-in reader's native footer and retain focused screenshots."""
+    receipts = []
+    for width in (320, 390, 1280):
+        for enabled in (False, True):
+            page = browser.new_page(viewport={"width": width, "height": 844},
+                                    java_script_enabled=enabled, reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            try:
+                response = page.goto(url, wait_until="domcontentloaded")
+                assert response is not None and response.ok
+                assert sha256(response.body()).hexdigest() == manifest["html_sha256"]
+                link = page.locator("footer #source-feedback")
+                expect(link).to_have_count(1)
+                expect(link).to_have_attribute("href", "https://github.com/drevendev/Dayflare")
+                expect(link).to_have_text("Source and feedback on GitHub")
+                link.focus()
+                page.keyboard.press("Shift+Tab")
+                page.keyboard.press("Tab")
+                expect(link).to_be_focused()
+                geometry = link.evaluate("""el => {
+                    const r = el.getBoundingClientRect();
+                    const s = getComputedStyle(el);
+                    return {left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+                            focus:el.matches(':focus-visible'), outline:s.outlineStyle,
+                            outlineWidth:parseFloat(s.outlineWidth),
+                            noOverflow:document.documentElement.scrollWidth <= innerWidth};
+                }""")
+                assert geometry["focus"] and geometry["outline"] != "none" and geometry["outlineWidth"] > 0, geometry
+                assert 0 <= geometry["left"] < geometry["right"] <= width and geometry["noOverflow"], geometry
+                assert 0 <= geometry["top"] < geometry["bottom"] <= 844, geometry
+                assert not errors, errors
+                path = screenshots / f"30-feedback-{width}-{'js' if enabled else 'nojs'}.png"
+                page.screenshot(path=str(path), animations="disabled")
+                receipts.append({"width": width, "javascript": enabled,
+                                 "geometry": geometry, "screenshot": path.name,
+                                 "sha256": sha256(path.read_bytes()).hexdigest()})
+                print(f"PASS {width}px JS={enabled}: native feedback link and keyboard focus")
+            finally:
+                page.close()
+    return receipts
+
+
 def check(preview: Path, screenshots: Path, *, render_only: bool = False,
-          source_zip: Path | None = None, expected_sha: str | None = None) -> None:
+          source_zip: Path | None = None, expected_sha: str | None = None,
+          require_source_feedback: bool = False) -> None:
     html = (preview / "index.html").read_bytes()
     manifest = json.loads((preview / "preview-manifest.json").read_bytes())
     if (manifest.get("html_sha256") != sha256(html).hexdigest()
@@ -163,7 +208,9 @@ def check(preview: Path, screenshots: Path, *, render_only: bool = False,
     assert (source_zip is None) == (expected_sha is None)
     assert not (source_zip is not None and render_only), "interaction replay requires local HTTP"
     candidate = source_candidate(source_zip, expected_sha, manifest) if source_zip is not None else None
+    assert not require_source_feedback or candidate is not None, "feedback acceptance requires exact source and HTTP"
     interactions = []
+    feedback = []
     screenshots.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0),
         partial(QuietHandler, directory=str(preview.parent)))
@@ -240,6 +287,10 @@ def check(preview: Path, screenshots: Path, *, render_only: bool = False,
                     interactions = check_interactions(browser,
                         f"http://127.0.0.1:{server.server_port}/{preview.name}/",
                         candidate, manifest, screenshots)
+                if require_source_feedback:
+                    feedback = check_feedback(browser,
+                        f"http://127.0.0.1:{server.server_port}/{preview.name}/",
+                        manifest, screenshots)
             finally:
                 browser.close()
     finally:
@@ -252,6 +303,7 @@ def check(preview: Path, screenshots: Path, *, render_only: bool = False,
         "mode": "RENDER_ONLY_NOT_HTTP" if render_only else "LOCAL_HTTP_NOT_PUBLIC",
         "screenshots": receipts,
         "source_interactions": interactions,
+        **({"source_feedback": feedback} if require_source_feedback else {}),
         "source_zip_sha256": expected_sha,
         "status": "NOT_PUBLISHED_NOT_LIVE_VERIFIED",
     }, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -264,6 +316,9 @@ if __name__ == "__main__":
     parser.add_argument("--render-only", action="store_true", help="CSS/DOM only; NOT HTTP acceptance")
     parser.add_argument("--source-zip", type=Path, help="already replayed original Actions ZIP")
     parser.add_argument("--expected-sha256", help="independent original ZIP pin")
+    parser.add_argument("--require-source-feedback", action="store_true",
+                        help="also verify native footer against exact source-bound reader")
     args = parser.parse_args()
     check(args.preview, args.screenshots, render_only=args.render_only,
-          source_zip=args.source_zip, expected_sha=args.expected_sha256)
+          source_zip=args.source_zip, expected_sha=args.expected_sha256,
+          require_source_feedback=args.require_source_feedback)

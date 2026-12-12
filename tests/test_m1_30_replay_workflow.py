@@ -33,7 +33,7 @@ class ReplayWorkflowTests(unittest.TestCase):
         self.assertEqual(self.text.count('GH_TOKEN:'), 1)
 
     def test_replay_and_browser_gate_before_success_only_retention(self):
-        self.assertEqual(self.text.count('python -m tools.m1_30_replay'), 2)
+        self.assertEqual(self.text.count('python -m tools.m1_30_replay'), 4)
         for path in ('index.html', 'preview-manifest.json'):
             self.assertIn(f'cmp artifacts/replay/{path} artifacts/repeat/{path}', self.text)
         browser = self.text.index('python tests/m1/browser_30_source_artifact.py')
@@ -51,6 +51,22 @@ class ReplayWorkflowTests(unittest.TestCase):
                        '"#compare-daily-csv"', '"#atlas-filter-warning"', '"source_interactions": interactions'):
             self.assertIn(needle, script)
 
+    def test_real_feedback_edition_is_separate_and_fully_checked(self):
+        self.assertEqual(self.text.count('--source-feedback >'), 2)
+        for path in ('index.html', 'preview-manifest.json'):
+            self.assertIn(f'cmp artifacts/feedback/{path} artifacts/feedback-repeat/{path}', self.text)
+        self.assertIn("assert new.replace(link, b'') == old", self.text)
+        self.assertIn('assert current == previous', self.text)
+        feedback_gate = self.text.index('python tests/m1/browser_30_source_artifact.py artifacts/feedback')
+        self.assertLess(feedback_gate, self.text.index('uses: actions/upload-artifact@v4'))
+        self.assertIn('--require-source-feedback', self.text)
+        self.assertIn('artifacts/feedback-browser/', self.text)
+        self.assertIn('m1-30-feedback-replay-', self.text)
+        script = (WORKFLOW.parents[2] / 'tests/m1/browser_30_source_artifact.py').read_text(encoding='utf-8')
+        for needle in ('for enabled in (False, True)', 'expect(link).to_be_focused()',
+                       "el.matches(':focus-visible')", 'sha256(response.body()).hexdigest()',
+                       '"source_feedback": feedback', 'feedback = check_feedback('):
+            self.assertIn(needle, script)
 
 
 class RetainedReplayWorkflowTests(unittest.TestCase):

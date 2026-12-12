@@ -63,6 +63,38 @@ jobs:
           cmp artifacts/replay/index.html artifacts/repeat/index.html
           cmp artifacts/replay/preview-manifest.json artifacts/repeat/preview-manifest.json
           printf '%s  artifacts/original.zip\n' "$pin" | sha256sum --check
+      - name: Build and verify separately opted-in feedback edition
+        run: |
+          set -euo pipefail
+          pin=$(cat artifacts/original.sha256)
+          python -m tools.m1_30_replay artifacts/original.zip artifacts/feedback --expected-sha256 "$pin" --source-feedback > artifacts/feedback-receipt.json
+          python -m tools.m1_30_replay artifacts/original.zip artifacts/feedback-repeat --expected-sha256 "$pin" --source-feedback > artifacts/feedback-repeat-receipt.json
+          cmp artifacts/feedback-receipt.json artifacts/feedback-repeat-receipt.json
+          cmp artifacts/feedback/index.html artifacts/feedback-repeat/index.html
+          cmp artifacts/feedback/preview-manifest.json artifacts/feedback-repeat/preview-manifest.json
+          python - <<'PY'
+          import json
+          from hashlib import sha256
+          from pathlib import Path
+          root = Path("artifacts")
+          old = (root / "replay/index.html").read_bytes()
+          new = (root / "feedback/index.html").read_bytes()
+          link = (b'<p><a id="source-feedback" href="https://github.com/drevendev/Dayflare">'
+                  b'Source and feedback on GitHub</a></p>')
+          assert link not in old and new.count(link) == 1
+          assert new.replace(link, b'') == old
+          for prefix in ("replay", "feedback"):
+              receipt = json.loads((root / (prefix + "-receipt.json")).read_bytes())
+              manifest = json.loads((root / prefix / "preview-manifest.json").read_bytes())
+              assert receipt["preview"] == manifest
+              assert manifest["html_sha256"] == sha256((root / prefix / "index.html").read_bytes()).hexdigest()
+          previous = json.loads((root / "replay-receipt.json").read_bytes())
+          current = json.loads((root / "feedback-receipt.json").read_bytes())
+          current["preview"]["html_sha256"] = previous["preview"]["html_sha256"]
+          assert current == previous
+          print("PASS: real-source opt-in changes only the footer and HTML digest")
+          PY
+          printf '%s  artifacts/original.zip\n' "$pin" | sha256sum --check
       - name: Install pinned Chromium
         run: |
           python -m pip install playwright==1.55.0
@@ -71,6 +103,11 @@ jobs:
         run: |
           python tests/m1/browser_30_source_artifact.py artifacts/replay artifacts/replay-browser \
             --source-zip artifacts/original.zip --expected-sha256 "$(cat artifacts/original.sha256)"
+      - name: Check opted-in edition with exact source interactions and native footer
+        run: |
+          python tests/m1/browser_30_source_artifact.py artifacts/feedback artifacts/feedback-browser \
+            --source-zip artifacts/original.zip --expected-sha256 "$(cat artifacts/original.sha256)" \
+            --require-source-feedback
       - name: Retain regenerated preview and new browser receipt (not published)
         if: success()
         uses: actions/upload-artifact@v4
@@ -80,5 +117,16 @@ jobs:
             artifacts/replay/
             artifacts/replay-receipt.json
             artifacts/replay-browser/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain separately reviewed feedback candidate evidence (not published)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-feedback-replay-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/feedback/
+            artifacts/feedback-receipt.json
+            artifacts/feedback-browser/
           if-no-files-found: error
           retention-days: 14
