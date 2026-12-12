@@ -66,6 +66,19 @@ class PreviewTests(unittest.TestCase):
     def export(self, name):
         return export_verified_preview(self.source, self.root / name, now=NOW)
 
+    def test_future_reader_has_plain_source_feedback_link_in_footer(self):
+        self.export("source-feedback")
+        html = (self.root / "source-feedback" / "index.html").read_text(
+            encoding="utf-8")
+        footer = re.search(r'<footer>.*?</footer>', html, re.S)
+        self.assertIsNotNone(footer)
+        self.assertEqual(html.count('id="source-feedback"'), 1)
+        self.assertIn(
+            '<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>',
+            footer.group()
+        )
+        self.assertIn('canonical candidate SHA-256', footer.group())
+
     def test_print_view_preserves_source_dated_evidence_without_javascript(self):
         self.export("printable-evidence")
         html = (self.root / "printable-evidence" / "index.html").read_text(

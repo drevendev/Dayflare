@@ -1996,6 +1996,7 @@ def render_html(candidate: dict, seed: dict, proof: dict, *, historical_edition:
                  '<p><small>Dataset '+escape(candidate["dataset_id"])+
                  ' · method '+escape(candidate["method_version"])+
                  ' · canonical candidate SHA-256 '+escape(proof["candidate_sha256"])+'</small></p>',
+                 '<p><a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p>',
                  '</div></footer><script>',
                  _FILTER_SCRIPT,
                  '</script><script>',
