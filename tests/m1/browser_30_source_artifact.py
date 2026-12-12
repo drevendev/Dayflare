@@ -197,18 +197,23 @@ def check_feedback(browser, url, manifest, screenshots):
 
 def check(preview: Path, screenshots: Path, *, render_only: bool = False,
           source_zip: Path | None = None, expected_sha: str | None = None,
-          require_source_feedback: bool = False) -> None:
+          require_source_feedback: bool = False, historical_edition: bool = False) -> None:
     html = (preview / "index.html").read_bytes()
     manifest = json.loads((preview / "preview-manifest.json").read_bytes())
+    expected_status = ("HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED" if historical_edition
+                       else "LOCAL_PREVIEW_NOT_PUBLISHED")
     if (manifest.get("html_sha256") != sha256(html).hexdigest()
             or manifest.get("series") != 30
-            or manifest.get("publication_status") != "LOCAL_PREVIEW_NOT_PUBLISHED"
+            or manifest.get("publication_status") != expected_status
             or len(html) > 2_000_000):
         raise AssertionError("30-title preview manifest or HTML integrity mismatch")
     assert (source_zip is None) == (expected_sha is None)
     assert not (source_zip is not None and render_only), "interaction replay requires local HTTP"
     candidate = source_candidate(source_zip, expected_sha, manifest) if source_zip is not None else None
     assert not require_source_feedback or candidate is not None, "feedback acceptance requires exact source and HTTP"
+    if historical_edition:
+        assert candidate is not None, "historical edition requires exact source and HTTP"
+        assert manifest.get("provenance_status") == "runtime_reported_transport_not_independently_authenticated"
     interactions = []
     feedback = []
     screenshots.mkdir(parents=True, exist_ok=True)
@@ -238,7 +243,15 @@ def check(preview: Path, screenshots: Path, *, render_only: bool = False,
                         assert page.locator(".card").count() == 30
                         assert page.locator("article").count() == 30
                         assert page.locator("article .scroll tbody tr").count() == 1050
-                        assert page.locator(".warning").inner_text().startswith("LOCAL EVIDENCE")
+                        warning = page.locator(".warning").inner_text()
+                        if historical_edition:
+                            assert page.title() == "Dayflare · dated attention atlas (historical snapshot)"
+                            assert warning.startswith("HISTORICAL SNAPSHOT — UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED")
+                            assert "This dated snapshot is not a live feed" in warning
+                            assert "offline preview" not in warning
+                            assert "A dated snapshot is not a live feed." in page.locator("footer").inner_text()
+                        else:
+                            assert warning.startswith("LOCAL EVIDENCE")
                         assert page.locator(".save-snapshot").get_attribute("href") == ""
                         assert page.locator('a[href="#overview"]').count() >= 1
                         geometry = page.evaluate("""() => ({
@@ -304,6 +317,7 @@ def check(preview: Path, screenshots: Path, *, render_only: bool = False,
         "screenshots": receipts,
         "source_interactions": interactions,
         **({"source_feedback": feedback} if require_source_feedback else {}),
+        **({"historical_edition": True} if historical_edition else {}),
         "source_zip_sha256": expected_sha,
         "status": "NOT_PUBLISHED_NOT_LIVE_VERIFIED",
     }, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -318,7 +332,10 @@ if __name__ == "__main__":
     parser.add_argument("--expected-sha256", help="independent original ZIP pin")
     parser.add_argument("--require-source-feedback", action="store_true",
                         help="also verify native footer against exact source-bound reader")
+    parser.add_argument("--historical-edition", action="store_true",
+                        help="require real source and historical-hosted candidate copy")
     args = parser.parse_args()
     check(args.preview, args.screenshots, render_only=args.render_only,
           source_zip=args.source_zip, expected_sha=args.expected_sha256,
-          require_source_feedback=args.require_source_feedback)
+          require_source_feedback=args.require_source_feedback,
+          historical_edition=args.historical_edition)
