@@ -1,4 +1,4 @@
-# Dated PR fixture expires 2026-12-24; update its pin only with reviewed evidence.
+# Dated PR fixture expires 2027-01-10; update its pin only with reviewed evidence.
 # Explicit artifact ID and independent pin for later manual runs.
 # Read-only artifact transport, no Wikimedia acquisition or deployment.
 name: M1 30-title archived-source replay
@@ -40,8 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            ARTIFACT_ID=14935003422
-            EXPECTED_SHA=1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305
+            ARTIFACT_ID=16575152557
+            EXPECTED_SHA=c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
           fi
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]
@@ -68,7 +68,9 @@ jobs:
           python -m pip install playwright==1.55.0
           python -m playwright install --with-deps chromium
       - name: Check regenerated 30-title preview using normal local HTTP
-        run: python tests/m1/browser_30_source_artifact.py artifacts/replay artifacts/replay-browser
+        run: |
+          python tests/m1/browser_30_source_artifact.py artifacts/replay artifacts/replay-browser \
+            --source-zip artifacts/original.zip --expected-sha256 "$(cat artifacts/original.sha256)"
       - name: Retain regenerated preview and new browser receipt (not published)
         if: success()
         uses: actions/upload-artifact@v4

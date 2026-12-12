@@ -23,8 +23,8 @@ class ReplayWorkflowTests(unittest.TestCase):
     def test_bounded_pinned_original_and_explicit_manual_inputs(self):
         self.assertIn('inputs.artifact_id', self.text)
         self.assertIn('inputs.expected_sha256', self.text)
-        self.assertIn('14935003422', self.text)
-        self.assertIn('1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305', self.text)
+        self.assertIn('16575152557', self.text)
+        self.assertIn('c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3', self.text)
         self.assertIn('--max-time 60 --max-filesize 4194304', self.text)
         self.assertIn('^[1-9][0-9]{0,19}$', self.text)
         self.assertIn('^[0-9a-f]{64}$', self.text)
@@ -42,6 +42,14 @@ class ReplayWorkflowTests(unittest.TestCase):
         self.assertIn('if: success()\n        uses: actions/upload-artifact@v4', self.text)
         self.assertIn('artifacts/replay-browser/', self.text)
         self.assertNotIn('--render-only', self.text)
+        self.assertIn('--source-zip artifacts/original.zip', self.text)
+        self.assertIn('--expected-sha256 "$(cat artifacts/original.sha256)"', self.text)
+        script = (WORKFLOW.parents[2] / 'tests/m1/browser_30_source_artifact.py').read_text(encoding='utf-8')
+        for needle in ('sha256(candidate_raw).hexdigest() == manifest["candidate_sha256"]',
+                       'for width in (320, 390, 1280)', 'median(weeks[:4])',
+                       'assert_pair_charts(page, (en, ru))', 'capture("restored-pair", charts)',
+                       '"#compare-daily-csv"', '"#atlas-filter-warning"', '"source_interactions": interactions'):
+            self.assertIn(needle, script)
 
 
 
