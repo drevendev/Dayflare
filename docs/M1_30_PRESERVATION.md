@@ -35,6 +35,17 @@ python -m unittest discover -s tests -p 'test_m1_30_replay.py' -v
 python tests/m1/browser_30_source_artifact.py /path/to/NEW-preview /path/to/NEW-browser
 ```
 
+For a **new** separately reviewed local edition with a repository feedback link,
+append `--source-feedback` to the replay command and use a new destination.
+Omitting the flag preserves the compatible renderer output. The opt-in changes
+only the HTML footer and its new HTML hash; the original ZIP, candidate, dates,
+dataset, source seed and observation counts are unchanged. Retain the flag
+choice and newly generated manifest in the review handoff. For full interaction
+acceptance, run the browser command above with `--source-zip` pointing to the
+same original ZIP and `--expected-sha256` set to its independent pin. Inspect
+the feedback link's destination and keyboard focus at 320/390/1280 px as part
+of the new edition's visual review. This is not a hosted publication.
+
 The old screenshot/HTML hash is retained in the printed replay receipt **only
 as source provenance**, not acceptance of the newly generated HTML. The new
 preview manifest pins the regenerated HTML and the unchanged candidate/seed,
