@@ -21,7 +21,8 @@ METADATA = {'candidate.json', 'seeds.json', 'source-receipt.json'}
 RAW_NAME = re.compile(r'raw/(?:en|ru)\.wikipedia\.[1-9][0-9]*\.json\Z')
 
 
-def replay(source: Path, destination: Path, expected_sha256: str) -> dict:
+def replay(source: Path, destination: Path, expected_sha256: str, *,
+           source_feedback: bool = False) -> dict:
     """Verify a pinned ZIP and rebuild from original source bytes, not old HTML."""
     source, destination = Path(source), Path(destination)
     require(re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is not None,
@@ -55,7 +56,8 @@ def replay(source: Path, destination: Path, expected_sha256: str) -> dict:
         # The source verifier replays all raw responses and enforces exact inventory,
         # filters and timestamps. Use the historical retrieval instant, not today.
         manifest = export_verified_preview(bundle, destination,
-                                           now=stamp(facts['retrieved_at']))
+                                           now=stamp(facts['retrieved_at']),
+                                           source_feedback=source_feedback)
     return {'source_actions_zip_sha256': expected_sha256,
             'source_commit': facts['source_commit'],
             'source_html_sha256': facts['html_sha256'],
@@ -69,9 +71,12 @@ def main(argv=None) -> int:
     parser.add_argument('destination', type=Path, help='new local preview directory')
     parser.add_argument('--expected-sha256', required=True,
                         help='independently recorded original ZIP SHA-256')
+    parser.add_argument('--source-feedback', action='store_true',
+                        help='include the GitHub feedback link in a new preview; omit for compatible replay')
     args = parser.parse_args(argv)
     try:
-        result = replay(args.source, args.destination, args.expected_sha256)
+        result = replay(args.source, args.destination, args.expected_sha256,
+                        source_feedback=args.source_feedback)
     except (OSError, ValueError) as exc:
         print(f'REPLAY_REJECTED: {exc}', file=sys.stderr)
         return 2

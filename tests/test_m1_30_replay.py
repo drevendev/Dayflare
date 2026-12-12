@@ -1,5 +1,7 @@
 """Replay integration; all generated source and old browser fixtures are SYNTHETIC."""
+from contextlib import redirect_stdout
 from datetime import date, timedelta
+from io import StringIO
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import test_m1_30_archive as fixtures
 from tools.m1_30_archive import ArchiveError, canonical, digest
-from tools.m1_30_replay import replay
+from tools.m1_30_replay import main, replay
 from tools.rolling_pageview_source import FetchResult, build, endpoint
 from tools.rolling_window_gate import stamp
 
@@ -88,6 +90,32 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(html, (two / 'index.html').read_bytes())
         self.assertEqual((one / 'preview-manifest.json').read_bytes(),
                          (two / 'preview-manifest.json').read_bytes())
+        self.assertEqual(digest(source.read_bytes()), pin)
+
+    def test_feedback_opt_in_cli_keeps_source_and_default_replay_unchanged(self):
+        source, pin = self.archive()
+        default, first, second = (self.root / name for name in ('default', 'feedback', 'repeat'))
+        baseline = replay(source, default, pin)
+        stdout = StringIO()
+        with redirect_stdout(stdout):
+            self.assertEqual(main([str(source), str(first), '--expected-sha256', pin,
+                                   '--source-feedback']), 0)
+        receipt = json.loads(stdout.getvalue())
+        repeated = replay(source, second, pin, source_feedback=True)
+        self.assertEqual(receipt, repeated)
+        old_html = (default / 'index.html').read_bytes()
+        new_html = (first / 'index.html').read_bytes()
+        link = (b'<p><a id="source-feedback" href="https://github.com/drevendev/Dayflare">'
+                b'Source and feedback on GitHub</a></p>')
+        self.assertNotIn(link, old_html)
+        self.assertEqual(new_html.count(link), 1)
+        self.assertEqual(new_html.replace(link, b''), old_html)
+        self.assertEqual(new_html, (second / 'index.html').read_bytes())
+        self.assertEqual((first / 'preview-manifest.json').read_bytes(),
+                         (second / 'preview-manifest.json').read_bytes())
+        self.assertEqual(receipt['preview']['html_sha256'], digest(new_html))
+        self.assertEqual({**receipt, 'preview': {
+            **receipt['preview'], 'html_sha256': baseline['preview']['html_sha256']}}, baseline)
         self.assertEqual(digest(source.read_bytes()), pin)
 
     def test_wrong_pin_and_existing_output(self):
