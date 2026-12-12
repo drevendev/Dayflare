@@ -18,6 +18,12 @@ python -m http.server 8000
 python -m unittest discover -s tests -p 'test_rolling_snapshot_preview.py' -v
 ```
 
+For a newly prepared preview, pass `--source-feedback` (also supported with
+`--from-stage`) to include the plain GitHub source and feedback footer link.
+The default renderer intentionally keeps historical replay bytes unchanged;
+existing accepted HTML/manifest pins remain authoritative. Review and browser-test
+new output before publishing it; the option does not deploy anything.
+
 ### Inspect a real-source CI atlas without publishing it
 
 The existing [bounded 20-title Wikimedia acquisition workflow](../.github/workflows/m1-curated-rolling-pageviews.yml) runs on listed pull-request file changes, explicit `workflow_dispatch`, or a

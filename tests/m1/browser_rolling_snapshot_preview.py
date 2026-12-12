@@ -63,6 +63,38 @@ def check_first_screen_skip(browser, url):
                 page.close()
 
 
+def check_source_feedback(browser, url):
+    """New-preview footer stays a visible, native keyboard link, even without JS."""
+    for width in (320, 390, 1280):
+        for enabled in (False, True):
+            page = browser.new_page(viewport={"width": width, "height": 844},
+                                    java_script_enabled=enabled)
+            try:
+                page.goto(url, wait_until="domcontentloaded")
+                link = page.locator("footer #source-feedback")
+                expect(link).to_have_count(1)
+                expect(link).to_have_attribute("href", "https://github.com/drevendev/Dayflare")
+                expect(link).to_have_text("Source and feedback on GitHub")
+                link.focus()
+                page.keyboard.press("Shift+Tab")
+                page.keyboard.press("Tab")
+                expect(link).to_be_focused()
+                geometry = link.evaluate("""el => {
+                    const r = el.getBoundingClientRect();
+                    const s = getComputedStyle(el);
+                    return {left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+                            focus:el.matches(':focus-visible'), outline:s.outlineStyle,
+                            outlineWidth:parseFloat(s.outlineWidth),
+                            noOverflow:document.documentElement.scrollWidth <= innerWidth};
+                }""")
+                assert geometry["focus"] and geometry["outline"] != "none" and geometry["outlineWidth"] > 0, geometry
+                assert 0 <= geometry["left"] < geometry["right"] <= width and geometry["noOverflow"], geometry
+                assert 0 <= geometry["top"] < geometry["bottom"] <= 844, geometry
+                page.screenshot(path=str(SHOTS / f"m1-source-feedback-{width}-{'js' if enabled else 'nojs'}.png"))
+            finally:
+                page.close()
+
+
 def check_discovery_jumps(browser, url):
     """Native section navigation must keep the filtered table and exact evidence usable."""
     for width in (320, 390, 1280):
@@ -107,7 +139,8 @@ def main():
         source = root / "source"
         collect_to_new_directory(seed_path, source, now=lambda: fixture.NOW,
                                  fetch=fixture.fake, sleep=lambda _: None, injected=True)
-        export_verified_preview(source, root / "preview", now=fixture.NOW)
+        export_verified_preview(source, root / "preview", now=fixture.NOW,
+                                source_feedback=True)
         # Synthetic stage fixture for local-HTTP /m1/ and immutable paths.
         digest = json.loads((root / "preview/preview-manifest.json").read_text())["candidate_sha256"]
         m1 = root / "m1"
@@ -126,6 +159,7 @@ def main():
                 browser = playwright.chromium.launch(headless=True,
                     executable_path=os.environ.get("CHROMIUM_EXECUTABLE"))
                 check_first_screen_skip(browser, url)
+                check_source_feedback(browser, url)
                 check_discovery_jumps(browser, url)
                 for width, height in [(1280, 850), (390, 844), (320, 700)]:
                     page = browser.new_page(viewport={"width": width, "height": height},

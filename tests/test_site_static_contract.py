@@ -102,6 +102,17 @@ class StaticContract(unittest.TestCase):
         self.assertIn('window.addEventListener(\'hashchange\', revealSubjectHash)', self.js)
         self.assertIn('subjectDisclosure.open = true', self.js)
 
+    def test_source_feedback_is_a_single_native_footer_link(self):
+        footer = re.search(r'<footer>.*?</footer>', self.html, re.S)
+        self.assertIsNotNone(footer)
+        self.assertEqual(self.html.count('id="source-feedback"'), 1)
+        self.assertIn(
+            '<a href="../evidence/d02-20261018/provenance.json">Provenance ↗</a>'
+            '<a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a>', footer.group()
+        )
+        self.assertIn(('a', {'id': 'source-feedback',
+                            'href': 'https://github.com/drevendev/Dayflare'}), self.doc.tags)
+
     def test_external_fetch_and_libraries_are_not_added(self):
         self.assertIn("const ZIP_URL = '../evidence/d02-20261018/source.zip';",self.js)
         self.assertNotIn('http://',self.js.replace('http://www.w3.org/2000/svg',''))

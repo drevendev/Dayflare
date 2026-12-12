@@ -1419,7 +1419,8 @@ _AGE_SCRIPT = r"""(function () {
         (days === 1 ? "" : "s") + " ago (according to your device clock). Archived, not live.";
 })();"""
 
-def render_html(candidate: dict, seed: dict, proof: dict, *, historical_edition: bool = False) -> bytes:
+def render_html(candidate: dict, seed: dict, proof: dict, *, historical_edition: bool = False,
+                source_feedback: bool = False) -> bytes:
     """Render *already-verified* source inputs; caller enforces byte-bound proof."""
     by_id = {(x["project"], x["page_id"]): x["subject"] for x in seed["pages"]}
     rows = candidate["series"]
@@ -1996,6 +1997,9 @@ def render_html(candidate: dict, seed: dict, proof: dict, *, historical_edition:
                  '<p><small>Dataset '+escape(candidate["dataset_id"])+
                  ' · method '+escape(candidate["method_version"])+
                  ' · canonical candidate SHA-256 '+escape(proof["candidate_sha256"])+'</small></p>',
+                 # Keep the canonical historical renderer byte-compatible by default.
+                 ('<p><a id="source-feedback" href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p>'
+                  if source_feedback else ''),
                  '</div></footer><script>',
                  _FILTER_SCRIPT,
                  '</script><script>',
@@ -2007,7 +2011,8 @@ def render_html(candidate: dict, seed: dict, proof: dict, *, historical_edition:
 
 
 def export_verified_preview(bundle: Path, destination: Path, *, now=None,
-                            historical_edition: bool = False) -> dict:
+                            historical_edition: bool = False,
+                            source_feedback: bool = False) -> dict:
     """Never overwrite output or export unverified/tampered candidate bytes."""
     from .rolling_pageview_source import (SourceError, _atomic_new_dir, _bytes, sha,
                                           strict_json, verify_bundle, MAX_BYTES, MAX_SEED_BYTES)
@@ -2019,7 +2024,8 @@ def export_verified_preview(bundle: Path, destination: Path, *, now=None,
         raise SourceError("source input changed after verification; no preview")
     doc = strict_json(candidate_raw, "candidate", max_bytes=MAX_BYTES)
     seed = strict_json(seed_raw, "seed", max_bytes=MAX_SEED_BYTES)
-    html = render_html(doc, seed, proof, historical_edition=historical_edition)
+    html = render_html(doc, seed, proof, historical_edition=historical_edition,
+                       source_feedback=source_feedback)
     if destination.exists() or destination.is_symlink():
         raise SourceError("preview destination already exists; cannot replace previous evidence")
     if destination.parent.is_symlink() or not destination.parent.is_dir():
@@ -2053,7 +2059,8 @@ def export_verified_preview(bundle: Path, destination: Path, *, now=None,
 
 
 
-def export_staged_current_preview(stage_root: Path, destination: Path) -> dict:
+def export_staged_current_preview(stage_root: Path, destination: Path, *,
+                                  source_feedback: bool = False) -> dict:
     """Export the accepted LOCAL v2 source version, never an unchecked candidate.
 
     Hold the same advisory lock as stage() across verification and the atomic
@@ -2083,6 +2090,7 @@ def export_staged_current_preview(stage_root: Path, destination: Path) -> dict:
             stage_root / "versions" / digest / "source",
             destination,
             now=stamp(pointer["retrieved_at"]),
+            source_feedback=source_feedback,
         )
 
 
@@ -2090,15 +2098,19 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from-stage", action="store_true",
                         help="export the verified current immutable v2 stage, not a source bundle")
+    parser.add_argument("--source-feedback", action="store_true",
+                        help="include repository feedback link in a new preview; omit for pinned replay")
     parser.add_argument("source_bundle", type=Path,
                         help="retained source bundle, or stage root with --from-stage")
     parser.add_argument("local_preview_directory", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.from_stage:
-            result = export_staged_current_preview(args.source_bundle, args.local_preview_directory)
+            result = export_staged_current_preview(args.source_bundle, args.local_preview_directory,
+                                                   source_feedback=args.source_feedback)
         else:
-            result = export_verified_preview(args.source_bundle, args.local_preview_directory)
+            result = export_verified_preview(args.source_bundle, args.local_preview_directory,
+                                             source_feedback=args.source_feedback)
     except (OSError, ValueError) as exc:
         print(f"PREVIEW_REJECTED: {exc}", file=sys.stderr)
         return 2
