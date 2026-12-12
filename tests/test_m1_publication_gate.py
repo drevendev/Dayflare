@@ -61,8 +61,35 @@ class MonotonicReleaseTests(unittest.TestCase):
         self.assertIn("REQUIRES_PUBLICATION_APPROVAL", compare_release(previous, proposed))
         for other_seed in ("f" * 64, "invalid", None):
             with self.subTest(seed=other_seed):
-                with self.assertRaisesRegex(PublicationError, "curated source seed changed"):
+                expected = "curated source seed changed" if other_seed == "f" * 64 else "invalid digest"
+                with self.assertRaisesRegex(PublicationError, expected):
                     compare_release(previous, dict(proposed, source_seed_sha256=other_seed))
+
+    def test_both_release_manifests_require_exact_schema_coverage_status_and_digests(self):
+        old = manifest()
+        proposed = manifest(end="2026-11-01", retrieval="2026-11-04T12:25:21Z",
+                            digest="e" * 64)
+        variants = (
+            ("schema_version", "unknown"), ("status", "SYNTHETIC"),
+            ("series", 1), ("daily_observations", 35),
+            ("series", 20.0), ("daily_observations", 700.0),
+            ("html_sha256", "bad"), ("candidate_sha256", "bad"),
+            ("source_receipt_sha256", "bad"), ("dataset_id", ""),
+            ("method_version", None), ("extra", 1),
+        )
+        for field, value in variants:
+            for previous in (None, old):
+                with self.subTest(field=field, value=value, first=previous is None):
+                    with self.assertRaisesRegex(PublicationError, "proposed release"):
+                        compare_release(previous, dict(proposed, **{field: value}))
+            with self.subTest(field=field, previous=True):
+                with self.assertRaisesRegex(PublicationError, "previous release"):
+                    compare_release(dict(old, **{field: value}), proposed)
+        for previous in (None, old):
+            missing = dict(proposed)
+            del missing["html_sha256"]
+            with self.assertRaisesRegex(PublicationError, "proposed release"):
+                compare_release(previous, missing)
 
     def test_old_window_or_retrieval_never_rolls_back(self):
         with self.assertRaisesRegex(PublicationError, "rollback"):
