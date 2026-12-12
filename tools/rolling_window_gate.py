@@ -122,6 +122,9 @@ def validate(doc, *, now=None):
         requested = stamp(receipt["requested_at"])
         require(datetime.combine(end + timedelta(days=1), datetime.min.time(), timezone.utc)
                 <= requested <= retrieved, f"{prefix}: invalid request chronology")
+        # A later replay or retrieval must not make an early request complete.
+        require(requested.date() >= end + timedelta(days=lag + 1),
+                f"{prefix}: request before provider-lag boundary")
         # Candidate series preserve acquisition order; only second-precision
         # equality is acceptable, never a backward step in reported UTC time.
         require(previous_requested is None or requested >= previous_requested,

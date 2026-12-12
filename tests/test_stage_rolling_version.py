@@ -153,9 +153,21 @@ class StageTests(unittest.TestCase):
             row["source"]["requested_at"] = "2026-10-22T12:00:00Z"
         # October 23 staging satisfies lag=2, but October 22 retrieval
         # does not. Never promote an immature source after the fact.
-        with self.assertRaisesRegex(StageError, "not complete at retrieval time"):
+        with self.assertRaisesRegex(WindowError, "request before provider-lag boundary"):
             self.accepted(early)
         self.assertFalse(self.root.exists())
+
+    def test_early_request_with_late_retrieval_preserves_current(self):
+        self.accepted()
+        before, versions = self.pointer_bytes(), self.versions()
+        early = copy.deepcopy(self.doc)
+        early["dataset_id"] = "early-request"
+        early["retrieved_at"] = "2026-10-23T11:02:00Z"
+        early["series"][0]["source"]["requested_at"] = "2026-10-22T23:59:59Z"
+        with self.assertRaisesRegex(WindowError, "request before provider-lag boundary"):
+            self.accepted(early)
+        self.assertEqual(self.pointer_bytes(), before)
+        self.assertEqual(self.versions(), versions)
 
     def test_failed_atomic_replace_keeps_previous_pointer(self):
         self.accepted()
