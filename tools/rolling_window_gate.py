@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 SCHEMA = "dayflare.rolling-candidate.v1"
 MAX_BYTES = 2 * 1024 * 1024
@@ -107,12 +107,12 @@ def validate(doc, *, now=None):
               prefix + ".source")
         endpoint = receipt["endpoint"]
         require(type(endpoint) is str, f"{prefix}: invalid endpoint")
-        url = urlsplit(endpoint)
         expected_path = (f"/api/rest_v1/metrics/pageviews/per-article/{project}.org/"
                          f"all-access/user/{quote(title.replace(' ', '_'), safe='')}/daily/"
                          f"{start:%Y%m%d}/{end:%Y%m%d}")
-        require(url.scheme == "https" and url.netloc == "wikimedia.org" and
-                url.path == expected_path and not url.query and not url.fragment,
+        # The collector emits one canonical URL. Parsing can silently discard
+        # control characters and empty query/fragment delimiters.
+        require(endpoint == "https://wikimedia.org" + expected_path,
                 f"{prefix}: endpoint does not match project/title/filters/window")
         # Distinct local IDs must not count the same title-scoped query twice.
         # Use the validated provider path, including edition and exact case.

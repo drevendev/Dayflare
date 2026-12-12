@@ -159,6 +159,26 @@ class RollingGateTests(unittest.TestCase):
                 if alteration == "hash": s["source"]["body_sha256"] = "INVALID"
                 self.reject({"wrong-host":"endpoint", "wrong-agent":"filters", "wrong-window":"endpoint", "non-200":"unsuccessful", "hash":"hash"}[alteration])
 
+    def test_source_endpoint_must_be_the_literal_canonical_url(self):
+        for mutate in (
+            lambda url: " " + url,
+            lambda url: "\x00" + url,
+            lambda url: url + "?",
+            lambda url: url + "#",
+            lambda url: url.replace("Example_", "Example_\n"),
+            lambda url: url.replace("all-access", "all-\taccess"),
+            lambda url: "HTTPS" + url[5:],
+            lambda url: url + "\r",
+        ):
+            self.doc = example()
+            receipt = self.doc["series"][0]["source"]
+            original = receipt["endpoint"]
+            receipt["endpoint"] = mutate(original)
+            with self.subTest(endpoint=repr(receipt["endpoint"])):
+                self.reject("endpoint")
+            receipt["endpoint"] = original
+            self.assertEqual(validate(self.doc, now=NOW)["observations"], 70)
+
     def test_each_source_timestamp_must_follow_the_previous_request(self):
         self.doc["series"][0]["source"]["requested_at"] = "2026-10-23T11:00:10Z"
         self.doc["series"][1]["source"]["requested_at"] = "2026-10-23T11:00:09Z"
