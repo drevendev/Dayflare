@@ -81,6 +81,36 @@ class RollingSourceTests(unittest.TestCase):
                 collect_to_new_directory(seed_path, target, now=lambda: NOW, fetch=fake,
                                          sleep=lambda _: None, injected=True)
 
+    def test_receipt_integer_fields_reject_numeric_aliases(self):
+        # The candidate and raw bodies remain unchanged; only the duplicate
+        # receipt fields are replaced with numerically equal, invalid JSON types.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selected = seeds()
+            selected["pages"][0]["page_id"] = 1
+            seed_path = root / "seed.json"
+            seed_path.write_bytes(canonical(selected))
+            target = root / "evidence"
+            collect_to_new_directory(seed_path, target, now=lambda: NOW, fetch=fake,
+                                     sleep=lambda _: None, injected=True)
+            receipt_path = target / "source-receipt.json"
+            original = receipt_path.read_bytes()
+            candidate_before = (target / "candidate.json").read_bytes()
+            self.assertEqual(verify_bundle(target, now=NOW)["observations"], 70)
+            for field, replacement in (
+                    ("page_id", 1.0), ("page_id", True),
+                    ("http_status", 200.0),
+                    ("response_bytes", float(json.loads(original)["sources"][0]["response_bytes"]))):
+                with self.subTest(field=field, replacement=replacement):
+                    altered = json.loads(original)
+                    altered["sources"][0][field] = replacement
+                    receipt_path.write_bytes(canonical(altered))
+                    with self.assertRaisesRegex(SourceError, "receipt integer fields"):
+                        verify_bundle(target, now=NOW)
+                    self.assertEqual((target / "candidate.json").read_bytes(), candidate_before)
+            receipt_path.write_bytes(original)
+            self.assertEqual(verify_bundle(target, now=NOW)["observations"], 70)
+
     def test_failed_http_refresh_retains_last_staged_revision_and_diagnostic(self):
         from tools.rolling_pageview_source import stage_verified_bundle, verify_failure_receipt
         from tools.stage_rolling_version import _current

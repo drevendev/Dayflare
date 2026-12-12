@@ -395,6 +395,10 @@ def verify_bundle(root: Path, *, now=None):
         exact(meta, ("project", "page_id", "subject", "raw_member", "wire_bytes",
                      "wire_sha256", "content_encoding", "endpoint", "requested_at",
                      "http_status", "body_sha256", "response_bytes"), "source receipt")
+        # JSON numbers with equal Python values are not interchangeable:
+        # the retained receipt must preserve the validated integer contract.
+        if any(type(meta[k]) is not int for k in ("page_id", "http_status", "response_bytes")):
+            raise SourceError("source receipt integer fields must be exact integers")
         name = f"{page['project']}.{page['page_id']}.json"
         if ({k: page[k] for k in ("project", "page_id", "title")} !=
                 {k: row[k] for k in ("project", "page_id", "title")} or
