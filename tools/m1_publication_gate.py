@@ -135,24 +135,34 @@ def require_current_release(manifest: dict, *, now: datetime | None = None) -> N
         raise PublicationError("retrieval is future-dated at release verification")
 
 
-def compare_release(previous: dict | None, proposed: dict) -> str:
-    """No older release, same-revision collision or silent method migration."""
-    new = _release_revision(proposed)
-    if previous is None:
-        return "FIRST_M1_CANDIDATE_REQUIRES_SEPARATE_PUBLICATION_APPROVAL"
+def _validate_release_manifest(manifest: dict, label: str) -> tuple[date, datetime]:
+    """Validate both sides of the fixed 20-title release contract."""
     required = {"schema_version", "dataset_id", "method_version", "observation_end",
                 "retrieved_at", "candidate_sha256", "html_sha256", "source_receipt_sha256",
                 "source_seed_sha256", "series", "daily_observations", "status"}
-    if set(previous) != required or previous.get("schema_version") != SCHEMA:
-        raise PublicationError("previous release is not M1; explicit migration review required")
+    if type(manifest) is not dict or set(manifest) != required or manifest.get("schema_version") != SCHEMA:
+        raise PublicationError(f"{label} release is not M1; explicit migration review required")
+    for field in ("dataset_id", "method_version"):
+        if type(manifest[field]) is not str or not manifest[field].strip():
+            raise PublicationError(f"{label} release has invalid {field}")
+    for field in ("candidate_sha256", "html_sha256", "source_receipt_sha256", "source_seed_sha256"):
+        if type(manifest[field]) is not str or not HEX.fullmatch(manifest[field]):
+            raise PublicationError(f"{label} release has invalid digest")
+    if (manifest["status"] != "DATED_ARCHIVE_NOT_LIVE"
+            or type(manifest["series"]) is not int or manifest["series"] != 20
+            or type(manifest["daily_observations"]) is not int or manifest["daily_observations"] != 700):
+        raise PublicationError(f"{label} release has incompatible coverage or status")
+    return _release_revision(manifest)
+
+
+def compare_release(previous: dict | None, proposed: dict) -> str:
+    """No older release, same-revision collision or silent method migration."""
+    new = _validate_release_manifest(proposed, "proposed")
+    if previous is None:
+        return "FIRST_M1_CANDIDATE_REQUIRES_SEPARATE_PUBLICATION_APPROVAL"
+    old = _validate_release_manifest(previous, "previous")
     if previous["method_version"] != proposed["method_version"]:
         raise PublicationError("method change needs explicit migration")
-    for field in ("candidate_sha256", "html_sha256", "source_receipt_sha256", "source_seed_sha256"):
-        if type(previous[field]) is not str or not HEX.fullmatch(previous[field]):
-            raise PublicationError("previous release has invalid digest")
-    if previous["status"] != "DATED_ARCHIVE_NOT_LIVE" or previous["series"] != 20 or previous["daily_observations"] != 700:
-        raise PublicationError("previous release has incompatible coverage or status")
-    old = _release_revision(previous)
     if new < old:
         raise PublicationError("rollback: previous release is newer")
     # Each CI run stages into a fresh directory. A 20-row count and matching
