@@ -33,7 +33,7 @@ class ReplayWorkflowTests(unittest.TestCase):
         self.assertEqual(self.text.count('GH_TOKEN:'), 1)
 
     def test_replay_and_browser_gate_before_success_only_retention(self):
-        self.assertEqual(self.text.count('python -m tools.m1_30_replay'), 4)
+        self.assertEqual(self.text.count('python -m tools.m1_30_replay'), 6)
         for path in ('index.html', 'preview-manifest.json'):
             self.assertIn(f'cmp artifacts/replay/{path} artifacts/repeat/{path}', self.text)
         browser = self.text.index('python tests/m1/browser_30_source_artifact.py')
@@ -66,6 +66,25 @@ class ReplayWorkflowTests(unittest.TestCase):
         for needle in ('for enabled in (False, True)', 'expect(link).to_be_focused()',
                        "el.matches(':focus-visible')", 'sha256(response.body()).hexdigest()',
                        '"source_feedback": feedback', 'feedback = check_feedback('):
+            self.assertIn(needle, script)
+
+    def test_historical_candidate_keeps_local_variants_and_has_own_gate(self):
+        self.assertEqual(self.text.count('--source-feedback --historical-edition >'), 2)
+        for path in ('index.html', 'preview-manifest.json'):
+            self.assertIn(f'cmp artifacts/historical/{path} artifacts/historical-repeat/{path}', self.text)
+        self.assertIn('assert new == expected', self.text)
+        self.assertIn('HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED', self.text)
+        start = self.text.index('      - name: Prepare and verify a distinct historical-hosted candidate')
+        section = self.text[start:]
+        self.assertIn('--require-source-feedback --historical-edition', section)
+        self.assertIn('artifacts/historical-browser/', section)
+        self.assertIn('if: success()', section)
+        self.assertLess(section.index('browser_30_source_artifact.py'), section.index('actions/upload-artifact'))
+        self.assertIn('m1-30-feedback-replay-', self.text[:start])
+        script = (WORKFLOW.parents[2] / 'tests/m1/browser_30_source_artifact.py').read_text(encoding='utf-8')
+        for needle in ('historical edition requires exact source and HTTP',
+                       'HISTORICAL SNAPSHOT — UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED',
+                       'A dated snapshot is not a live feed.', '"historical_edition": True'):
             self.assertIn(needle, script)
 
 

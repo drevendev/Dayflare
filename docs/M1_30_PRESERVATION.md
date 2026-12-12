@@ -51,6 +51,18 @@ that the opted-in edition differs only by its footer and HTML digest, and runs
 the source-bound interaction and keyboard checks before separate artifact
 retention. Neither output is a hosted publication.
 
+For a separate historical-hosted **candidate**, use both `--source-feedback`
+and `--historical-edition` with a new destination. This reuses the established
+renderer mode, rejects synthetic sources and changes only four historical-copy
+strings relative to the feedback preview. Its manifest remains
+`HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED`. The archived replay workflow checks two
+identical builds, exact copy/manifest parity, the full real-source HTTP visitor
+flow, and retains this candidate separately. To repeat the browser check, pass
+both `--require-source-feedback` and `--historical-edition` to the browser
+command, with the original ZIP and its independent pin. A later exact-head
+review, separate authorized release and anonymous HTTPS verification are still
+required; do not overwrite or relabel either accepted local preview.
+
 The old screenshot/HTML hash is retained in the printed replay receipt **only
 as source provenance**, not acceptance of the newly generated HTML. The new
 preview manifest pins the regenerated HTML and the unchanged candidate/seed,

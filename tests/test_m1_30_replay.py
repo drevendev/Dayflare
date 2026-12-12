@@ -118,6 +118,14 @@ class ReplayTests(unittest.TestCase):
             **receipt['preview'], 'html_sha256': baseline['preview']['html_sha256']}}, baseline)
         self.assertEqual(digest(source.read_bytes()), pin)
 
+    def test_historical_edition_rejects_injected_source(self):
+        source, pin = self.archive()
+        dest = self.root / 'historical'
+        with self.assertRaisesRegex(ValueError, 'historical edition requires retained real-source evidence'):
+            replay(source, dest, pin, source_feedback=True, historical_edition=True)
+        self.assertFalse(dest.exists())
+        self.assertEqual(digest(source.read_bytes()), pin)
+
     def test_wrong_pin_and_existing_output(self):
         source, pin = self.archive()
         dest = self.root / 'new'

@@ -23,7 +23,7 @@ jobs:
   replay:
     if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -128,5 +128,64 @@ jobs:
             artifacts/feedback/
             artifacts/feedback-receipt.json
             artifacts/feedback-browser/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Prepare and verify a distinct historical-hosted candidate
+        run: |
+          set -euo pipefail
+          pin=$(cat artifacts/original.sha256)
+          python -m tools.m1_30_replay artifacts/original.zip artifacts/historical --expected-sha256 "$pin" --source-feedback --historical-edition > artifacts/historical-receipt.json
+          python -m tools.m1_30_replay artifacts/original.zip artifacts/historical-repeat --expected-sha256 "$pin" --source-feedback --historical-edition > artifacts/historical-repeat-receipt.json
+          cmp artifacts/historical-receipt.json artifacts/historical-repeat-receipt.json
+          cmp artifacts/historical/index.html artifacts/historical-repeat/index.html
+          cmp artifacts/historical/preview-manifest.json artifacts/historical-repeat/preview-manifest.json
+          python - <<'PY'
+          import json
+          from hashlib import sha256
+          from pathlib import Path
+          root = Path("artifacts")
+          old = (root / "feedback/index.html").read_bytes()
+          new = (root / "historical/index.html").read_bytes()
+          substitutions = (
+              ("Dayflare · dated attention atlas (local preview)", "Dayflare · dated attention atlas (historical snapshot)"),
+              ("LOCAL EVIDENCE — UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED", "HISTORICAL SNAPSHOT — UPSTREAM ORIGIN NOT INDEPENDENTLY VERIFIED"),
+              ("This is an offline preview, <strong>not</strong> a public release, live feed, ", "This dated snapshot is <strong>not</strong> a live feed, "),
+              ("A rolling preview is not a live publication.", "A dated snapshot is not a live feed."),
+          )
+          expected = old
+          for before, after in substitutions:
+              before, after = before.encode(), after.encode()
+              assert expected.count(before) == 1
+              expected = expected.replace(before, after)
+          assert new == expected, "historical candidate must differ by four copy changes only"
+          previous = json.loads((root / "feedback-receipt.json").read_bytes())
+          current = json.loads((root / "historical-receipt.json").read_bytes())
+          for name, receipt, data in (("feedback", previous, old), ("historical", current, new)):
+              manifest = json.loads((root / name / "preview-manifest.json").read_bytes())
+              assert receipt["preview"] == manifest
+              assert manifest["html_sha256"] == sha256(data).hexdigest()
+              assert manifest["provenance_status"] == "runtime_reported_transport_not_independently_authenticated"
+          assert current["preview"]["publication_status"] == "HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED"
+          assert previous["preview"]["publication_status"] == "LOCAL_PREVIEW_NOT_PUBLISHED"
+          current["preview"]["publication_status"] = previous["preview"]["publication_status"]
+          current["preview"]["html_sha256"] = previous["preview"]["html_sha256"]
+          assert current == previous
+          print("PASS: real historical-hosted candidate differs only by four copy changes and two manifest fields")
+          PY
+          printf '%s  artifacts/original.zip\n' "$pin" | sha256sum --check
+      - name: Check historical-hosted candidate with full source-bound HTTP interactions
+        run: |
+          python tests/m1/browser_30_source_artifact.py artifacts/historical artifacts/historical-browser \
+            --source-zip artifacts/original.zip --expected-sha256 "$(cat artifacts/original.sha256)" \
+            --require-source-feedback --historical-edition
+      - name: Retain separate historical-hosted candidate (not published)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-historical-edition-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/historical/
+            artifacts/historical-receipt.json
+            artifacts/historical-browser/
           if-no-files-found: error
           retention-days: 14
