@@ -44,7 +44,12 @@ choice and newly generated manifest in the review handoff. For full interaction
 acceptance, run the browser command above with `--source-zip` pointing to the
 same original ZIP and `--expected-sha256` set to its independent pin. Inspect
 the feedback link's destination and keyboard focus at 320/390/1280 px as part
-of the new edition's visual review. This is not a hosted publication.
+of the new edition's visual review; add `--require-source-feedback` to enforce
+the footer and retain all six focused screenshots (with and without JavaScript).
+The existing archived-source replay workflow builds both variants twice, checks
+that the opted-in edition differs only by its footer and HTML digest, and runs
+the source-bound interaction and keyboard checks before separate artifact
+retention. Neither output is a hosted publication.
 
 The old screenshot/HTML hash is retained in the printed replay receipt **only
 as source provenance**, not acceptance of the newly generated HTML. The new
