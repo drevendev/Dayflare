@@ -370,6 +370,8 @@ def stage(doc: dict, root: Path, *, now=None,
             prior_doc = _json_object(_regular_bytes(
                 root / "versions" / previous["version_sha256"] / "candidate.json"),
                 "previous candidate")
+            if prior_doc["provider_lag_days"] != doc["provider_lag_days"]:
+                raise StageError("provider lag change needs explicit migration")
             scope = lambda d: {
                 (row["project"], row["page_id"], row["title"], row["access"], row["agent"])
                 for row in d["series"]
