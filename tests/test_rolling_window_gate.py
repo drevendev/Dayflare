@@ -65,6 +65,24 @@ class RollingGateTests(unittest.TestCase):
         self.doc["provider_lag_days"] = 3
         self.reject("provider-lag")
 
+    def test_source_requests_must_respect_lag_even_after_valid_retrieval(self):
+        for lag in (1, 2, 7):
+            with self.subTest(lag=lag):
+                self.doc = example()
+                self.doc["provider_lag_days"] = lag
+                earliest = datetime.combine(END + timedelta(days=lag + 1),
+                                            datetime.min.time(), timezone.utc)
+                later = earliest + timedelta(hours=12)
+                self.doc["retrieved_at"] = later.strftime("%Y-%m-%dT%H:%M:%SZ")
+                for row in self.doc["series"]:
+                    row["source"]["requested_at"] = earliest.strftime("%Y-%m-%dT%H:%M:%SZ")
+                self.assertEqual(validate(self.doc, now=later)["observations"], 70)
+                # Final retrieval and replay are eligible, but the first request is not.
+                self.doc["series"][0]["source"]["requested_at"] = (
+                    earliest - timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                with self.assertRaisesRegex(WindowError, "request before provider-lag boundary"):
+                    validate(self.doc, now=later + timedelta(days=1))
+
     def test_stale_is_not_fresh_candidate(self):
         self.doc["observation_end"] = "2026-07-01"
         self.reject("too old")
