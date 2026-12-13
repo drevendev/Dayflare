@@ -52,8 +52,8 @@ def canonical(obj):
                        allow_nan=False) + '\n').encode('utf-8')
 
 
-def pack(source: Path, original_pin: str) -> bytes:
-    """Copy exact UTF-8 members from a pinned ZIP; does not accept or publish data."""
+def extract_source_members(source: Path, original_pin: str) -> dict[str, bytes]:
+    """Read exact bounded source members from independently pinned ZIP bytes."""
     raw = pinned(source, original_pin, MAX_ZIP)
     with ZipFile(BytesIO(raw)) as archive:
         entries = archive.infolist()
@@ -67,7 +67,16 @@ def pack(source: Path, original_pin: str) -> bytes:
         for name, info in selected.items():
             require(not info.is_dir() and (info.external_attr >> 16) & 0o170000 != 0o120000
                     and not info.flag_bits & 1, 'unsafe source member')
-            members[name] = archive.read(info).decode('utf-8')
+            data = archive.read(info)
+            data.decode('utf-8')  # Validate text without changing its bytes.
+            members[name] = data
+    return members
+
+
+def pack(source: Path, original_pin: str) -> bytes:
+    """Copy exact UTF-8 members from a pinned ZIP; does not accept or publish data."""
+    members = {name: data.decode('utf-8') for name, data in
+               extract_source_members(source, original_pin).items()}
     payload = canonical({'schema': SCHEMA, 'original_zip_sha256': original_pin, 'members': members})
     require(len(payload) <= MAX_PAYLOAD, 'payload over budget')
     armor = base64.b64encode(lzma.compress(payload, format=lzma.FORMAT_XZ, preset=6)) + b'\n'

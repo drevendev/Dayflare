@@ -1,11 +1,14 @@
 import csv
 from fractions import Fraction
 from io import StringIO
+import json
+from zipfile import ZIP_DEFLATED, ZipFile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.m1_30_signal_csv import export, render_csv, signals
+from tools.m1_30_signal_csv import export, export_original, main, render_csv, signals
+from tools.m1_30_source_capsule import canonical, digest, unpack
 
 ROOT = Path(__file__).resolve().parents[1]
 CAPSULE = ROOT / 'evidence/m1-30-20261124-source.xz.b64'
@@ -52,4 +55,48 @@ class SignalTests(unittest.TestCase):
             rejected = Path(tmp)/'bad.csv'
             with self.assertRaises(ValueError):
                 export(CAPSULE, rejected, '0'*64, ORIGINAL_PIN)
+            self.assertFalse(rejected.exists())
+
+    def test_direct_zip_matches_retained_capsule_and_rejects_bad_source(self):
+        # This is a reconstructed test transport of retained members, NOT the
+        # original Actions ZIP or a new acquisition/transport receipt.
+        members = unpack(CAPSULE, CAPSULE_PIN, ORIGINAL_PIN)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def archive(name, contents):
+                source = root / name
+                with ZipFile(source, 'w', ZIP_DEFLATED) as z:
+                    for member, value in sorted(contents.items()):
+                        z.writestr('m1-30-source/' + member, value)
+                return source, digest(source.read_bytes())
+
+            source, pin = archive('reconstructed.zip', members)
+            expected = export(CAPSULE, root / 'capsule.csv', CAPSULE_PIN, ORIGINAL_PIN)
+            destination = root / 'direct.csv'
+            self.assertEqual(export_original(source, destination, pin), expected)
+            main([str(source), str(root / 'cli.csv'), '--original-zip',
+                  '--original-sha256', pin])
+            self.assertEqual((root / 'cli.csv').read_bytes(), expected)
+            with self.assertRaises(FileExistsError):
+                export_original(source, destination, pin)
+            self.assertEqual(destination.read_bytes(), expected)
+            self.assertEqual(digest(source.read_bytes()), pin)
+
+            rejected = root / 'rejected.csv'
+            with self.assertRaises(ValueError):
+                export_original(source, rejected, '0' * 64)
+            self.assertFalse(rejected.exists())
+            raw = next(name for name in members if name.startswith('raw/'))
+            bad, bad_pin = archive('tampered.zip', {**members, raw: members[raw] + b' '})
+            with self.assertRaises(ValueError):
+                export_original(bad, rejected, bad_pin)
+            self.assertFalse(rejected.exists())
+
+            receipt = json.loads(members['source-receipt.json'])
+            receipt['provenance_status'] = 'synthetic_injected_not_upstream_evidence'
+            synthetic, synthetic_pin = archive('synthetic-label.zip', {
+                **members, 'source-receipt.json': canonical(receipt)})
+            with self.assertRaisesRegex(ValueError, 'real-source receipt required'):
+                export_original(synthetic, rejected, synthetic_pin)
             self.assertFalse(rejected.exists())
