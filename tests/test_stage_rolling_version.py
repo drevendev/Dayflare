@@ -128,6 +128,52 @@ class StageTests(unittest.TestCase):
         self.assertFalse(exact["version_created"])
         self.assertEqual(exact["version_sha256"], versions[0])
 
+    def test_corrupt_noncurrent_candidate_preserves_current(self):
+        first = self.accepted()
+        second = copy.deepcopy(self.doc)
+        second["dataset_id"] = "run-second"
+        second["retrieved_at"] = "2026-10-23T11:05:00Z"
+        self.accepted(second)
+        before, versions = self.pointer_bytes(), self.versions()
+        historical = self.root / "versions" / first["version_sha256"] / "candidate.json"
+        original = historical.read_bytes()
+        historical.write_bytes(b'{}\n')
+        newer = copy.deepcopy(self.doc)
+        newer["dataset_id"] = "run-third"
+        newer["retrieved_at"] = "2026-10-23T11:06:00Z"
+        self.assertEqual(validate(newer, now=NOW)["observations"], 70)
+        with self.assertRaisesRegex(StageError, "retained candidate bytes"):
+            self.accepted(newer)
+        self.assertEqual(self.pointer_bytes(), before)
+        self.assertEqual(self.versions(), versions)
+        self.assertEqual(_current(self.root)["dataset_id"], second["dataset_id"])
+        self.assertEqual(historical.read_bytes(), b'{}\n')
+        historical.write_bytes(original)
+        self.assertEqual(self.accepted(newer)["result"], "PROMOTED_LOCAL_CANDIDATE_ONLY")
+
+    def test_current_reader_rejects_linked_ancestors_before_artifact_read(self):
+        self.assertIsNone(_current(self.root))
+        self.accepted()
+        from tools import stage_rolling_version as storage
+        actual = self.root / "versions"
+        retained = self.root / "real_versions"
+        actual.rename(retained)
+        actual.symlink_to(retained, target_is_directory=True)
+        with mock.patch.object(storage, "_regular_bytes", wraps=storage._regular_bytes) as read:
+            with self.assertRaisesRegex(StageError, "unsafe"):
+                _current(self.root)
+            read.assert_called_once_with(self.root / "current.json", 64 * 1024)
+        actual.unlink()
+        retained.rename(actual)
+        self.assertEqual(_current(self.root)["dataset_id"], self.doc["dataset_id"])
+        real_root = self.root.with_name("real_root")
+        self.root.rename(real_root)
+        self.root.symlink_to(real_root, target_is_directory=True)
+        with mock.patch.object(storage, "_regular_bytes", wraps=storage._regular_bytes) as read:
+            with self.assertRaisesRegex(StageError, "unsafe"):
+                _current(self.root)
+            read.assert_not_called()
+
     def test_invalid_missing_day_preserves_pointer_and_versions(self):
         self.accepted()
         before, versions = self.pointer_bytes(), self.versions()
@@ -265,6 +311,13 @@ class StageTests(unittest.TestCase):
         (orphan / "candidate.json").write_bytes(b'partial')
         self.assertEqual(_current(self.root)["dataset_id"], self.doc["dataset_id"])
         self.assertEqual(self.pointer_bytes(), before)
+        changed = copy.deepcopy(self.doc)
+        changed["dataset_id"] = "run-after-interruption"
+        changed["retrieved_at"] = "2026-10-23T11:05:00Z"
+        self.assertEqual(self.accepted(changed)["result"], "PROMOTED_LOCAL_CANDIDATE_ONLY")
+        self.assertEqual(_current(self.root)["dataset_id"], changed["dataset_id"])
+        self.assertEqual((orphan / "candidate.json").read_bytes(), b'partial')
+        self.assertEqual(len(self.versions()), 2)
 
     def test_newer_refresh_cannot_drop_substitute_or_retitle_cohort(self):
         first = self.accepted()

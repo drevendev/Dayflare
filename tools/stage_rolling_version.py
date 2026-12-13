@@ -134,7 +134,10 @@ def _expected_fields(manifest):
 def _version_files(root: Path, sha: str):
     if not isinstance(sha, str) or len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
         raise StageError("invalid candidate digest in pointer")
-    directory = root / "versions" / sha
+    _check_directory(root)
+    versions = root / "versions"
+    _check_directory(versions)
+    directory = versions / sha
     _check_directory(directory)
     inventory = {x.name for x in directory.iterdir()}
     if inventory not in (VERSION_FILES, SOURCE_VERSION_FILES):
@@ -195,6 +198,9 @@ def _version_files(root: Path, sha: str):
 
 
 def _current(root: Path):
+    if not root.exists() and not root.is_symlink():
+        return None
+    _check_directory(root)
     path = root / "current.json"
     if not path.exists() and not path.is_symlink():
         return None
