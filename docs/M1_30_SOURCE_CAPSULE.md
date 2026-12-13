@@ -46,3 +46,18 @@ Rows retain observation/retrieval dates, dataset/method, title-scoped source fil
 source endpoint and body/candidate hashes. The output is local, selected-cohort
 evidence, not an authenticated provider origin, live release or a ranking of people.
 A synthetic receipt is rejected; an existing CSV is never overwritten.
+
+If you already have the independently pinned original 30-title Actions ZIP
+(for example the separately dated December 8 candidate's source), skip capsule
+creation and export the same CSV schema directly:
+
+```sh
+python -m tools.m1_30_signal_csv original.zip weekly-signals.csv \
+  --original-zip --original-sha256 ORIGINAL_SHA256
+```
+
+This checks the exact ZIP pin, bounded source-member inventory and complete
+retained-body agreement before creating the CSV. Use a new filename; the
+existing capsule command and its bytes are unchanged. Only the source members
+are needed for this export: this does not replay the ZIP's browser receipt or
+establish public availability. Keep each dated cohort separate.

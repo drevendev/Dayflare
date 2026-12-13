@@ -1,4 +1,4 @@
-"""Export distinct weekly signals from a verified 30-title source capsule, offline."""
+"""Export exact weekly signals from a pinned 30-title source capsule or ZIP, offline."""
 from __future__ import annotations
 
 import argparse
@@ -54,12 +54,9 @@ def render_csv(candidate, receipt):
     return out.getvalue().encode('utf-8')
 
 
-def export(capsule, destination, capsule_pin, original_pin):
-    from .m1_30_source_capsule import unpack
+def _export_members(members, destination):
     from .rolling_pageview_source import verify_bundle
     from .rolling_window_gate import stamp
-
-    members = unpack(capsule, capsule_pin, original_pin)
     candidate = json.loads(members['candidate.json'])
     receipt = json.loads(members['source-receipt.json'])
     with TemporaryDirectory() as tmp:
@@ -76,14 +73,32 @@ def export(capsule, destination, capsule_pin, original_pin):
     return result
 
 
-def main():
+def export(capsule, destination, capsule_pin, original_pin):
+    from .m1_30_source_capsule import unpack
+
+    return _export_members(unpack(capsule, capsule_pin, original_pin), destination)
+
+
+def export_original(source, destination, original_pin):
+    """Export only source-verified rows; no capsule, HTML or network needed."""
+    from .m1_30_source_capsule import extract_source_members
+
+    return _export_members(extract_source_members(source, original_pin), destination)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('capsule', type=Path)
+    parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
-    parser.add_argument('--capsule-sha256', required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--capsule-sha256', help='verify the retained text capsule')
+    mode.add_argument('--original-zip', action='store_true', help='read pinned ZIP directly')
     parser.add_argument('--original-sha256', required=True)
-    args = parser.parse_args()
-    export(args.capsule, args.destination, args.capsule_sha256, args.original_sha256)
+    args = parser.parse_args(argv)
+    if args.original_zip:
+        export_original(args.source, args.destination, args.original_sha256)
+    else:
+        export(args.source, args.destination, args.capsule_sha256, args.original_sha256)
 
 
 if __name__ == '__main__':
