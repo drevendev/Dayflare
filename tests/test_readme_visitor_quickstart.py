@@ -324,6 +324,38 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("do not combine them as one ranking", section)
         self.assertIn("import it as UTF-8", section)
 
+    def test_dec08_historical_candidate_access_is_separate_and_pinned(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split(OFFLINE, 1)[1].split("\n## ", 1)[0]
+        candidate = section.split("### Newer 30-title historical candidate", 1)[1]
+        for expected in (
+            "8 December 2026",
+            "not published",
+            "30 selected EN/RU title histories",
+            "1,050 daily request counts",
+            "4 November–8 December 2026 UTC",
+            "retrieved 11 December 22:22:29 UTC",
+            "49028005731/artifacts/16639507968",
+            "requires GitHub sign-in",
+            "26 December 2026 at 21:24 UTC",
+            "not a Pages release",
+            "fa5141585fcf3ba9a6b2ed005e08caf97cf4d2d81e5c9ed556551fe6d17f78e5",
+            "historical/index.html",
+            "pull/474#issuecomment-7661085572",
+            "48887800173/artifacts/16575152557",
+            "10 January 2027 at 22:22 UTC",
+            "603a46e873c1780d7f157183d1b2d9d95d70480b",
+            "python -m tools.m1_30_replay original-dec08.zip dayflare-30-dec08",
+            "--expected-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3",
+            "--source-feedback --historical-edition",
+            "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0 dayflare-30-dec08/index.html | sha256sum --check",
+            "No new Wikimedia requests",
+            "Neither local rebuild nor Actions download establishes public deployment",
+        ):
+            self.assertIn(expected, candidate)
+        self.assertNotIn(HOSTED, candidate)
+        self.assertEqual(candidate.count("48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0"), 2)
+
     def test_updated_reader_preserves_historical_download_and_exact_bytes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         historical = "downloads/dayflare-19-2026-11-23.html"
