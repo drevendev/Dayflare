@@ -1,4 +1,5 @@
 import csv
+from contextlib import redirect_stderr
 from fractions import Fraction
 from io import StringIO
 import json
@@ -93,6 +94,20 @@ class SignalTests(unittest.TestCase):
                 export_original(bad, rejected, bad_pin)
             self.assertFalse(rejected.exists())
 
+            unexpected, unexpected_pin = archive('unexpected.zip', {
+                **members, 'unexpected.json': b'{}'})
+            with self.assertRaisesRegex(ValueError, 'unexpected source inventory'):
+                export_original(unexpected, rejected, unexpected_pin)
+            self.assertFalse(rejected.exists())
+
+            duplicate, _ = archive('duplicate.zip', members)
+            with ZipFile(duplicate, 'a', ZIP_DEFLATED) as z:
+                with self.assertWarns(UserWarning):
+                    z.writestr('m1-30-source/' + raw, members[raw])
+            with self.assertRaisesRegex(ValueError, 'duplicate ZIP entries'):
+                export_original(duplicate, rejected, digest(duplicate.read_bytes()))
+            self.assertFalse(rejected.exists())
+
             receipt = json.loads(members['source-receipt.json'])
             receipt['provenance_status'] = 'synthetic_injected_not_upstream_evidence'
             synthetic, synthetic_pin = archive('synthetic-label.zip', {
@@ -100,3 +115,15 @@ class SignalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'real-source receipt required'):
                 export_original(synthetic, rejected, synthetic_pin)
             self.assertFalse(rejected.exists())
+
+    def test_cli_requires_exactly_one_source_mode(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, destination = root / 'missing.zip', root / 'out.csv'
+            args = [str(source), str(destination), '--original-sha256', '0' * 64]
+            for flags in ([], ['--original-zip', '--capsule-sha256', '1' * 64]):
+                with self.subTest(flags=flags), redirect_stderr(StringIO()):
+                    with self.assertRaises(SystemExit) as exc:
+                        main(args + flags)
+                    self.assertEqual(exc.exception.code, 2)
+                self.assertFalse(destination.exists())

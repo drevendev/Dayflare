@@ -351,9 +351,19 @@ class VisitorQuickstartTests(unittest.TestCase):
             "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0 dayflare-30-dec08/index.html | sha256sum --check",
             "No new Wikimedia requests",
             "Neither local rebuild nor Actions download establishes public deployment",
+            "7576ab2fd6404744435685107961fb179eea5327",
+            "python -m tools.m1_30_signal_csv original-dec08.zip weekly-signals-dec08.csv",
+            "--original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3",
+            "30 data rows (one per title history) and 24 columns",
+            "blank at zero",
+            "refuses to overwrite a file",
+            "accepted against a reconstructed test ZIP",
+            "not a public CSV download",
+            "docs/M1_30_SOURCE_CAPSULE.md#export-distinct-weekly-signals-for-analysis",
         ):
             self.assertIn(expected, candidate)
         self.assertNotIn(HOSTED, candidate)
+        self.assertEqual(candidate.count("--original-zip"), 1)
         self.assertEqual(candidate.count("48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0"), 2)
 
     def test_updated_reader_preserves_historical_download_and_exact_bytes(self):
