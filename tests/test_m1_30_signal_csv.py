@@ -7,8 +7,9 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from tools.m1_30_signal_csv import export, export_original, main, render_csv, signals
+from tools.m1_30_signal_csv import _write_new_csv, export, export_original, main, render_csv, signals
 from tools.m1_30_source_capsule import canonical, digest, unpack
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -144,3 +145,47 @@ class SignalTests(unittest.TestCase):
                         main(args + flags)
                     self.assertEqual(exc.exception.code, 2)
                 self.assertFalse(destination.exists())
+
+
+class AtomicCsvTests(unittest.TestCase):
+    def test_complete_bytes_and_existing_destination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / 'weekly.csv'
+            payload = 'title,week\r\nКнига,42\r\n'.encode('utf-8')
+            _write_new_csv(target, payload)
+            self.assertEqual(target.read_bytes(), payload)
+            with self.assertRaises(FileExistsError):
+                _write_new_csv(target, b'new bytes')
+            self.assertEqual(target.read_bytes(), payload)
+            self.assertEqual(list(root.iterdir()), [target])
+
+    def test_failed_flush_or_link_leaves_no_output_and_allows_retry(self):
+        for operation in ('fsync', 'link'):
+            with self.subTest(operation=operation), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                target = root / 'weekly.csv'
+                with patch('tools.m1_30_signal_csv.os.' + operation,
+                           side_effect=OSError('simulated filesystem failure')):
+                    with self.assertRaisesRegex(OSError, 'simulated filesystem failure'):
+                        _write_new_csv(target, b'complete bytes')
+                self.assertEqual(list(root.iterdir()), [])
+                _write_new_csv(target, b'complete bytes')
+                self.assertEqual(target.read_bytes(), b'complete bytes')
+                self.assertEqual(list(root.iterdir()), [target])
+
+    def test_concurrent_destination_is_not_overwritten(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / 'weekly.csv'
+            from os import link as real_link
+
+            def concurrent_writer(source, destination):
+                target.write_bytes(b'other writer')
+                real_link(source, destination)
+
+            with patch('tools.m1_30_signal_csv.os.link', side_effect=concurrent_writer):
+                with self.assertRaises(FileExistsError):
+                    _write_new_csv(target, b'our bytes')
+            self.assertEqual(target.read_bytes(), b'other writer')
+            self.assertEqual(list(root.iterdir()), [target])

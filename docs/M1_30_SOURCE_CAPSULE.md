@@ -46,7 +46,11 @@ ties or lifecycle classifications. The Nov 21 sample has seven such histories.
 Rows retain observation/retrieval dates, dataset/method, title-scoped source filters,
 source endpoint and body/candidate hashes. The output is local, selected-cohort
 evidence, not an authenticated provider origin, live release or a ranking of people.
-A synthetic receipt is rejected; an existing CSV is never overwritten.
+A synthetic receipt is rejected; an existing CSV is never overwritten. Both export
+routes expose the final filename only after writing and flushing all verified bytes
+in the destination directory. The destination filesystem must support hard links;
+if not, use a new filename on a supported local filesystem. A failed write or link
+leaves no partial final CSV, and ordinary failures remove the temporary file.
 
 If you already have the independently pinned original 30-title Actions ZIP
 (for example the separately dated December 8 candidate's source), skip capsule

@@ -6,8 +6,9 @@ import csv
 from fractions import Fraction
 from io import StringIO
 import json
+import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 
 def signals(weekly):
@@ -54,6 +55,25 @@ def render_csv(candidate, receipt):
     return out.getvalue().encode('utf-8')
 
 
+def _write_new_csv(destination: Path, result: bytes) -> None:
+    """Expose only complete bytes, atomically, without replacing an existing path."""
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=destination.parent, prefix='.dayflare-weekly-',
+                                delete=False) as stream:
+            temp = Path(stream.name)
+            if stream.write(result) != len(result):
+                raise OSError('incomplete CSV write')
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Same-directory hard link is atomic and refuses an existing destination.
+        # Unsupported filesystems fail closed; never fall back to an overwrite.
+        os.link(temp, destination)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 def _export_members(members, destination):
     from .rolling_pageview_source import verify_bundle
     from .rolling_window_gate import stamp
@@ -68,8 +88,7 @@ def _export_members(members, destination):
         if proof['series'] != 30 or proof['observations'] != 1050:
             raise ValueError('expected 30 complete histories')
         result = render_csv(candidate, receipt)
-    with destination.open('xb') as stream:
-        stream.write(result)
+    _write_new_csv(destination, result)
     return result
 
 
