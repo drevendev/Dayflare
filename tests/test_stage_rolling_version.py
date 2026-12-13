@@ -92,6 +92,42 @@ class StageTests(unittest.TestCase):
             self.accepted(changed)
         self.assertEqual(self.pointer_bytes(), before)
 
+    def test_historical_dataset_id_reuse_preserves_current(self):
+        first = self.accepted()
+        second = copy.deepcopy(self.doc)
+        second["dataset_id"] = "run-second"
+        second["retrieved_at"] = "2026-10-23T11:05:00Z"
+        self.accepted(second)
+        before, versions = self.pointer_bytes(), self.versions()
+        reused = copy.deepcopy(self.doc)
+        reused["retrieved_at"] = "2026-10-23T11:06:00Z"
+        self.assertEqual(validate(reused, now=NOW)["observations"], 70)
+        with self.assertRaisesRegex(StageError, "dataset ID reused"):
+            self.accepted(reused)
+        self.assertEqual(self.pointer_bytes(), before)
+        self.assertEqual(self.versions(), versions)
+        self.assertIn(first["version_sha256"], versions)
+        self.assertEqual(self.accepted(second)["result"], "UNCHANGED_IDEMPOTENT")
+        reused["dataset_id"] = "run-third"
+        self.assertEqual(self.accepted(reused)["result"], "PROMOTED_LOCAL_CANDIDATE_ONLY")
+
+    def test_orphan_version_reserves_dataset_id_before_first_pointer(self):
+        with mock.patch("tools.stage_rolling_version.os.replace", side_effect=OSError("simulated power loss")):
+            with self.assertRaisesRegex(OSError, "simulated power loss"):
+                self.accepted()
+        versions = self.versions()
+        self.assertEqual(len(versions), 1)
+        self.assertFalse((self.root / "current.json").exists())
+        changed = copy.deepcopy(self.doc)
+        changed["retrieved_at"] = "2026-10-23T11:06:00Z"
+        with self.assertRaisesRegex(StageError, "dataset ID reused"):
+            self.accepted(changed)
+        self.assertEqual(self.versions(), versions)
+        self.assertFalse((self.root / "current.json").exists())
+        exact = self.accepted()
+        self.assertFalse(exact["version_created"])
+        self.assertEqual(exact["version_sha256"], versions[0])
+
     def test_invalid_missing_day_preserves_pointer_and_versions(self):
         self.accepted()
         before, versions = self.pointer_bytes(), self.versions()

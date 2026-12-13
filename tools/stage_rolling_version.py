@@ -236,6 +236,29 @@ def _publish_pointer(root: Path, pointer: dict):
         path.unlink(missing_ok=True)
 
 
+def _reject_reused_dataset_id(root: Path, manifest: dict) -> None:
+    # The immutable candidate is the ID authority, including a complete
+    # version left behind by a crash before pointer promotion.
+    versions = root / "versions"
+    if not versions.exists() and not versions.is_symlink():
+        return
+    _check_directory(versions)
+    for member in versions.iterdir():
+        digest = member.name
+        if (digest == manifest["version_sha256"] or len(digest) != 64
+                or any(c not in "0123456789abcdef" for c in digest)):
+            continue  # Ignore temporary/non-version entries and exact retries.
+        _check_directory(member)
+        raw = _regular_bytes(member / "candidate.json")
+        if _sha(raw) != digest:
+            raise StageError("retained candidate bytes do not match immutable version name")
+        stored = _json_object(raw, "retained candidate")
+        if canonical(stored) != raw or type(stored.get("dataset_id")) is not str:
+            raise StageError("invalid retained candidate identity")
+        if stored["dataset_id"] == manifest["dataset_id"]:
+            raise StageError("dataset ID reused for different retained bytes")
+
+
 def _materialize_version(root: Path, manifest: dict, data: bytes, report: bytes,
                          source_bundle: Path | None = None):
     versions = root / "versions"
@@ -385,6 +408,7 @@ def stage(doc: dict, root: Path, *, now=None,
                 raise StageError("collision: same revision has different candidate bytes")
             if previous["dataset_id"] == manifest["dataset_id"] and previous["version_sha256"] != sha:
                 raise StageError("dataset ID reused for different bytes")
+        _reject_reused_dataset_id(root, manifest)
         staged_new = _materialize_version(root, manifest, candidate_raw, report_raw,
                                           source_bundle=source_bundle)
         if previous is None or previous["version_sha256"] != sha:
