@@ -40,6 +40,23 @@ class SignalTests(unittest.TestCase):
             first = export(CAPSULE, a, CAPSULE_PIN, ORIGINAL_PIN)
             self.assertEqual(first, export(CAPSULE, b, CAPSULE_PIN, ORIGINAL_PIN))
             self.assertEqual(a.read_bytes(), first)
+            expected_header = (
+                'project_page_id', 'title', 'subject', 'week1', 'week2',
+                'week3', 'week4', 'week5', 'prior4_median', 'median_delta',
+                'relative_lift_numerator', 'relative_lift_denominator',
+                'adjacent_week_step', 'opposite_nonzero_signs', 'dataset_id',
+                'method_version', 'observation_start', 'observation_end',
+                'retrieved_at', 'access', 'agent', 'candidate_sha256',
+                'source_endpoint', 'body_sha256', 'provenance_status',
+            )
+            records = list(csv.reader(StringIO(first.decode('utf-8'))))
+            self.assertEqual(tuple(records[0]), expected_header)
+            self.assertEqual(len(records), 31)
+            self.assertTrue(all(len(record) == len(expected_header) for record in records))
+            self.assertIn(f"30 data rows (one per title history) and {len(expected_header)} columns",
+                          (ROOT / 'README.md').read_text(encoding='utf-8'))
+            self.assertIn(f"30 data rows and {len(expected_header)} columns",
+                          (ROOT / 'docs/M1_30_SOURCE_CAPSULE.md').read_text(encoding='utf-8'))
             rows = list(csv.DictReader(StringIO(first.decode('utf-8'))))
             self.assertEqual(len(rows), 30)
             self.assertEqual(sum(int(r['opposite_nonzero_signs']) for r in rows), 7)

@@ -64,7 +64,7 @@ python -m tools.m1_30_signal_csv original-dec08.zip weekly-signals-dec08.csv \
   --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
 ```
 
-The expected output has 30 data rows (one per title history) and 24 columns:
+The expected output has 30 data rows (one per title history) and 25 columns:
 five weekly totals, the prior-four-week median, adjacent-week and median changes,
 exact relative lift as a ratio (multiply by 100 for percent; blank at zero
 baseline), and source/coverage metadata. The exporter verifies all retained
