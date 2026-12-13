@@ -37,7 +37,8 @@ python -m tools.m1_30_signal_csv evidence/m1-30-20261124-source.xz.b64 signals.c
 ```
 
 The exporter checks the original retained bodies with the existing source verifier.
-The 30 rows contain the five exact weekly totals, four-week median, signed
+The CSV contains 30 data rows and 25 columns, plus its header row. The rows
+contain the five exact weekly totals, four-week median, signed
 median delta, adjacent-week step and exact relative lift as a rational numerator
 and denominator (multiply by 100 for percent; both blank for zero baseline).
 The opposite-nonzero-sign flag distinguishes conflicting directions, not zero

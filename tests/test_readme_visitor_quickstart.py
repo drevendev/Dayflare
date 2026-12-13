@@ -354,7 +354,7 @@ class VisitorQuickstartTests(unittest.TestCase):
             "7576ab2fd6404744435685107961fb179eea5327",
             "python -m tools.m1_30_signal_csv original-dec08.zip weekly-signals-dec08.csv",
             "--original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3",
-            "30 data rows (one per title history) and 24 columns",
+            "30 data rows (one per title history) and 25 columns",
             "blank at zero",
             "refuses to overwrite a file",
             "accepted against a reconstructed test ZIP",
