@@ -54,6 +54,26 @@ printf '%s  %s\n' \
 
 Open the rebuilt HTML only after the checksum passes. No new Wikimedia requests are needed. This is a separate dated selection, not unique people, a lifecycle classification, independent upstream authentication or a live feed. Neither local rebuild nor Actions download establishes public deployment.
 
+**Export weekly data without rebuilding HTML:** with the same independently
+pinned `original-dec08.zip`, use the [accepted CSV exporter revision](https://github.com/drevendev/Dayflare/tree/7576ab2fd6404744435685107961fb179eea5327)
+(Python 3.12+). Choose a new output filename:
+
+```sh
+python -m tools.m1_30_signal_csv original-dec08.zip weekly-signals-dec08.csv \
+  --original-zip \
+  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
+```
+
+The expected output has 30 data rows (one per title history) and 24 columns:
+five weekly totals, the prior-four-week median, adjacent-week and median changes,
+exact relative lift as a ratio (multiply by 100 for percent; blank at zero
+baseline), and source/coverage metadata. The exporter verifies all retained
+source bodies before creating the CSV and refuses to overwrite a file. No
+network or capsule build is needed after obtaining the ZIP. This command was
+accepted against a reconstructed test ZIP; the original Dec 8 ZIP export has
+not been independently executed here. This is not a public CSV download.
+See [CSV format and limits](docs/M1_30_SOURCE_CAPSULE.md#export-distinct-weekly-signals-for-analysis).
+
 ## Try the expanded atlas — 30 measured histories (21 Nov 2026)
 
 **[Download the complete 30-title HTML atlas](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-30-2026-11-21.html)** (453 KiB; no sign-in or build required) · [Browse the dated file in Git](downloads/dayflare-30-2026-11-21.html) · [Browser acceptance and screenshots evidence](https://github.com/drevendev/Dayflare/pull/342#issuecomment-7161046053) · [Previously accepted 20-title offline release](#try-the-measured-atlas--no-pages-account-required)
