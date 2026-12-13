@@ -263,6 +263,35 @@ class StageTests(unittest.TestCase):
         self.assertIn(first["version_sha256"], self.versions())
         self.assertEqual(len(self.versions()), 2)
 
+    def test_provider_lag_change_requires_explicit_migration(self):
+        first = self.accepted()
+        before_pointer, before_versions = self.pointer_bytes(), self.versions()
+        later = NOW + timedelta(days=1)
+        for lag in (1, 3):
+            with self.subTest(lag=lag):
+                changed = copy.deepcopy(self.doc)
+                changed["dataset_id"] = f"run-lag-{lag}"
+                changed["provider_lag_days"] = lag
+                changed["retrieved_at"] = "2026-10-24T11:01:00Z"
+                for row in changed["series"]:
+                    row["source"]["requested_at"] = "2026-10-24T11:00:00Z"
+                # Individually complete at retrieval, but incompatible with
+                # the accepted stage's provider-lag policy.
+                self.assertEqual(validate(changed, now=later)["observations"], 70)
+                with self.assertRaisesRegex(StageError, "provider lag change"):
+                    stage(changed, self.root, now=later)
+                self.assertEqual(self.pointer_bytes(), before_pointer)
+                self.assertEqual(self.versions(), before_versions)
+        good = copy.deepcopy(self.doc)
+        good["dataset_id"] = "run-unchanged-lag"
+        good["retrieved_at"] = "2026-10-24T11:01:00Z"
+        for row in good["series"]:
+            row["source"]["requested_at"] = "2026-10-24T11:00:00Z"
+        result = stage(good, self.root, now=later)
+        self.assertEqual(result["result"], "PROMOTED_LOCAL_CANDIDATE_ONLY")
+        self.assertIn(first["version_sha256"], self.versions())
+        self.assertEqual(len(self.versions()), 2)
+
     def test_method_version_requires_explicit_migration(self):
         self.accepted()
         changed = copy.deepcopy(self.doc)
