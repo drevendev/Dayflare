@@ -35,6 +35,25 @@ No installation or download required. The 19-title atlas covers 665 daily reques
 
 Save the HTML file and open it in a browser, or save the CSV and import it as UTF-8. If a raw link shows source text, use Save link as. These links are offline copies; the hosted 19-title reader above is a separate access route to the same dated bytes. The selected cohorts and their observation windows differ: do not combine them as one ranking.
 
+
+### Newer 30-title historical candidate (8 December 2026) — not published
+
+For the wider recent historical window, the [browser-accepted candidate ZIP](https://github.com/drevendev/Dayflare/actions/runs/49028005731/artifacts/16639507968) contains 30 selected EN/RU title histories and 1,050 daily request counts, 4 November–8 December 2026 UTC (retrieved 11 December 22:22:29 UTC). This temporary Actions download requires GitHub sign-in and expires **26 December 2026 at 21:24 UTC**. It is not a Pages release; the older public and offline editions above remain unchanged.
+
+Extract the ZIP after checking its SHA-256 `fa5141585fcf3ba9a6b2ed005e08caf97cf4d2d81e5c9ed556551fe6d17f78e5`. Open `historical/index.html` locally and verify its SHA-256 `48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0`. [Exact-head browser acceptance and review](https://github.com/drevendev/Dayflare/pull/474#issuecomment-7661085572) records the historical candidate at 320/390/1280 px, not a production HTTPS test.
+
+**Offline rebuild of the same candidate:** save the [original source ZIP](https://github.com/drevendev/Dayflare/actions/runs/48887800173/artifacts/16575152557) as `original-dec08.zip` (sign-in required; expires 10 January 2027 at 22:22 UTC). Run the following from the root of the [exact accepted renderer revision](https://github.com/drevendev/Dayflare/tree/603a46e873c1780d7f157183d1b2d9d95d70480b) with Python 3.12+ and a new output directory:
+
+```sh
+python -m tools.m1_30_replay original-dec08.zip dayflare-30-dec08 \
+  --expected-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3 \
+  --source-feedback --historical-edition
+printf '%s  %s\n' \
+  48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0 dayflare-30-dec08/index.html | sha256sum --check
+```
+
+Open the rebuilt HTML only after the checksum passes. No new Wikimedia requests are needed. This is a separate dated selection, not unique people, a lifecycle classification, independent upstream authentication or a live feed. Neither local rebuild nor Actions download establishes public deployment.
+
 ## Try the expanded atlas — 30 measured histories (21 Nov 2026)
 
 **[Download the complete 30-title HTML atlas](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-30-2026-11-21.html)** (453 KiB; no sign-in or build required) · [Browse the dated file in Git](downloads/dayflare-30-2026-11-21.html) · [Browser acceptance and screenshots evidence](https://github.com/drevendev/Dayflare/pull/342#issuecomment-7161046053) · [Previously accepted 20-title offline release](#try-the-measured-atlas--no-pages-account-required)
