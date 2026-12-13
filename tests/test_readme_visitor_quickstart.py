@@ -32,6 +32,8 @@ class VisitorQuickstartTests(unittest.TestCase):
                           HOSTED + "dayflare-10-2026-12-01-signal.html",
                           HOSTED + "weekday-10-2026-12-01-signal.html",
                           HOSTED + "weekday-10-2026-12-01-signal.csv",
+                          HOSTED + "one-request-10-2026-12-01.csv",
+                          "https://github.com/drevendev/Dayflare/pull/442#issuecomment-7550930355",
                           HOSTED + "dayflare-10-2026-11-29.html",
                           HOSTED + "dayflare-10-2026-11-29.html#detail-en-wikipedia-6644",
                           HOSTED + "dayflare-10-2026-11-28.html",
@@ -60,6 +62,19 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("dated snapshot", section)
         self.assertIn("not a live data feed", section)
         self.assertLess(readme.index(OFFLINE), readme.index("**Rebuild without new Wikimedia requests:**"))
+
+    def test_one_request_export_is_discoverable_with_scope_and_dated_evidence(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        route = HOSTED + "one-request-10-2026-12-01.csv"
+        self.assertEqual(section.count(route), 1)
+        line = next(line for line in section.splitlines() if route in line)
+        for expected in ("28 October–1 December 2026 UTC", "110 rows",
+                         "10 observed, 100 hypothetical", "24 columns",
+                         "exact ratio, not a percentage", "undefined at zero baseline",
+                         "Not new measurements, a forecast or a confidence interval",
+                         "pull/442#issuecomment-7550930355"):
+            self.assertIn(expected, line)
 
     def test_hosted_baseline_diagnostics_keep_distinct_windows_and_evidence(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
