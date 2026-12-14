@@ -122,6 +122,21 @@ def extract(raw, panel='nov28'):
             'observation_end': (start + timedelta(days=34)).isoformat(), 'rows': result}
 
 
+def render_sensitive_index(rows):
+    links = []
+    for row in rows:
+        labels = [label for key, label in (('median', 'Four-week median'), ('adjacent', 'Prior week'))
+                  if row[key]['direction_sensitive']]
+        if labels:
+            edition = row['id'].split('-')[1]
+            links.append(f'<li><a href="#weekday-{row["id"]}"><span lang="{edition}">{escape(row["title"])}</span>'
+                         f' · {edition.upper()}</a> — {" and ".join(labels)}</li>')
+    listing = '<ul>' + ''.join(links) + '</ul>' if links else '<p>No direction-sensitive histories in this test.</p>'
+    return ('<nav aria-label="Direction-sensitive histories"><h2 id="weekday-index" tabindex="-1">'
+            f'{len(links)} of {len(rows)} histories change direction</h2>' + listing +
+            '<p>All histories and their exact six-day deltas follow below.</p></nav>')
+
+
 def render(report):
     def fmt(x):
         value = Fraction(x)
@@ -133,6 +148,7 @@ def render(report):
     archive_note = (f'<p><a href="{report["source"]}">Retained source archive</a> (GitHub sign-in may be required). '
                     f'Extract {member} to inspect the exact daily tables. This edition is not asserted to be published.</p>'
                     if artifact_only else '')
+    indexed = report['source'] == DEC08_SOURCE
     cards = []
     for row in sorted(report['rows'], key=lambda r: not (r['median']['direction_sensitive'] or r['adjacent']['direction_sensitive'])):
         fields = []
@@ -149,9 +165,11 @@ def render(report):
                       f'prior four-week median: {fmt(row["prior_median_exact"])} requests.</p>')
         history_link = ('' if artifact_only else
                         f'<p><a href="{report["source"]}#{row["id"]}">Inspect exact seven-day history</a></p>')
-        cards.append(f'<section><h2><span lang="{edition}">{title_text}</span> · {edition.upper()}</h2>{volume}<dl>{"".join(fields)}</dl>'
+        heading_attributes = f' id="weekday-{row["id"]}" tabindex="-1"' if indexed else ''
+        return_link = '<p><a href="#weekday-index">Back to direction-sensitive histories</a></p>' if indexed else ''
+        cards.append(f'<section><h2{heading_attributes}><span lang="{edition}">{title_text}</span> · {edition.upper()}</h2>{volume}<dl>{"".join(fields)}</dl>'
                      f'<table><caption>Six-day deltas by omitted UTC weekday</caption><thead><tr><th scope="col">Omit</th><th scope="col">Median</th><th scope="col">Prior</th></tr></thead><tbody>{details}</tbody></table>'
-                     f'{history_link}</section>')
+                     f'{history_link}{return_link}</section>')
     m, a = (sum(r[k]['direction_sensitive'] for r in report['rows']) for k in ('median', 'adjacent'))
     start, end = (date.fromisoformat(report[k]) for k in ('observation_start', 'observation_end'))
     months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
@@ -163,7 +181,7 @@ def render(report):
             f'<h1>Does one weekday change the direction?</h1><p>{window} UTC · {count_label} selected EN/RU title histories · dated historical diagnostic.</p>'
             f'<p><strong>{m}/{count} median directions; {a}/{count} adjacent-week directions change.</strong></p>'
             '<p>Remove the same weekday from all five weeks. Compare six-day totals only with other six-day totals. The seven-day atlas metrics remain canonical. Zero is a distinct direction. These are pageview requests, not people; the test is not a confidence interval, seasonal control, causal explanation or lifecycle label.</p>'
-            + archive_note + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
+            + archive_note + (render_sensitive_index(report['rows']) if indexed else '') + ''.join(cards) + f'<p>Source HTML SHA-256: <code>{report["source_html_sha256"]}</code></p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></main></html>\n')
 
 
 def render_csv(report):

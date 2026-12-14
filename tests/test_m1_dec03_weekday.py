@@ -167,6 +167,46 @@ class Dec08WeekdayTests(unittest.TestCase):
         self.assertEqual(sum(r['days_per_week'] == '7' for r in rows), 30)
         self.assertEqual(sum(r['days_per_week'] == '6' for r in rows), 210)
 
+    def test_dec08_sensitive_index_links_and_zero_state(self):
+        from html.parser import HTMLParser
+
+        class Navigation(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = []
+                self.hrefs = []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if 'id' in attrs:
+                    self.ids.append(attrs['id'])
+                if tag == 'a' and attrs.get('href', '').startswith('#'):
+                    self.hrefs.append(attrs['href'])
+
+        raw = self.fixture()
+        with patch.object(weekday, 'DEC08_PIN', sha256(raw).hexdigest()):
+            report = weekday.extract(raw, 'dec08')
+        photo = next(r for r in report['rows'] if r['id'] == 'detail-en-wikipedia-23604')
+        photo['title'] = 'Synthetic <x> & title'
+        html = weekday.render(report)
+        parsed = Navigation()
+        parsed.feed(html)
+        self.assertIn('1 of 30 histories change direction', html)
+        self.assertIn('Synthetic &lt;x&gt; &amp; title', html)
+        self.assertIn('</a> — Four-week median</li>', html)
+        self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
+        self.assertEqual(set(parsed.ids), {'weekday-index'} | {'weekday-' + row['id'] for row in report['rows']})
+        self.assertEqual(parsed.hrefs.count('#weekday-index'), 30)
+        self.assertEqual([link for link in parsed.hrefs if link != '#weekday-index'],
+                         ['#weekday-' + photo['id']])
+        self.assertTrue(all(link[1:] in parsed.ids for link in parsed.hrefs))
+        photo['adjacent']['direction_sensitive'] = True
+        self.assertIn('</a> — Four-week median and Prior week</li>', weekday.render(report))
+        photo['median']['direction_sensitive'] = False
+        photo['adjacent']['direction_sensitive'] = False
+        self.assertIn('No direction-sensitive histories in this test.', weekday.render(report))
+        legacy = dict(report, source=weekday.DEC06_SOURCE)
+        self.assertNotIn('weekday-index', weekday.render(legacy))
+
     def test_dec08_rejects_bad_pin_dates_and_incomplete_cohort(self):
         raw = self.fixture()
         with self.assertRaisesRegex(ValueError, 'SHA-256'):
