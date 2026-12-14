@@ -209,6 +209,48 @@ def render_explained_csv(report):
     return output.getvalue()
 
 
+def render_weekday_explained_csv(raw, panel):
+    """Evaluate the same profiles after each matched UTC weekday omission."""
+    from . import m1_weekday_sensitivity as source
+    from .m1_quiet_weekday import decision_margins
+
+    if panel != "dec08":
+        raise ValueError("matched quiet weekday export requires the dec08 panel")
+    report = build(raw, panel)
+    text = raw.decode("utf-8")
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["method", "profile_method", "source", "source_html_sha256",
+                     "observation_start", "observation_end", "local_title_id",
+                     "omitted_utc_weekday", "days_per_week", "week1", "week2", "week3", "week4", "week5",
+                     "full_week_floor", "effective_floor_requests", "quiet_max_fraction", "recovery_min_fraction",
+                     "matched", "full_week_matched", "match_changed",
+                     "earlier_activity_margin_requests", "quiet_ceiling_margin_requests",
+                     "strict_increase_margin_requests", "recovery_floor_margin_requests", "failed_constraints"])
+    prefix = ["quiet-recovery-matched-weekday-v1", VERSION, report["source"], report["source_html_sha256"],
+              report["observation_start"], report["observation_end"]]
+    for row in report["rows"]:
+        pattern = rf'<tr id="day-{re.escape(row["id"])}-\d{{4}}-\d{{2}}-\d{{2}}"><th scope="row">[^<]+</th><td>([\d,]+)</td></tr>'
+        daily = [int(n.replace(",", "")) for n in re.findall(pattern, text)]
+        if len(daily) != 35:
+            raise ValueError("incomplete source history")
+        for omit in (None, *range(7)):
+            days = 7 if omit is None else 6
+            label = "none" if omit is None else source.WEEKDAYS[(source.DEC08_START.weekday() + omit) % 7]
+            weeks = [sum(daily[i+j] for j in range(7) if j != omit) for i in range(0, 35, 7)]
+            for profile in PROFILES:
+                floor, q, r = profile
+                margins, failed = decision_margins(weeks, days, profile)
+                full = assess(row["weeks"], profile)["matched"]
+                matched = not failed
+                if omit is None and (weeks != row["weeks"] or matched != full):
+                    raise ValueError("full-week quiet replay mismatch")
+                writer.writerow([*prefix, row["id"], label, days, *weeks, floor, str(Fraction(floor*days, 7)),
+                                 str(Fraction(q, 4)), str(Fraction(r, 4)), int(matched), int(full), int(matched != full),
+                                 *(str(n) for n in margins), "|".join(failed)])
+    return output.getvalue()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
@@ -216,13 +258,21 @@ def main():
     output_format.add_argument("--html", action="store_true")
     output_format.add_argument("--explained-csv", action="store_true",
                                help="export exact per-title decision margins for all experimental profiles")
+    output_format.add_argument("--weekday-explained-csv", action="store_true",
+                               help="export Dec 8 full-week and matched six-day quiet/recovery decisions")
     parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche", "dec08"), default="dec1-signal")
     args = parser.parse_args()
     try:
-        report = build(args.reader.read_bytes(), args.panel)
+        raw = args.reader.read_bytes()
+        if args.weekday_explained_csv:
+            output = render_weekday_explained_csv(raw, args.panel)
+        else:
+            report = build(raw, args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"QUIET_DIAGNOSTIC_REJECTED: {exc}\n")
-    if args.explained_csv:
+    if args.weekday_explained_csv:
+        pass  # fully rendered and validated above before any stdout write
+    elif args.explained_csv:
         output = render_explained_csv(report)
     else:
         output = (render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2)) + "\n"
