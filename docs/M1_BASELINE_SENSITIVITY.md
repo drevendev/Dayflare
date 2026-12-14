@@ -279,3 +279,28 @@ The panel is selected and historical; this is neither a new Wikimedia
 retrieval nor a validated lifecycle threshold, causal finding, identity
 continuity claim or estimate of unique readers. Existing panels and their
 published bytes stay unchanged. D02 remains partial.
+
+### Does the quiet/recovery decision survive a matched weekday omission?
+
+Use the same pinned Dec 8 reader, Python 3.12+ and a new filename:
+
+```sh
+python -m tools.m1_quiet_sensitivity historical/index.html --panel dec08 --weekday-explained-csv > dec08-quiet-weekday.csv
+```
+
+This separate CSV has 2,880 scenarios (30 histories × 12 profiles × eight
+variants). Each contains exact weekly totals, four signed margins, full-week
+decision and whether the decision changed. Six-day scenarios omit the same
+actual UTC weekday in each of the five weeks and scale the earlier-activity
+floor by 6/7; never compare a six-day total with a seven-day threshold.
+The window starts Wednesday; labels follow the dates, not array positions.
+
+On the exact accepted Dec 8 reader, RU Cinema (Кинематограф) alone changes
+its decision: omitting Monday or Tuesday makes two profiles match (quiet and
+recovery fractions both 3/4, floors 20 or 100). All full-week decisions remain
+non-matches. Monday's six-day totals are 942, 1,282, 791, 819, 920; the
+recovery margin is +86 requests. Tuesday also changes the decision. These
+four switches are sensitivity to a hypothetical omission, not observed
+returns, probabilities, confidence intervals, evidence of causation or a
+validated lifecycle label. The source remains an unpublished dated artifact;
+no additional provider requests or public diagnostic are implied.

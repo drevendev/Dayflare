@@ -405,5 +405,52 @@ class QuietSensitivityTests(unittest.TestCase):
             quiet.build(bad, "dec08")
 
 
+    def test_dec08_matched_quiet_weekday_explained_csv(self):
+        # Observed Cinema counts; all other histories are synthetic.
+        cinema = "detail-ru-wikipedia-1200"
+        daily = [171,170,127,134,186,160,154,146,134,167,182,166,569,487,
+                 146,117,107,147,141,148,133,114,139,134,144,164,124,124,
+                 146,150,135,165,171,141,153]
+        chunks = []
+        for key in sorted(source.DEC08_IDS):
+            chunks.append(f'<h3 id="heading-{key}">Synthetic {key}</h3>')
+            for i, n in enumerate(daily if key == cinema else [100]*35):
+                d = (source.DEC08_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>{n}</td></tr>')
+        raw = "".join(chunks).encode("utf-8")
+        with patch.object(source, "DEC08_PIN", sha256(raw).hexdigest()):
+            output = quiet.render_weekday_explained_csv(raw, "dec08")
+            rows = list(csv.DictReader(StringIO(output)))
+            self.assertEqual(len(rows), 2880)
+            self.assertEqual(len({(r["local_title_id"], r["omitted_utc_weekday"], r["full_week_floor"],
+                                   r["quiet_max_fraction"], r["recovery_min_fraction"]) for r in rows}), 2880)
+            self.assertEqual(output, quiet.render_weekday_explained_csv(raw, "dec08"))
+            self.assertTrue(all(r["full_week_matched"] == "0" for r in rows))
+            switches = [(r["local_title_id"], r["omitted_utc_weekday"], r["full_week_floor"],
+                         r["quiet_max_fraction"], r["recovery_min_fraction"]) for r in rows if r["match_changed"] == "1"]
+            self.assertEqual(switches, [(cinema, day, floor, "3/4", "3/4")
+                                        for day in ("Monday", "Tuesday") for floor in ("20", "100")])
+            monday = next(r for r in rows if r["local_title_id"] == cinema
+                          and r["omitted_utc_weekday"] == "Monday" and r["full_week_floor"] == "100"
+                          and r["quiet_max_fraction"] == "3/4" and r["recovery_min_fraction"] == "3/4")
+            self.assertEqual([monday[f"week{i}"] for i in range(1, 6)], ["942","1282","791","819","920"])
+            self.assertEqual((monday["effective_floor_requests"], monday["days_per_week"], monday["matched"],
+                              monday["recovery_floor_margin_requests"], monday["failed_constraints"]),
+                             ("600/7", "6", "1", "86", ""))
+            with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec08", "--weekday-explained-csv"]), \
+                 patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                 patch("sys.stdout", StringIO()) as stdout:
+                quiet.main()
+                self.assertEqual(stdout.getvalue(), output)
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.render_weekday_explained_csv(raw + b"\n", "dec08")
+            with self.assertRaisesRegex(ValueError, "requires the dec08 panel"):
+                quiet.render_weekday_explained_csv(raw, "dec03")
+        bad = raw.replace(b'id="day-detail-ru-wikipedia-1200-2026-11-04"',
+                          b'id="removed-day-detail-ru-wikipedia-1200-2026-11-04"', 1)
+        with patch.object(source, "DEC08_PIN", sha256(bad).hexdigest()), self.assertRaises(ValueError):
+            quiet.render_weekday_explained_csv(bad, "dec08")
+
+
 if __name__ == "__main__":
     unittest.main()
