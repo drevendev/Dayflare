@@ -215,3 +215,40 @@ new observations, a trend label or a published diagnostic.
 
 The existing M1 browser lane exercises the new panel at 320/390/1280 px
 with no JavaScript and retains its own candidate HTML, JSON, CSV and receipt.
+
+## Matched-weekday sensitivity — 8 December 30-title historical candidate
+
+This wider selected panel covers 4 November–8 December 2026 UTC: 30 EN/RU
+title histories, 1,050 daily request counts. It is an offline historical candidate,
+not a public Pages release. Obtain the exact reader using the
+[README candidate instructions](../README.md#newer-30-title-historical-candidate-8-december-2026--not-published):
+extract the browser-accepted ZIP to a new directory, or rebuild its exact HTML
+from the separately pinned original ZIP. The Actions downloads require sign-in
+and expire; these are not permanent public downloads.
+
+From the [accepted indexed-report revision](https://github.com/drevendev/Dayflare/tree/b19845ca40b4e3098b21a413e0f4aaf555c34c0c),
+use Python 3.12+ and new output filenames. Set `reader` to the actual extracted
+or rebuilt HTML path (the example uses the extracted ZIP).
+
+```sh
+reader=historical/index.html
+printf '%s  %s\n' 48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0 "$reader" | sha256sum --check &&
+python -m tools.m1_weekday_sensitivity "$reader" --panel dec08 --html > dec08-weekday.html &&
+python -m tools.m1_weekday_sensitivity "$reader" --panel dec08 --csv > dec08-weekday.csv
+```
+
+Open `dec08-weekday.html` locally. Its index links to the ten histories sensitive
+to at least one matched weekday omission and distinguishes prior-week and median
+directions. All 30 sections remain available without JavaScript. The CSV has
+240 data rows: 30 original seven-day scenarios and 210 matched six-day scenarios.
+Compare six-day totals only with six-day totals. Zero is a distinct direction.
+The CSV is separate from the 30-row weekly signals export.
+
+The [13 December independent replay](https://github.com/drevendev/Dayflare/issues/12#issuecomment-7679763211)
+found 5/30 median directions and 7/30 prior-week directions sensitive, with
+two histories in both sets. Its CSV SHA-256 was
+`718ca418ec1a2190450d7aa752a6a97b4d264603859b13179c7135069e72176b`.
+The [indexed HTML change](https://github.com/drevendev/Dayflare/pull/485) preserves
+the calculations and CSV. Separate browser acceptance of the new report is
+NOT_RUN; local generation is not publication. No new Wikimedia requests,
+representative coverage, lifecycle labels, forecast or confidence interval.

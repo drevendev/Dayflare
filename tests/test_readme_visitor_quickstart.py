@@ -351,13 +351,17 @@ class VisitorQuickstartTests(unittest.TestCase):
             "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0 dayflare-30-dec08/index.html | sha256sum --check",
             "No new Wikimedia requests",
             "Neither local rebuild nor Actions download establishes public deployment",
-            "7576ab2fd6404744435685107961fb179eea5327",
+            "20548db1042297b593ece8f35b60f066dfb1008e",
             "python -m tools.m1_30_signal_csv original-dec08.zip weekly-signals-dec08.csv",
             "--original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3",
             "30 data rows (one per title history) and 25 columns",
             "blank at zero",
             "refuses to overwrite a file",
-            "accepted against a reconstructed test ZIP",
+            "13 December independent original-ZIP replay",
+            "issuecomment-7676795846",
+            "4fd602e37f954799d5f038c6eed0f351ef29f31edd142817f6bf2ba95ff1f00c",
+            "docs/M1_BASELINE_SENSITIVITY.md#matched-weekday-sensitivity--8-december-30-title-historical-candidate",
+            "240-row CSV",
             "not a public CSV download",
             "docs/M1_30_SOURCE_CAPSULE.md#export-distinct-weekly-signals-for-analysis",
         ):
@@ -365,6 +369,20 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertNotIn(HOSTED, candidate)
         self.assertEqual(candidate.count("--original-zip"), 1)
         self.assertEqual(candidate.count("48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0"), 2)
+        self.assertNotIn("not been independently executed", candidate)
+        guide = (ROOT / "docs/M1_BASELINE_SENSITIVITY.md").read_text(encoding="utf-8")
+        dec08 = guide.split("## Matched-weekday sensitivity — 8 December 30-title historical candidate", 1)[1]
+        for expected in (
+            "b19845ca40b4e3098b21a413e0f4aaf555c34c0c",
+            "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0",
+            '--panel dec08 --html > dec08-weekday.html',
+            '--panel dec08 --csv > dec08-weekday.csv',
+            "240 data rows", "210 matched six-day scenarios", "5/30", "7/30",
+            "718ca418ec1a2190450d7aa752a6a97b4d264603859b13179c7135069e72176b",
+            "NOT_RUN", "not a public Pages release",
+        ):
+            self.assertIn(expected, dec08)
+        self.assertNotIn(HOSTED, dec08)
 
     def test_updated_reader_preserves_historical_download_and_exact_bytes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
