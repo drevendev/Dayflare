@@ -55,7 +55,7 @@ printf '%s  %s\n' \
 Open the rebuilt HTML only after the checksum passes. No new Wikimedia requests are needed. This is a separate dated selection, not unique people, a lifecycle classification, independent upstream authentication or a live feed. Neither local rebuild nor Actions download establishes public deployment.
 
 **Export weekly data without rebuilding HTML:** with the same independently
-pinned `original-dec08.zip`, use the [accepted CSV exporter revision](https://github.com/drevendev/Dayflare/tree/7576ab2fd6404744435685107961fb179eea5327)
+pinned `original-dec08.zip`, use the [accepted CSV exporter revision](https://github.com/drevendev/Dayflare/tree/20548db1042297b593ece8f35b60f066dfb1008e)
 (Python 3.12+). Choose a new output filename:
 
 ```sh
@@ -69,10 +69,17 @@ five weekly totals, the prior-four-week median, adjacent-week and median changes
 exact relative lift as a ratio (multiply by 100 for percent; blank at zero
 baseline), and source/coverage metadata. The exporter verifies all retained
 source bodies before creating the CSV and refuses to overwrite a file. No
-network or capsule build is needed after obtaining the ZIP. This command was
-accepted against a reconstructed test ZIP; the original Dec 8 ZIP export has
-not been independently executed here. This is not a public CSV download.
+network or capsule build is needed after obtaining the ZIP. The [13 December independent original-ZIP replay](https://github.com/drevendev/Dayflare/issues/12#issuecomment-7676795846)
+produced identical CSV bytes twice from the original ZIP and once from its capsule:
+SHA-256 `4fd602e37f954799d5f038c6eed0f351ef29f31edd142817f6bf2ba95ff1f00c`.
+This is not a public CSV download.
 See [CSV format and limits](docs/M1_30_SOURCE_CAPSULE.md#export-distinct-weekly-signals-for-analysis).
+
+**Inspect weekday sensitivity:** [generate the indexed 30-title HTML and 240-row CSV](docs/M1_BASELINE_SENSITIVITY.md#matched-weekday-sensitivity--8-december-30-title-historical-candidate)
+from the same exact accepted HTML (no new requests). Ten histories are sensitive
+to at least one matched weekday omission; five against the prior-four-week median
+and seven against the preceding week, with two in both sets. These are local
+historical diagnostics, not a public Pages release.
 
 ## Try the expanded atlas — 30 measured histories (21 Nov 2026)
 
