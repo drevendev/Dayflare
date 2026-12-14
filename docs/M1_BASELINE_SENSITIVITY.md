@@ -252,3 +252,30 @@ The [indexed HTML change](https://github.com/drevendev/Dayflare/pull/485) preser
 the calculations and CSV. Separate browser acceptance of the new report is
 NOT_RUN; local generation is not publication. No new Wikimedia requests,
 representative coverage, lifecycle labels, forecast or confidence interval.
+
+## Quiet/recovery diagnostic for the 8 December 30-title historical candidate
+
+Use the same exact accepted `historical/index.html` and SHA-256 pin described
+in the Dec 8 weekday quickstart above. From the repository root:
+
+```sh
+python -m tools.m1_quiet_sensitivity historical/index.html --panel dec08 --html > dec08-quiet.html
+python -m tools.m1_quiet_sensitivity historical/index.html --panel dec08 --explained-csv > dec08-quiet-explained.csv
+python -m unittest discover -s tests -p 'test_m1_quiet_sensitivity.py' -v
+```
+
+The report is local output, not a hosted edition. An independent replay of the
+accepted HTML (4 November–8 December 2026 UTC, 30 title histories and 1,050
+daily counts) yields 150 weekly totals. All 30 meet both earlier-activity
+floors. Only RU Cinema (Кинематограф) passes the quiet gate in four of the
+twelve profiles, and none pass recovery. Its weekly totals are
+1,102, 1,851, 939, 943 and 1,061. The earlier reference is 1,476.5;
+at the 3/4 quiet and recovery fractions the ceiling/floor is 1,107.375.
+The latest week exceeds the two quiet weeks but misses the recovery floor by
+46.375 requests. The explained CSV has 360 title/profile rows, with exact
+rational margins and stable edition-qualified title keys.
+
+The panel is selected and historical; this is neither a new Wikimedia
+retrieval nor a validated lifecycle threshold, causal finding, identity
+continuity claim or estimate of unique readers. Existing panels and their
+published bytes stay unchanged. D02 remains partial.

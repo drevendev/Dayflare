@@ -321,5 +321,67 @@ class QuietSensitivityTests(unittest.TestCase):
             self.assertEqual(exc.exception.code, 2)
 
 
+    def test_dec08_quiet_panel_exact_scope_and_artifact_source(self):
+        # Observed weekly totals for RU Cinema, with synthetic daily distribution
+        # and synthetic remaining histories. This is not a new provider receipt.
+        cinema = "detail-ru-wikipedia-1200"
+        weeks = [1102, 1851, 939, 943, 1061]
+        counts = [n for w in weeks for n in [w] + [0]*6]
+        chunks = []
+        for key in sorted(source.DEC08_IDS):
+            chunks.append(f'<h3 id="heading-{key}">Synthetic {key}</h3>')
+            for i, n in enumerate(counts if key == cinema else [100]*35):
+                d = (source.DEC08_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>{n}</td></tr>')
+        raw = "".join(chunks).encode("utf-8")
+        with patch.object(source, "DEC08_PIN", sha256(raw).hexdigest()):
+            report = quiet.build(raw, "dec08")
+            self.assertEqual(report, quiet.build(raw, "dec08"))
+            self.assertEqual((report["observation_start"], report["observation_end"]),
+                             ("2026-11-04", "2026-12-08"))
+            self.assertEqual((report["title_histories"], report["daily_observations"]), (30, 1050))
+            self.assertEqual({r["id"] for r in report["rows"]}, source.DEC08_IDS)
+            self.assertEqual(next(r["weeks"] for r in report["rows"] if r["id"] == cinema), weeks)
+            self.assertEqual([p["eligible"] for p in report["profiles"]], [30]*12)
+            self.assertEqual([p["quiet"] for p in report["profiles"]], [0,0,0,0,1,1]*2)
+            self.assertTrue(all(not p["matches"] for p in report["profiles"]))
+            html = quiet.render(report)
+            self.assertEqual(html, quiet.render(report))
+            self.assertIn("0 of 30 selected title histories matched", html)
+            self.assertIn("Activity 12/12 · Quiet 4/12 · Match 0/12", html)
+            self.assertIn('href="'+source.DEC08_SOURCE+'"', html)
+            self.assertIn("Extract historical/index.html", html)
+            self.assertNotIn(source.DEC08_SOURCE+"#", html)
+            self.assertNotIn("Extract edition/index.html", html)
+            explained = quiet.render_explained_csv(report)
+            rows = list(csv.DictReader(StringIO(explained)))
+            self.assertEqual(len(rows), 360)
+            self.assertEqual(len({(r["local_title_id"], r["floor_each_earlier_week"],
+                                   r["quiet_max_fraction"], r["recovery_min_fraction"]) for r in rows}), 360)
+            self.assertTrue(all(r["source"] == source.DEC08_SOURCE and r["matched"] == "0" for r in rows))
+            boundary = next(r for r in rows if r["local_title_id"] == cinema
+                            and r["floor_each_earlier_week"] == "100"
+                            and r["quiet_max_fraction"] == "3/4"
+                            and r["recovery_min_fraction"] == "3/4")
+            self.assertEqual(boundary["quiet_ceiling_margin_requests"], "1315/8")
+            self.assertEqual(boundary["recovery_floor_margin_requests"], "-371/8")
+            self.assertEqual(boundary["failed_constraints"], "recovery_floor")
+            for args, expected in (([], json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                                   (["--html"], html + "\n"), (["--explained-csv"], explained)):
+                with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec08", *args]), \
+                     patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                     patch("sys.stdout", StringIO()) as output:
+                    quiet.main()
+                    self.assertEqual(output.getvalue(), expected)
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw+b"\n", "dec08")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw, "dec03")
+        bad = raw.replace(b'id="day-detail-ru-wikipedia-1200-2026-11-04"',
+                          b'id="removed-day-detail-ru-wikipedia-1200-2026-11-04"', 1)
+        with patch.object(source, "DEC08_PIN", sha256(bad).hexdigest()), self.assertRaises(ValueError):
+            quiet.build(bad, "dec08")
+
+
 if __name__ == "__main__":
     unittest.main()

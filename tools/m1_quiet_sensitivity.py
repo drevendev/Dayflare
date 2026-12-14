@@ -70,8 +70,9 @@ def render(report):
     source = escape(report["source"], quote=True)
     matched_profiles = sum(bool(p["matches"]) for p in report["profiles"])
     matched_titles = {key for p in report["profiles"] for key in p["matches"]}
-    from .m1_weekday_sensitivity import DEC06_SOURCE
-    artifact_only = report["source"] == DEC06_SOURCE
+    from .m1_weekday_sensitivity import DEC06_SOURCE, DEC08_SOURCE
+    artifact_only = report["source"] in (DEC06_SOURCE, DEC08_SOURCE)
+    member = "historical/index.html" if report["source"] == DEC08_SOURCE else "edition/index.html"
     rows_by_id = {row["id"]: row for row in report["rows"]}
     if not matched_titles <= rows_by_id.keys():
         raise ValueError("unknown matching title identity")
@@ -110,7 +111,7 @@ def render(report):
     rows = ''.join(row_start(row)+'<th scope="row">'+title_cell(row)+gate_summary(row)+'</th>'
                    +''.join(f'<td>{n:,}</td>' for n in row["weeks"])+'</tr>' for row in report["rows"])
     artifact_note = ('<p><a href="'+source+'">Retained source archive</a> (GitHub sign-in may be required). '
-                     'Extract edition/index.html to inspect the exact daily tables. This edition is not asserted to be published.</p>'
+                     f'Extract {member} to inspect the exact daily tables. This edition is not asserted to be published.</p>'
                      if artifact_only else '')
     profiles = ''.join(f'<tr><td>{p["floor_each_earlier_week"]}</td><td>{p["quiet_max_fraction"]}</td>'
                        f'<td>{p["recovery_min_fraction"]}</td><td>{p["eligible"]}</td><td>{p["quiet"]}</td>'
@@ -174,7 +175,7 @@ def main():
     output_format.add_argument("--html", action="store_true")
     output_format.add_argument("--explained-csv", action="store_true",
                                help="export exact per-title decision margins for all experimental profiles")
-    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche"), default="dec1-signal")
+    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche", "dec08"), default="dec1-signal")
     args = parser.parse_args()
     try:
         report = build(args.reader.read_bytes(), args.panel)
