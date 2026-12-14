@@ -304,3 +304,16 @@ four switches are sensitivity to a hypothetical omission, not observed
 returns, probabilities, confidence intervals, evidence of causation or a
 validated lifecycle label. The source remains an unpublished dated artifact;
 no additional provider requests or public diagnostic are implied.
+
+For a compact no-JavaScript reader of the changed decisions (not all 2,880
+rows), use the same verified source:
+
+```sh
+python -m tools.m1_quiet_sensitivity historical/index.html --panel dec08 --weekday-html > dec08-quiet-switches.html
+```
+
+Open the HTML locally. Each changed scenario shows the edition-qualified
+title, actual omitted weekday, original and scaled activity floors, both
+decisions, all five counts in each variant and all four exact signed margins.
+A zero-switch panel explicitly says no decision changed. The CSV remains the
+complete scenario record; the new report is not a public Pages route.
