@@ -66,6 +66,44 @@ def build(raw, panel="dec1-signal"):
             "profiles": summarize(rows)}
 
 
+def render_quiet_failures(rows):
+    """Explain failed recovery conditions only after the nested quiet gate passes."""
+    from .m1_quiet_weekday import decision_margins
+
+    entries = []
+    ids = set()
+    for row in rows:
+        for profile in PROFILES:
+            result = assess(row["weeks"], profile)
+            if not result["quiet"] or result["matched"]:
+                continue
+            margins, failed = decision_margins(row["weeks"], 7, profile)
+            if not failed or any(name not in ("strict_increase", "recovery_floor") for name in failed):
+                raise ValueError("quiet-gate explanation mismatch")
+            floor, q, r = profile
+            key = row["id"]
+            ids.add(key)
+            failures = "; ".join(
+                f'{label}: {margins[index]} requests'
+                for index, name, label in ((2, "strict_increase", "Strict increase"),
+                                           (3, "recovery_floor", "Recovery floor"))
+                if name in failed)
+            entries.append(
+                f'<li><a href="#quiet-{escape(key, quote=True)}">'
+                f'{escape(row["title"])} · {key.split("-")[1].upper()}</a> — '
+                f'floor {floor}, quiet {q}/4, recovery {r}/4: {failures}</li>')
+    body = ('<ul>' + ''.join(entries) + '</ul>' if entries else
+            '<p>No profile passed the quiet gate and then failed recovery.</p>')
+    html = ('<section aria-labelledby="quiet-failures"><h2 id="quiet-failures">'
+            'Quiet weeks without recovery</h2>'
+            f'<p>{len(ids)} title histories · {len(entries)} title/profile scenarios. '
+            'These passed earlier activity and quietness but failed at least one recovery condition. '
+            'Negative margins fail; strict increase also fails at zero. '
+            'Overlapping profiles are not probabilities or lifecycle labels.</p>'
+            + body + '</section>')
+    return html, ids
+
+
 def render(report):
     source = escape(report["source"], quote=True)
     matched_profiles = sum(bool(p["matches"]) for p in report["profiles"])
@@ -79,6 +117,9 @@ def render(report):
     if len(rows_by_id) != len(report["rows"]) or report["profiles"] != summarize(report["rows"]):
         raise ValueError("experimental profile replay mismatch")
 
+    quiet_failures, quiet_ids = (render_quiet_failures(report["rows"])
+                                 if report["source"] == DEC08_SOURCE else ("", set()))
+
     def title_label(row):
         return ('<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])
                 +'</span> · '+row["id"].split('-')[1].upper())
@@ -90,7 +131,7 @@ def render(report):
         return '<a href="'+source+'#'+escape(row["id"], quote=True)+'">'+label+'</a>'
 
     def row_start(row):
-        if row["id"] in matched_titles:
+        if row["id"] in matched_titles or row["id"] in quiet_ids:
             return '<tr id="quiet-'+escape(row["id"], quote=True)+'" tabindex="-1">'
         return '<tr>'
 
@@ -131,7 +172,7 @@ def render(report):
             '<p>These are title-scoped pageview requests, not people. No thresholds are frozen; no matches does not prove that returns never occur. This selected 35-day sample does not establish seasonality or historical identity continuity.</p>'
             '<p>The weekly table shows how many of the 12 experimental profiles each title passes at each successive gate: activity, quiet, then match. These are counts of profiles, not requests or lifecycle labels.</p>'
             '<p id="table-guide">On narrow screens, scroll each table sideways. Keyboard users can focus either table region and use the arrow keys.</p>'
-            + artifact_note + '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table" aria-describedby="table-guide"><table><caption>Twelve experimental profiles</caption><thead><tr>'
+            + artifact_note + quiet_failures + '<section><h2>Threshold sensitivity</h2><div class="scroll" tabindex="0" role="region" aria-label="Threshold table" aria-describedby="table-guide"><table><caption>Twelve experimental profiles</caption><thead><tr>'
             '<th scope="col">Floor</th><th scope="col">Quiet max</th><th scope="col">Recovery min</th><th scope="col">Eligible</th><th scope="col">Quiet</th><th scope="col">Matches</th></tr></thead><tbody>'+profiles+'</tbody></table></div></section>'
             '<section><h2>Exact weekly counts</h2><div class="scroll" tabindex="0" role="region" aria-label="Weekly counts" aria-describedby="table-guide"><table><caption>Earlier weeks 1–2, quiet candidate weeks 3–4, latest week 5</caption>'
             '<thead><tr><th scope="col">Title</th>'+''.join(f'<th scope="col">W{i}</th>' for i in range(1,6))+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>'
