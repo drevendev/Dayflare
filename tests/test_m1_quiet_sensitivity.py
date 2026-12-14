@@ -321,6 +321,21 @@ class QuietSensitivityTests(unittest.TestCase):
             self.assertEqual(exc.exception.code, 2)
 
 
+    def test_quiet_failures_empty_and_strict_boundary(self):
+        key = "detail-en-wikipedia-123"
+        rows = [{"id": key, "title": "Synthetic <title>", "weeks": [100]*5}]
+        html, ids = quiet.render_quiet_failures(rows)
+        self.assertEqual(ids, set())
+        self.assertIn("No profile passed the quiet gate", html)
+        self.assertNotIn("<li>", html)
+        rows[0]["weeks"] = [100, 100, 25, 25, 25]
+        html, ids = quiet.render_quiet_failures(rows)
+        self.assertEqual(ids, {key})
+        self.assertEqual(html.count("<li>"), 12)
+        self.assertEqual(html.count("Strict increase: 0 requests"), 12)
+        self.assertIn("Synthetic &lt;title&gt;", html)
+        self.assertNotIn("Synthetic <title>", html)
+
     def test_dec08_quiet_panel_exact_scope_and_artifact_source(self):
         # Observed weekly totals for RU Cinema, with synthetic daily distribution
         # and synthetic remaining histories. This is not a new provider receipt.
@@ -349,6 +364,13 @@ class QuietSensitivityTests(unittest.TestCase):
             self.assertEqual(html, quiet.render(report))
             self.assertIn("0 of 30 selected title histories matched", html)
             self.assertIn("Activity 12/12 · Quiet 4/12 · Match 0/12", html)
+            self.assertIn("Quiet weeks without recovery", html)
+            self.assertIn("1 title histories · 4 title/profile scenarios", html)
+            self.assertEqual(html.count('href="#quiet-'+cinema+'"'), 4)
+            self.assertEqual(html.count('id="quiet-'+cinema+'"'), 1)
+            self.assertEqual(html.count("Recovery floor: -371/8 requests"), 2)
+            self.assertEqual(html.count("Recovery floor: -831/2 requests"), 2)
+            self.assertNotIn("Strict increase:", html)
             self.assertIn('href="'+source.DEC08_SOURCE+'"', html)
             self.assertIn("Extract historical/index.html", html)
             self.assertNotIn(source.DEC08_SOURCE+"#", html)
