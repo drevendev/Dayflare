@@ -253,13 +253,53 @@ def render_weekday_explained_csv(raw, panel):
 
 def render_weekday_switch_html(csv_text, titles):
     """Present only changed decisions from the validated weekday CSV."""
-    rows = list(csv.DictReader(StringIO(csv_text)))
-    if not rows:
-        raise ValueError("empty weekday decision report")
+    from .m1_weekday_sensitivity import DEC08_IDS, WEEKDAYS
+
+    reader = csv.DictReader(StringIO(csv_text))
+    metadata = ("method", "profile_method", "source", "source_html_sha256",
+                "observation_start", "observation_end")
+    identity = ("local_title_id", "full_week_floor", "quiet_max_fraction",
+                "recovery_min_fraction")
+    fields = (*metadata, *identity, "omitted_utc_weekday", "days_per_week",
+              "matched", "full_week_matched", "match_changed",
+              "effective_floor_requests", *(f"week{i}" for i in range(1, 6)),
+              "earlier_activity_margin_requests", "quiet_ceiling_margin_requests",
+              "strict_increase_margin_requests", "recovery_floor_margin_requests")
+    if (not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames)
+            or not set(fields) <= set(reader.fieldnames)):
+        raise ValueError("invalid weekday decision report columns")
+    rows = list(reader)
+    if not rows or set(titles) != set(DEC08_IDS):
+        raise ValueError("incomplete weekday decision report")
     def key(row):
-        return tuple(row[k] for k in ("local_title_id", "full_week_floor",
-                                      "quiet_max_fraction", "recovery_min_fraction"))
+        return tuple(row[k] for k in identity)
+    expected = {(title, str(floor), str(Fraction(q, 4)), str(Fraction(r, 4)), day)
+                for title in titles for floor, q, r in PROFILES
+                for day in ("none", *WEEKDAYS)}
+    actual = set()
+    first_metadata = tuple(rows[0][field] for field in metadata)
+    for row in rows:
+        if None in row or any(row[field] is None or row[field] == "" for field in fields):
+            raise ValueError("invalid weekday decision report row")
+        if tuple(row[field] for field in metadata) != first_metadata:
+            raise ValueError("inconsistent weekday decision report metadata")
+        day = row["omitted_utc_weekday"]
+        scenario = (*key(row), day)
+        if scenario not in expected or scenario in actual:
+            raise ValueError("unexpected or duplicate weekday decision scenario")
+        actual.add(scenario)
+        if (row["days_per_week"] != ("7" if day == "none" else "6")
+                or any(row[field] not in ("0", "1")
+                       for field in ("matched", "full_week_matched", "match_changed"))):
+            raise ValueError("invalid weekday decision flags or duration")
+    if actual != expected:
+        raise ValueError("incomplete weekday decision report")
     baseline = {key(row): row for row in rows if row["omitted_utc_weekday"] == "none"}
+    for row in rows:
+        full = baseline[key(row)]["matched"]
+        if (row["full_week_matched"] != full
+                or row["match_changed"] != str(int(row["matched"] != full))):
+            raise ValueError("inconsistent weekday decision flags")
     changed = [row for row in rows if row["match_changed"] == "1"]
     def e(value):
         return escape(str(value), quote=True)
