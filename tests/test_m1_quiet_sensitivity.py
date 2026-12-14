@@ -444,6 +444,27 @@ class QuietSensitivityTests(unittest.TestCase):
                 self.assertEqual(stdout.getvalue(), output)
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 quiet.render_weekday_explained_csv(raw + b"\n", "dec08")
+            titles = {r["id"]: r["title"] for r in quiet.build(raw, "dec08")["rows"]}
+            html = quiet.render_weekday_switch_html(output, titles)
+            self.assertEqual(html, quiet.render_weekday_switch_html(output, titles))
+            self.assertIn("4 changed scenarios across 1 of 30 title histories", html)
+            self.assertIn("2,880 scenarios evaluated", html)
+            self.assertEqual(html.count("<section>"), 4)
+            self.assertEqual(html.count("<caption>Exact signed margins (requests)</caption>"), 4)
+            self.assertIn("942 / 1282 / 791 / 819 / 920", html)
+            self.assertIn("<td>86</td>", html)
+            self.assertIn("not observed returns", html)
+            self.assertIn("not a Pages publication", html)
+            self.assertIn('lang="ru"', html)
+            self.assertNotIn("<script", html)
+            with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec08", "--weekday-html"]), \
+                 patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                 patch("sys.stdout", StringIO()) as stdout:
+                quiet.main()
+                self.assertEqual(stdout.getvalue(), html + "\n")
+            no_switch = "\n".join(line for line in output.splitlines()
+                                    if line.startswith("method,") or ",none,7," in line) + "\n"
+            self.assertIn("No decision changed", quiet.render_weekday_switch_html(no_switch, titles))
             with self.assertRaisesRegex(ValueError, "requires the dec08 panel"):
                 quiet.render_weekday_explained_csv(raw, "dec03")
         bad = raw.replace(b'id="day-detail-ru-wikipedia-1200-2026-11-04"',

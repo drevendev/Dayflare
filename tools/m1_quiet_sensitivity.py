@@ -251,6 +251,60 @@ def render_weekday_explained_csv(raw, panel):
     return output.getvalue()
 
 
+def render_weekday_switch_html(csv_text, titles):
+    """Present only changed decisions from the validated weekday CSV."""
+    rows = list(csv.DictReader(StringIO(csv_text)))
+    if not rows:
+        raise ValueError("empty weekday decision report")
+    def key(row):
+        return tuple(row[k] for k in ("local_title_id", "full_week_floor",
+                                      "quiet_max_fraction", "recovery_min_fraction"))
+    baseline = {key(row): row for row in rows if row["omitted_utc_weekday"] == "none"}
+    changed = [row for row in rows if row["match_changed"] == "1"]
+    def e(value):
+        return escape(str(value), quote=True)
+    def decision(row):
+        return "Matches hypothetical profile" if row["matched"] == "1" else "Does not match"
+    def counts(row):
+        return " / ".join(e(row[f"week{i}"]) for i in range(1, 6))
+    cards = []
+    for row in changed:
+        original = baseline[key(row)]
+        title_id = row["local_title_id"]
+        lang = title_id.split("-")[1]
+        margins = "".join(f'<tr><th scope="row">{label}</th><td>{e(original[field])}</td><td>{e(row[field])}</td></tr>'
+                          for label, field in (("Earlier activity", "earlier_activity_margin_requests"),
+                                               ("Quiet ceiling", "quiet_ceiling_margin_requests"),
+                                               ("Strict increase", "strict_increase_margin_requests"),
+                                               ("Recovery floor", "recovery_floor_margin_requests")))
+        cards.append(f'<section><h2><span lang="{e(lang)}">{e(titles[title_id])}</span> · {e(lang.upper())} · omit {e(row["omitted_utc_weekday"])}</h2>'
+                     f'<p>Full-week floor {e(row["full_week_floor"])}; six-day floor {e(row["effective_floor_requests"])}; '
+                     f'quiet {e(row["quiet_max_fraction"])}; recovery {e(row["recovery_min_fraction"])}.</p>'
+                     f'<p><strong>Full weeks:</strong> {decision(original)}<br>W1–W5: {counts(original)}</p>'
+                     f'<p><strong>Matched six-day weeks:</strong> {decision(row)}<br>W1–W5: {counts(row)}</p>'
+                     '<table><caption>Exact signed margins (requests)</caption><thead><tr><th scope="col">Constraint</th>'
+                     '<th scope="col">7 days</th><th scope="col">6 days</th></tr></thead><tbody>'+margins+'</tbody></table>'
+                     f'<p>Local identity: <code>{e(title_id)}</code></p></section>')
+    first = rows[0]
+    return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Dayflare · Quiet decision switches</title><style>body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
+            'main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}'
+            'table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.3rem;border-bottom:1px solid #bbcbd9;overflow-wrap:anywhere}'
+            'code{overflow-wrap:anywhere}a{color:#164c85}:focus-visible{outline:3px solid #164c85;outline-offset:2px}</style><main>'
+            '<h1>Does omitting a weekday change the quiet/recovery decision?</h1>'
+            f'<p>{e(first["observation_start"])} – {e(first["observation_end"])} UTC · historical, not live.</p>'
+            f'<p><strong>{len(changed)} changed scenarios across {len({r["local_title_id"] for r in changed})} of {len(titles)} title histories.</strong> '
+            f'{len(rows):,} scenarios evaluated; only changes shown below.</p>'
+            '<p>Each six-day scenario omits the same UTC weekday from all five weeks and scales the activity floor by 6/7. '
+            'Negative margins fail; strict increase also fails at zero. Compare like-duration weeks, not raw seven-day versus six-day counts. '
+            'These hypothetical switches are not observed returns, probabilities, lifecycle labels or unique readers.</p>'
+            + (''.join(cards) if cards else '<p>No decision changed in any matched weekday omission.</p>')
+            + f'<p><a href="{e(first["source"])}">Retained source archive</a> (sign-in may be required). '
+            'Extract historical/index.html. This local diagnostic is not a Pages publication. '
+            'Use --weekday-explained-csv for all scenarios.</p>'
+            f'<p>Source HTML SHA-256: <code>{e(first["source_html_sha256"])}</code></p></main></html>')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
@@ -260,17 +314,22 @@ def main():
                                help="export exact per-title decision margins for all experimental profiles")
     output_format.add_argument("--weekday-explained-csv", action="store_true",
                                help="export Dec 8 full-week and matched six-day quiet/recovery decisions")
+    output_format.add_argument("--weekday-html", action="store_true",
+                               help="show Dec 8 changed quiet/recovery decisions in standalone HTML")
     parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche", "dec08"), default="dec1-signal")
     args = parser.parse_args()
     try:
         raw = args.reader.read_bytes()
-        if args.weekday_explained_csv:
+        if args.weekday_explained_csv or args.weekday_html:
             output = render_weekday_explained_csv(raw, args.panel)
+            if args.weekday_html:
+                titles = {row["id"]: row["title"] for row in build(raw, args.panel)["rows"]}
+                output = render_weekday_switch_html(output, titles) + "\n"
         else:
             report = build(raw, args.panel)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"QUIET_DIAGNOSTIC_REJECTED: {exc}\n")
-    if args.weekday_explained_csv:
+    if args.weekday_explained_csv or args.weekday_html:
         pass  # fully rendered and validated above before any stdout write
     elif args.explained_csv:
         output = render_explained_csv(report)
