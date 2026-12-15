@@ -81,6 +81,8 @@ to at least one matched weekday omission; five against the prior-four-week media
 and seven against the preceding week, with two in both sets. These are local
 historical diagnostics, not a public Pages release.
 
+**Inspect hypothetical quiet/recovery decisions:** [generate the four-switch HTML and 2,880-scenario CSV](docs/M1_BASELINE_SENSITIVITY.md#does-the-quietrecovery-decision-survive-a-matched-weekday-omission) from the same accepted Dec 8 reader. No full-week profile matches; only RU Cinema changes its decision under matched Monday or Tuesday omissions. This is a local sensitivity diagnostic, not observed recovery or a public Pages route.
+
 ## Try the expanded atlas — 30 measured histories (21 Nov 2026)
 
 **[Download the complete 30-title HTML atlas](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-30-2026-11-21.html)** (453 KiB; no sign-in or build required) · [Browse the dated file in Git](downloads/dayflare-30-2026-11-21.html) · [Browser acceptance and screenshots evidence](https://github.com/drevendev/Dayflare/pull/342#issuecomment-7161046053) · [Previously accepted 20-title offline release](#try-the-measured-atlas--no-pages-account-required)

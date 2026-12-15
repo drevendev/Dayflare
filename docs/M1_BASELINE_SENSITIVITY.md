@@ -282,10 +282,13 @@ published bytes stay unchanged. D02 remains partial.
 
 ### Does the quiet/recovery decision survive a matched weekday omission?
 
-Use the same pinned Dec 8 reader, Python 3.12+ and a new filename:
+Use the same pinned Dec 8 reader and Python 3.12+. From the [accepted mobile-table revision](https://github.com/drevendev/Dayflare/tree/f745dcba052b59e1e9b96f9a1af7ec77525ce4b3), set the reader to the extracted or rebuilt HTML path and choose new output filenames. Verify the input before generating both reports:
 
 ```sh
-python -m tools.m1_quiet_sensitivity historical/index.html --panel dec08 --weekday-explained-csv > dec08-quiet-weekday.csv
+reader=historical/index.html
+printf '%s  %s\n' 48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0 "$reader" | sha256sum --check &&
+python -m tools.m1_quiet_sensitivity "$reader" --panel dec08 --weekday-explained-csv > dec08-quiet-weekday.csv &&
+python -m tools.m1_quiet_sensitivity "$reader" --panel dec08 --weekday-html > dec08-quiet-switches.html
 ```
 
 This separate CSV has 2,880 scenarios (30 histories × 12 profiles × eight
@@ -299,20 +302,24 @@ On the exact accepted Dec 8 reader, RU Cinema (Кинематограф) alone c
 its decision: omitting Monday or Tuesday makes two profiles match (quiet and
 recovery fractions both 3/4, floors 20 or 100). All full-week decisions remain
 non-matches. Monday's six-day totals are 942, 1,282, 791, 819, 920; the
-recovery margin is +86 requests. Tuesday also changes the decision. These
+recovery margin is +86 requests. Tuesday's recovery margin is +41 requests.
+Both are hypothetical six-day variants, not changes to the observed full week. These
 four switches are sensitivity to a hypothetical omission, not observed
 returns, probabilities, confidence intervals, evidence of causation or a
 validated lifecycle label. The source remains an unpublished dated artifact;
 no additional provider requests or public diagnostic are implied.
 
-For a compact no-JavaScript reader of the changed decisions (not all 2,880
-rows), use the same verified source:
+The [15 December independent replay](https://github.com/drevendev/Dayflare/issues/14#issuecomment-7723247578) reproduced the CSV and the current renderer slice twice, not the full integrated CLI. The reference outputs were 1,067,088-byte CSV and 5,363-byte HTML. Compare your generated files with those reference digests before using them:
 
 ```sh
-python -m tools.m1_quiet_sensitivity historical/index.html --panel dec08 --weekday-html > dec08-quiet-switches.html
+printf '%s  %s\n' \
+  c76d90e51d1b832418b64843214a5116dd9c8c2a6301d478a3b952eb5dcf7481 dec08-quiet-weekday.csv \
+  af27f9d2aef38b9456b9493b7ce84ab83d3e02d86b511d428104a866537660f5 dec08-quiet-switches.html | sha256sum --check
 ```
 
-Open the HTML locally. Each changed scenario shows the edition-qualified
+A mismatch is not accepted reproduction. The [real-reader QA receipt](https://github.com/drevendev/Dayflare/issues/14#issuecomment-7724515695) records static table/data checks and a local browser-policy denial; real Dec 8 visual acceptance remains NOT_RUN (VISUAL_NOT_VERIFIED). The synthetic browser tests in #492 are not that real-reader acceptance.
+
+Open the verified HTML locally. Each changed scenario shows the edition-qualified
 title, actual omitted weekday, original and scaled activity floors, both
 decisions, all five counts in each variant and all four exact signed margins.
 A zero-switch panel explicitly says no decision changed. The CSV remains the
