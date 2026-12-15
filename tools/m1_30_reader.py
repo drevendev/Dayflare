@@ -15,18 +15,28 @@ from datetime import date, timedelta
 from html import escape
 import json
 from pathlib import Path
-from statistics import median
 
 
 def e(value: object) -> str:
     return escape(str(value), quote=True)
 
 
-def metrics(row: dict) -> tuple[int, float, float]:
+def _weekly_half_units(row: dict) -> tuple[int, int, int]:
     values = [point['views'] for point in row['daily']]
-    reference = median(sum(values[i:i + 7]) for i in (0, 7, 14, 21))
+    prior = sorted(sum(values[i:i + 7]) for i in (0, 7, 14, 21))
+    baseline_twice = prior[1] + prior[2]
     latest = sum(values[28:35])
-    return latest, latest - reference, reference
+    return latest, 2 * latest - baseline_twice, baseline_twice
+
+
+def metrics(row: dict) -> tuple[int, float, float]:
+    latest, change_twice, baseline_twice = _weekly_half_units(row)
+    delta, reference = change_twice / 2, baseline_twice / 2
+    # The interactive reader uses binary64 numbers. Never display a rounded
+    # half-unit as an exact count; the integer-only CSV remains available.
+    if delta * 2 != change_twice or reference * 2 != baseline_twice:
+        raise ValueError('inexact weekly reader median or difference')
+    return latest, delta, reference
 
 
 def largest_daily_rise(daily: list[dict]) -> tuple[int, int | None]:
@@ -252,11 +262,13 @@ def cohort_daily_csv(rows: list[dict], dataset: str, method: str) -> str:
 
     Reuse the cohort's stricter identity, complete-window, provenance and
     safe-integer gate; do not silently turn invalid/missing days into zeros.
-    Order follows the initial visible cards, not an all-Wikipedia ranking.
+    Order uses exact half-unit magnitude, matching the initial visible cards
+    for renderable inputs. This export does not require binary64 medians or
+    differences to be representable, and is not an all-Wikipedia ranking.
     """
     cohort_weekly_csv(rows, dataset, method)
     ranked = sorted(rows, key=lambda row: (
-        -abs(metrics(row)[1]), row['project'], row['page_id']))
+        -abs(_weekly_half_units(row)[1]), row['project'], row['page_id']))
     output = StringIO(newline='')
     writer = csv.writer(output, lineterminator=chr(13) + chr(10))
     writer.writerow((
