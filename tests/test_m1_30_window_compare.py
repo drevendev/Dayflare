@@ -95,3 +95,108 @@ class WindowSourceIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'SHA-256'):
                 export(source, source, out, pin, '0'*64)
             self.assertFalse(out.exists())
+
+
+    def test_two_distinct_verified_zip_windows_cli_and_no_replace(self):
+        """Simulated transport only: exercise the positive CLI, not upstream origin."""
+        from datetime import datetime, timezone
+        from pathlib import Path
+        import subprocess
+        import sys
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile, ZIP_DEFLATED
+        from tools.rolling_pageview_source import FetchResult, build, canonical, endpoint, sha
+        from tools.m1_30_source_capsule import digest
+
+        origin = date(2026, 10, 18)
+        pages = [dict(project='en.wikipedia' if n % 2 else 'ru.wikipedia',
+                      page_id=n, title=f'Synthetic_{n}', subject='science')
+                 for n in range(1, 31)]
+        seed = dict(schema_version='dayflare.rolling-pageview-seeds.v1',
+                    selected_at='2026-10-17', method_version='test.v1',
+                    provider_lag_days=2, pages=pages)
+
+        def count(n, i):
+            if n != 1:
+                return 50 + n
+            if 28 <= i <= 34:
+                return 200
+            if i >= 45:
+                return 10
+            return 100
+
+        def archive(path, offset):
+            start = origin + timedelta(days=offset)
+            end = start + timedelta(days=34)
+            now = datetime.combine(end + timedelta(days=3), datetime.min.time(),
+                                   tzinfo=timezone.utc)
+            responses = {}
+            for page in pages:
+                raw = canonical({'items': [
+                    dict(project=page['project'], article=page['title'],
+                         access='all-access', agent='user', granularity='daily',
+                         timestamp=(start + timedelta(days=i)).strftime('%Y%m%d00'),
+                         views=count(page['page_id'], offset + i))
+                    for i in range(35)]})
+                responses[endpoint(page['project'], page['title'], start, end)] = (
+                    FetchResult(200, raw, len(raw), sha(raw), 'identity'))
+
+            # As in the rolling-source positive staging tests, simulate the
+            # non-injected receipt path in temporary fixtures only. The results
+            # are fictional and must never be treated as acquisition evidence.
+            candidate, receipt, bodies = build(
+                seed, fetch=responses.__getitem__, now=lambda: now,
+                sleep=lambda _: None, injected=False)
+            with ZipFile(path, 'w', ZIP_DEFLATED) as z:
+                for name, value in (
+                    ('candidate.json', canonical(candidate)),
+                    ('seeds.json', canonical(seed)),
+                    ('source-receipt.json', canonical(receipt)),
+                    *((f'raw/{name}', value) for name, value in bodies.items()),
+                ):
+                    z.writestr('m1-30-source/' + name, value)
+            return digest(path.read_bytes())
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            earlier, later = root / 'synthetic-a.zip', root / 'synthetic-b.zip'
+            ap, bp = archive(earlier, 0), archive(later, 17)
+            out, again = root / 'comparison.csv', root / 'again.csv'
+
+            def cli(destination):
+                return subprocess.run(
+                    [sys.executable, '-m', 'tools.m1_30_window_compare',
+                     str(earlier), str(later), str(destination),
+                     '--earlier-sha256', ap, '--later-sha256', bp],
+                    cwd=Path(__file__).resolve().parents[1],
+                    capture_output=True, timeout=30)
+
+            for destination in (out, again):
+                result = cli(destination)
+                self.assertEqual(result.returncode, 0, result.stderr.decode())
+            first = out.read_bytes()
+            self.assertEqual(first, again.read_bytes())
+            rows = list(csv.DictReader(StringIO(first.decode('utf-8'), newline='')))
+            self.assertEqual(len(rows), 30)
+            self.assertTrue(all(len(row) == 31 for row in rows))
+            self.assertEqual({row['overlap_days'] for row in rows}, {'18'})
+            self.assertEqual({row['overlap_start'] for row in rows}, {'2026-11-04'})
+            self.assertEqual({row['overlap_end'] for row in rows}, {'2026-11-21'})
+            self.assertEqual(sum(int(row['median_sign_changed']) for row in rows), 1)
+            self.assertEqual(sum(int(row['previous_week_sign_changed']) for row in rows), 1)
+            focus = next(row for row in rows if row['project_page_id'] == 'en.wikipedia:1')
+            self.assertEqual(focus['overlap_requests'], '2500')
+            self.assertEqual((focus['earlier_last_week'], focus['later_last_week']), ('1400', '70'))
+            self.assertEqual((focus['earlier_median_delta'], focus['later_median_delta']), ('700', '-780'))
+            self.assertEqual((focus['earlier_previous_week_delta'],
+                              focus['later_previous_week_delta']), ('700', '-630'))
+            self.assertEqual((focus['median_sign_changed'], focus['previous_week_sign_changed']),
+                             ('1', '1'))
+            self.assertEqual((focus['earlier_original_sha256'], focus['later_original_sha256']),
+                             (ap, bp))
+            refused = cli(out)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(b'FileExistsError', refused.stderr)
+            self.assertEqual(out.read_bytes(), first)
+            self.assertEqual((digest(earlier.read_bytes()), digest(later.read_bytes())), (ap, bp))
+            self.assertEqual(set(root.iterdir()), {earlier, later, out, again})
