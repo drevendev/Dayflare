@@ -88,3 +88,37 @@ metadata. The export validates all retained source bodies before producing
 output; it does not build HTML, contact Wikimedia, overwrite an existing
 destination, or establish independent upstream authentication or publication.
 Omitting `--daily` preserves the existing weekly CSV schema and behavior.
+
+### Compare two overlapping dated 30-title source windows
+
+Given both independently pinned original Actions source ZIPs, produce a new
+30-row, 31-column comparison CSV without rebuilding either HTML:
+
+```sh
+python -m tools.m1_30_window_compare original-nov21.zip original-dec08.zip window-comparison.csv \
+  --earlier-sha256 1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305 \
+  --later-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
+```
+
+The [Nov 21 original](https://github.com/drevendev/Dayflare/actions/runs/45424475639/artifacts/14935003422)
+and [Dec 8 original](https://github.com/drevendev/Dayflare/actions/runs/48887800173/artifacts/16575152557)
+are temporary Actions artifacts requiring sign-in (expire 24 December 2026 15:25 UTC
+and 10 January 2027 22:22 UTC respectively); use separately retained originals
+if expired. The independent [15 December reconciliation](https://github.com/drevendev/Dayflare/issues/12#issuecomment-7738019578)
+found 540 identical common title/date observations (18 per title), 14 changes of
+median-delta sign and 13 changes of previous-week-delta sign. This command adopts
+the same contract with the existing canonical body verifier, not the independent script.
+
+Both inputs must contain the same 30 local IDs, titles, subjects, filters, method
+and provider lag, each with a complete 35-day UTC window. The earlier window
+must end before the later one and overlap; every common day must agree exactly.
+A difference, missing/extra identity, incompatible metadata or wrong ZIP pin
+rejects the entire comparison before output. The CSV retains both original and
+candidate pins, both dataset IDs and dates, exact overlap totals, the two separate
+final-week counts and signed changes, and sign-change flags (including zero ties).
+The destination must be new and support the existing atomic no-replace writer.
+
+These are two dated selected cohorts, not independent samples or a stitched page
+history. Overlap agreement does not authenticate Wikimedia transport, historical
+page-ID continuity, lifecycle classifications, seasonality or causal explanations.
+No new provider request, public deployment or change to existing exports is implied.

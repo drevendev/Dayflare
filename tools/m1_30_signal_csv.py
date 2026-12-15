@@ -92,7 +92,7 @@ def _write_new_csv(destination: Path, result: bytes) -> None:
             temp.unlink(missing_ok=True)
 
 
-def _export_members(members, destination, *, daily=False):
+def _load_verified_members(members):
     from .rolling_pageview_source import verify_bundle
     from .rolling_window_gate import stamp
     candidate = json.loads(members['candidate.json'])
@@ -105,7 +105,13 @@ def _export_members(members, destination, *, daily=False):
         proof = verify_bundle(root, now=stamp(receipt['retrieved_at']))
         if proof['series'] != 30 or proof['observations'] != 1050:
             raise ValueError('expected 30 complete histories')
-        result = (render_daily_csv if daily else render_csv)(candidate, receipt)
+    _require_real_receipt(receipt)
+    return candidate, receipt
+
+
+def _export_members(members, destination, *, daily=False):
+    candidate, receipt = _load_verified_members(members)
+    result = (render_daily_csv if daily else render_csv)(candidate, receipt)
     _write_new_csv(destination, result)
     return result
 
