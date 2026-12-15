@@ -122,3 +122,22 @@ These are two dated selected cohorts, not independent samples or a stitched page
 history. Overlap agreement does not authenticate Wikimedia transport, historical
 page-ID continuity, lifecycle classifications, seasonality or causal explanations.
 No new provider request, public deployment or change to existing exports is implied.
+
+#### Explore the comparison in an offline reader
+
+Use the same two verified ZIPs and pins with a new `.html` destination and
+`--html` (instead of the default CSV):
+
+```sh
+python -m tools.m1_30_window_compare original-nov21.zip original-dec08.zip window-comparison.html \
+  --earlier-sha256 1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305 \
+  --later-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3 --html
+```
+
+Open the resulting file locally. The no-JavaScript reader groups the 30 histories
+by whether both, only one, or neither signed direction changed (including zero
+transitions), with exact final-week counts and signed changes side by side,
+window dates, shared-day totals, source pins and the SHA-256 of the corresponding
+comparison CSV. The existing default CSV command remains unchanged. This is a
+local historical comparison, not a published atlas, new acquisition or lifecycle
+classification. An existing output is never replaced.
