@@ -68,7 +68,8 @@ def main():
             browser = pw.chromium.launch()
             for case, (expected, digest, csv_digest) in cases.items():
                 for width in (320, 390, 1280):
-                    context = browser.new_context(viewport={"width": width, "height": 844},
+                    height = 700 if width == 320 else 844
+                    context = browser.new_context(viewport={"width": width, "height": height},
                                                   java_script_enabled=False, reduced_motion="reduce")
                     foreign = []
                     def local_only(route):
@@ -114,6 +115,10 @@ def main():
                             values = card.locator("tbody td").all_text_contents()
                             assert values == [row[f"{side}_{field}"] for field in FIELDS for side in ("earlier", "later")]
                     geometry()
+                    first_action = page.locator("nav a").first
+                    assert first_action.evaluate("(e) => {const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight && r.height>=44;}"), "first discovery action must fit in the initial viewport"
+                    if width == 1280:
+                        assert page.locator("nav a").evaluate_all("(els) => els.length===4 && els.every(e=>Math.abs(e.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<=1)")
                     shot("overview")
                     for i, key in enumerate(GROUPS):
                         # Start from a fresh document for deterministic native Tab order.
@@ -141,7 +146,7 @@ def main():
         server.server_close()
         thread.join(timeout=5)
     receipt = {"scope": "synthetic renderer and visitor regression only; not real archive or publication acceptance",
-               "viewports": [320, 390, 1280], "javascript": False,
+               "viewports": [320, 390, 1280], "viewport_heights": [700, 844, 844], "javascript": False,
                "cases": {k: {"html_sha256": v[1], "csv_sha256": v[2],
                              "groups": {g: len(rows) for g, rows in v[0].items()}}
                          for k, v in cases.items()},
