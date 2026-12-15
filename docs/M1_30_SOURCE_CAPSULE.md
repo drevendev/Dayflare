@@ -100,9 +100,10 @@ python -m tools.m1_30_window_compare original-nov21.zip original-dec08.zip windo
   --later-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
 ```
 
-The [Nov 21 original](https://github.com/drevendev/Dayflare/actions/artifacts/14935003422)
+The [Nov 21 original](https://github.com/drevendev/Dayflare/actions/runs/45424475639/artifacts/14935003422)
 and [Dec 8 original](https://github.com/drevendev/Dayflare/actions/runs/48887800173/artifacts/16575152557)
-are temporary Actions artifacts requiring sign-in; use separately retained originals
+are temporary Actions artifacts requiring sign-in (expire 24 December 2026 15:25 UTC
+and 10 January 2027 22:22 UTC respectively); use separately retained originals
 if expired. The independent [15 December reconciliation](https://github.com/drevendev/Dayflare/issues/12#issuecomment-7738019578)
 found 540 identical common title/date observations (18 per title), 14 changes of
 median-delta sign and 13 changes of previous-week-delta sign. This command adopts
