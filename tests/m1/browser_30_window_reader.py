@@ -80,8 +80,13 @@ def main():
                     context.route("**/*", local_only)
                     page = context.new_page()
                     page.set_default_timeout(10000)
-                    url = f"{origin}/{case}.html"
+                    url = ""
+                    load_count = 0
                     def load():
+                        nonlocal url, load_count
+                        load_count += 1
+                        # Distinct query forces a document navigation after a fragment jump.
+                        url = f"{origin}/{case}.html?visit={load_count}"
                         response = page.goto(url, wait_until="load")
                         assert response.status == 200 and sha256(response.body()).hexdigest() == digest
                     def shot(label):
