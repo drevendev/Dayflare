@@ -225,6 +225,132 @@ def verify_positive_links(browser, origin, width, digest, screenshots):
         context.close()
 
 
+
+def synthetic_switch_fixture(changed):
+    """Entirely fictional counts; reuse the real Dec 8 reader and scenario code."""
+    from datetime import timedelta
+    from unittest.mock import patch
+    sys.path.insert(0, str(ROOT))
+    from tools import m1_quiet_sensitivity as quiet
+    from tools import m1_weekday_sensitivity as source
+
+    target = "detail-ru-wikipedia-1200"
+    early = [15]*5 + [30, 30]
+    quiet_week = [10]*7
+    latest = [18]*5 + [1, 1]
+    varied = early + early + quiet_week + quiet_week + latest
+    chunks = []
+    for key in sorted(source.DEC08_IDS):
+        chunks.append(f'<h3 id="heading-{key}">Synthetic &amp; title {key}</h3>')
+        counts = varied if changed and key == target else [100]*35
+        for i, count in enumerate(counts):
+            stamp = (source.DEC08_START + timedelta(days=i)).isoformat()
+            chunks.append(f'<tr id="day-{key}-{stamp}"><th scope="row">{stamp}</th><td>{count}</td></tr>')
+    raw = "".join(chunks).encode("utf-8")
+    with patch.object(source, "DEC08_PIN", sha256(raw).hexdigest()), \
+         patch.object(source, "DEC08_SOURCE", "https://example.invalid/synthetic-reader"):
+        table = quiet.render_weekday_explained_csv(raw, "dec08")
+        titles = {r["id"]: r["title"] for r in quiet.build(raw, "dec08")["rows"]}
+        records = list(csv.DictReader(StringIO(table)))
+        assert len(records) == 2880
+        actual = [(r["local_title_id"], r["omitted_utc_weekday"], r["full_week_floor"],
+                   r["quiet_max_fraction"], r["recovery_min_fraction"])
+                  for r in records if r["match_changed"] == "1"]
+        expected = [(target, day, floor, "3/4", "3/4")
+                    for day in ("Monday", "Tuesday") for floor in ("20", "100")] if changed else []
+        assert actual == expected
+        html = quiet.render_weekday_switch_html(table, titles)
+    heading = "<h1>Does omitting a weekday change the quiet/recovery decision?</h1>"
+    assert html.count(heading) == 1
+    return html.replace(heading, "<h1>SYNTHETIC TEST FIXTURE — quiet decision switches</h1>"
+                        "<p>Fictional counts, dates, title identities, source and checksum; not Wikimedia evidence.</p>"
+                        + heading.replace("h1", "h2"), 1).encode("utf-8")
+
+
+def verify_switch_fixture(browser, origin, width, outputs, screenshots, changed):
+    label = "synthetic-switch" if changed else "synthetic-zero-switch"
+    name = label + ".html"
+    context = browser.new_context(viewport={"width": width, "height": 844},
+                                  java_script_enabled=False, reduced_motion="reduce")
+    foreign = []
+    def local_only(route):
+        if route.request.url.startswith(origin + "/"):
+            route.continue_()
+        else:
+            foreign.append(route.request.url)
+            route.abort()
+    context.route("**/*", local_only)
+    try:
+        page = context.new_page()
+        page.set_default_timeout(10000)
+        response = page.goto(origin + "/" + name, wait_until="load")
+        assert response.status == 200 and sha256(response.body()).hexdigest() == outputs[name]
+        assert "SYNTHETIC TEST FIXTURE" in page.locator("h1").inner_text()
+        body = page.locator("main").inner_text()
+        assert "Fictional counts" in body and "2,880 scenarios evaluated" in body
+        assert "not observed returns" in body and "not a Pages publication" in body
+        cards = page.locator("main > section")
+        assert cards.count() == (4 if changed else 0)
+        if changed:
+            assert "4 changed scenarios across 1 of 30 title histories" in body
+            for i, (day, floor) in enumerate((("Monday", 20), ("Monday", 100),
+                                              ("Tuesday", 20), ("Tuesday", 100))):
+                card = cards.nth(i)
+                assert card.locator("h2 span").inner_text() == "Synthetic & title detail-ru-wikipedia-1200"
+                assert card.locator("h2 span").get_attribute("lang") == "ru"
+                assert card.locator("h2").inner_text().endswith("RU · omit " + day)
+                text = card.inner_text()
+                assert "Full weeks: Does not match" in text
+                assert "Matched six-day weeks: Matches hypothetical profile" in text
+                assert "135 / 135 / 70 / 70 / 92" in text and "105 / 105 / 60 / 60 / 91" in text
+                assert f"Full-week floor {floor}; six-day floor {Fraction(floor*6,7)};" in text
+                assert card.locator("caption").inner_text() == "Exact signed margins (requests)"
+                assert card.locator("thead th").all_inner_texts() == ["Constraint", "7 days", "6 days"]
+                assert card.locator("tbody th").all_inner_texts() == [
+                    "Earlier activity", "Quiet ceiling", "Strict increase", "Recovery floor"]
+                assert card.locator("tbody td").all_inner_texts() == [
+                    str(135-floor), str(105-Fraction(floor*6,7)), "125/4", "75/4",
+                    "22", "31", "-37/4", "49/4"]
+        else:
+            assert "0 changed scenarios across 0 of 30 title histories" in body
+            assert "No decision changed in any matched weekday omission." in body
+        assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth
+            && [...document.querySelectorAll('section, table, th, td, code')].every(e => {
+                const r = e.getBoundingClientRect();
+                return r.left >= 0 && r.right <= innerWidth + 1
+                    && e.scrollWidth <= e.clientWidth + 1;
+            })""")
+        if changed:
+            # A table can fit the viewport while its labels break mid-word.
+            broken = page.evaluate(r"""() => [...document.querySelectorAll('table th')].flatMap(cell => {
+                const node = cell.firstChild;
+                if (!node || node.nodeType !== Node.TEXT_NODE) throw Error('unexpected header');
+                return [...node.textContent.matchAll(/\S+/g)].filter(m => {
+                    const range = document.createRange();
+                    range.setStart(node, m.index);
+                    range.setEnd(node, m.index + m[0].length);
+                    return range.getClientRects().length !== 1;
+                }).map(m => m[0]);
+            })""")
+            assert not broken, broken
+        def shot(suffix):
+            path = OUT / f"{width}-{label}-{suffix}.png"
+            page.screenshot(path=str(path))
+            screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
+        shot("overview")
+        if changed:
+            cards.first.scroll_into_view_if_needed()
+            shot("first-card")
+        page.keyboard.press("Tab")
+        focus = page.locator(":focus")
+        assert focus.get_attribute("href") == "https://example.invalid/synthetic-reader"
+        assert focus.evaluate("e => getComputedStyle(e).outlineStyle !== 'none'")
+        shot("source-focus")
+        assert not foreign, foreign
+    finally:
+        context.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -252,6 +378,11 @@ def main():
         assert positive == synthetic_positive_fixture()
         (out / "synthetic-positive.html").write_bytes(positive)
         outputs["synthetic-positive.html"] = sha256(positive).hexdigest()
+        for changed, name in ((True, "synthetic-switch.html"), (False, "synthetic-zero-switch.html")):
+            fixture = synthetic_switch_fixture(changed)
+            assert fixture == synthetic_switch_fixture(changed)
+            (out / name).write_bytes(fixture)
+            outputs[name] = sha256(fixture).hexdigest()
     report = json.loads((out / "quiet.json").read_bytes())
     rows, profiles = verify_json(report, panel)
     verify_explained_csv((out / "quiet-explained.csv").read_bytes(), report)
@@ -348,6 +479,8 @@ def main():
                 context.close()
                 if panel == "dec1-signal":
                     verify_positive_links(browser, origin, width, outputs["synthetic-positive.html"], screenshots)
+                    for changed in (True, False):
+                        verify_switch_fixture(browser, origin, width, outputs, screenshots, changed)
             browser.close()
     finally:
         server.shutdown()
@@ -362,6 +495,9 @@ def main():
         receipt["synthetic_positive"] = {"histories": 3, "matched_histories": 2,
                                          "matched_profiles": 8, "internal_links": 16,
                                          "keyboard_fragment_focus": [320, 390, 1280]}
+        receipt["synthetic_weekday_switch"] = {"histories": 30, "scenarios_per_fixture": 2880,
+                                                "changed_scenarios": 4, "flat_control_changes": 0,
+                                                "widths": [320, 390, 1280], "no_javascript": True}
     else:
         receipt["panel"] = panel
         receipt["observation_window"] = list(dates)

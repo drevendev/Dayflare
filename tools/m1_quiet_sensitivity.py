@@ -330,7 +330,7 @@ def render_weekday_switch_html(csv_text, titles):
             '<title>Dayflare · Quiet decision switches</title><style>body{margin:0;background:#f4f7fa;color:#17283b;font:1rem/1.5 system-ui}'
             'main{max-width:60rem;margin:auto;padding:1rem}section{background:white;border:1px solid #bbcbd9;border-radius:.75rem;padding:1rem;margin:1rem 0}'
             'table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.3rem;border-bottom:1px solid #bbcbd9;overflow-wrap:anywhere}'
-            'code{overflow-wrap:anywhere}a{color:#164c85}:focus-visible{outline:3px solid #164c85;outline-offset:2px}</style><main>'
+            'th:first-child{width:44%}code{overflow-wrap:anywhere}a{color:#164c85}:focus-visible{outline:3px solid #164c85;outline-offset:2px}</style><main>'
             '<h1>Does omitting a weekday change the quiet/recovery decision?</h1>'
             f'<p>{e(first["observation_start"])} – {e(first["observation_end"])} UTC · historical, not live.</p>'
             f'<p><strong>{len(changed)} changed scenarios across {len({r["local_title_id"] for r in changed})} of {len(titles)} title histories.</strong> '
