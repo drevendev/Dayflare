@@ -179,6 +179,40 @@ class ReaderTests(unittest.TestCase):
                 cohort_daily_csv(invalid, self.candidate['dataset_id'],
                                  self.candidate['method_version'])
 
+    def test_half_unit_boundary_preserves_exact_csv_order_and_rejects_rounded_reader(self):
+        # Synthetic boundary counts, not measured pageviews. Both weekly
+        # totals are safe integers, but one median has an unrepresentable .5.
+        clone = json.loads(json.dumps(self.candidate))
+        smaller, larger = sorted(clone['series'],
+                                 key=lambda r: (r['project'], r['page_id']))[:2]
+        n = 2**52
+
+        def assign(row, weeks):
+            for i, point in enumerate(row['daily']):
+                point['views'] = weeks[i // 7] if i % 7 == 0 else 0
+
+        assign(smaller, [n, n, n, n, 0])
+        assign(larger, [n, n, n + 1, n + 1, 0])
+        args = (clone['series'], clone['dataset_id'], clone['method_version'])
+        expected = [f"{r['project']}:{r['page_id']}" for r in (larger, smaller)]
+        daily = list(csv.DictReader(StringIO(unquote(cohort_daily_csv(*args).split(',', 1)[1]))))
+        weekly = list(csv.DictReader(StringIO(unquote(cohort_weekly_csv(*args).split(',', 1)[1]))))
+        self.assertEqual(len(daily), 1050)
+        self.assertEqual([daily[i]['project_page_id'] for i in (0, 35)], expected)
+        self.assertEqual([r['project_page_id'] for r in weekly[:2]], expected)
+        self.assertEqual(weekly[0]['final_week_minus_median_requests'], f'-{n}.5')
+        self.assertEqual(metrics(smaller), (0, -n, n))
+        with self.assertRaisesRegex(ValueError, 'inexact weekly reader median or difference'):
+            metrics(larger)
+        with self.assertRaisesRegex(ValueError, 'inexact weekly reader median or difference'):
+            render(clone)
+        # Exact .5 baseline, but the latest-minus-median half-unit rounds.
+        assign(larger, [0, 0, 1, 1, 2**53 - 1])
+        with self.assertRaisesRegex(ValueError, 'inexact weekly reader median or difference'):
+            metrics(larger)
+        self.assertEqual(len(list(csv.DictReader(StringIO(
+            unquote(cohort_daily_csv(*args).split(',', 1)[1]))))), 1050)
+
     def test_static_cohort_weekly_csv_exact_values_without_javascript(self):
         """Source-pinned 30-title weekly overview is independently usable as CSV."""
         rendered = render(self.candidate).decode('utf-8')
