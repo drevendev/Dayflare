@@ -320,6 +320,19 @@ def verify_switch_fixture(browser, origin, width, outputs, screenshots, changed)
                 return r.left >= 0 && r.right <= innerWidth + 1
                     && e.scrollWidth <= e.clientWidth + 1;
             })""")
+        if changed:
+            # A table can fit the viewport while its labels break mid-word.
+            broken = page.evaluate(r"""() => [...document.querySelectorAll('table th')].flatMap(cell => {
+                const node = cell.firstChild;
+                if (!node || node.nodeType !== Node.TEXT_NODE) throw Error('unexpected header');
+                return [...node.textContent.matchAll(/\S+/g)].filter(m => {
+                    const range = document.createRange();
+                    range.setStart(node, m.index);
+                    range.setEnd(node, m.index + m[0].length);
+                    return range.getClientRects().length !== 1;
+                }).map(m => m[0]);
+            })""")
+            assert not broken, broken
         def shot(suffix):
             path = OUT / f"{width}-{label}-{suffix}.png"
             page.screenshot(path=str(path))
