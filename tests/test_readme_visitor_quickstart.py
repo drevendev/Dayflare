@@ -384,6 +384,35 @@ class VisitorQuickstartTests(unittest.TestCase):
             self.assertIn(expected, dec08)
         self.assertNotIn(HOSTED, dec08)
 
+    def test_dec08_quiet_switch_quickstart_is_local_pinned_and_discoverable(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        candidate = readme.split("### Newer 30-title historical candidate", 1)[1].split("\n## ", 1)[0]
+        anchor = "does-the-quietrecovery-decision-survive-a-matched-weekday-omission"
+        self.assertIn("docs/M1_BASELINE_SENSITIVITY.md#" + anchor, candidate)
+        self.assertIn("2,880-scenario CSV", candidate)
+        self.assertIn("No full-week profile matches", candidate)
+        self.assertIn("not observed recovery or a public Pages route", candidate)
+        self.assertNotIn(HOSTED, candidate)
+        guide = (ROOT / "docs/M1_BASELINE_SENSITIVITY.md").read_text(encoding="utf-8")
+        heading = "Does the quiet/recovery decision survive a matched weekday omission?"
+        self.assertEqual(re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-"), anchor)
+        section = guide.split("### " + heading, 1)[1]
+        for expected in (
+            "f745dcba052b59e1e9b96f9a1af7ec77525ce4b3",
+            "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0",
+            '--panel dec08 --weekday-explained-csv > dec08-quiet-weekday.csv',
+            '--panel dec08 --weekday-html > dec08-quiet-switches.html',
+            "c76d90e51d1b832418b64843214a5116dd9c8c2a6301d478a3b952eb5dcf7481",
+            "af27f9d2aef38b9456b9493b7ce84ab83d3e02d86b511d428104a866537660f5",
+            "not the full integrated CLI", "VISUAL_NOT_VERIFIED",
+            "issuecomment-7723247578", "issuecomment-7724515695",
+            "+86 requests", "+41 requests",
+        ):
+            self.assertIn(expected, section)
+        self.assertLess(section.index('"$reader" | sha256sum --check'),
+                        section.index("--weekday-explained-csv"))
+        self.assertNotIn(HOSTED, section)
+
     def test_updated_reader_preserves_historical_download_and_exact_bytes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         historical = "downloads/dayflare-19-2026-11-23.html"
