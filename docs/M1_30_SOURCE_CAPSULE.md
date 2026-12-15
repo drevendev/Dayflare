@@ -66,3 +66,25 @@ retained-body agreement before creating the CSV. Use a new filename; the
 existing capsule command and its bytes are unchanged. Only the source members
 are needed for this export: this does not replay the ZIP's browser receipt or
 establish public availability. Keep each dated cohort separate.
+
+### Export exact daily observations without a browser
+
+Use the same verified source ZIP or capsule and a new filename; add `--daily`
+to select all 1,050 daily rows rather than the default weekly signals:
+
+```sh
+python -m tools.m1_30_signal_csv original.zip daily-requests.csv \
+  --original-zip --original-sha256 ORIGINAL_SHA256 --daily
+```
+
+With a capsule use the existing `--capsule-sha256` mode instead of
+`--original-zip`. The output is UTF-8/CRLF with the same five columns and order
+as the reader's full no-JavaScript daily CSV: `utc_date`, `project_page_id`,
+`requests`, `dataset_id`, `method_version`. All 30 histories have 35 complete
+UTC dates. The order follows the reader's absolute median-change ordering
+within the selected cohort, not a population ranking. Retain the source receipt
+alongside the CSV for title, subject, endpoint, access/agent and retrieval
+metadata. The export validates all retained source bodies before producing
+output; it does not build HTML, contact Wikimedia, overwrite an existing
+destination, or establish independent upstream authentication or publication.
+Omitting `--daily` preserves the existing weekly CSV schema and behavior.

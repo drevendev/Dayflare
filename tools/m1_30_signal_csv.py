@@ -1,4 +1,4 @@
-"""Export exact weekly signals from a pinned 30-title source capsule or ZIP, offline."""
+"""Export exact weekly signals or daily observations from a pinned 30-title source, offline."""
 from __future__ import annotations
 
 import argparse
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from urllib.parse import unquote_to_bytes
 
 
 def signals(weekly):
@@ -28,10 +29,14 @@ def half(value):
         ('-' if value < 0 else '') + str(abs(value.numerator) // 2) + '.5')
 
 
-def render_csv(candidate, receipt):
-    """Only call with a source-verified candidate and receipt."""
+def _require_real_receipt(receipt):
     if receipt['provenance_status'] != 'runtime_reported_transport_not_independently_authenticated':
         raise ValueError('real-source receipt required; synthetic input rejected')
+
+
+def render_csv(candidate, receipt):
+    """Only call with a source-verified candidate and receipt."""
+    _require_real_receipt(receipt)
     out = StringIO(newline='')
     writer = csv.writer(out, lineterminator='\r\n')
     writer.writerow(('project_page_id', 'title', 'subject', 'week1', 'week2', 'week3', 'week4', 'week5',
@@ -55,6 +60,19 @@ def render_csv(candidate, receipt):
     return out.getvalue().encode('utf-8')
 
 
+def render_daily_csv(candidate, receipt):
+    """Same exact five-column bytes as the reader's no-JS cohort download."""
+    _require_real_receipt(receipt)
+    from .m1_30_reader import cohort_daily_csv
+
+    payload = cohort_daily_csv(candidate['series'], candidate['dataset_id'],
+                               candidate['method_version'])
+    prefix = 'data:text/csv;charset=utf-8,'
+    if not payload.startswith(prefix):
+        raise ValueError('unexpected daily cohort CSV representation')
+    return unquote_to_bytes(payload[len(prefix):])
+
+
 def _write_new_csv(destination: Path, result: bytes) -> None:
     """Expose only complete bytes, atomically, without replacing an existing path."""
     temp = None
@@ -74,7 +92,7 @@ def _write_new_csv(destination: Path, result: bytes) -> None:
             temp.unlink(missing_ok=True)
 
 
-def _export_members(members, destination):
+def _export_members(members, destination, *, daily=False):
     from .rolling_pageview_source import verify_bundle
     from .rolling_window_gate import stamp
     candidate = json.loads(members['candidate.json'])
@@ -87,22 +105,22 @@ def _export_members(members, destination):
         proof = verify_bundle(root, now=stamp(receipt['retrieved_at']))
         if proof['series'] != 30 or proof['observations'] != 1050:
             raise ValueError('expected 30 complete histories')
-        result = render_csv(candidate, receipt)
+        result = (render_daily_csv if daily else render_csv)(candidate, receipt)
     _write_new_csv(destination, result)
     return result
 
 
-def export(capsule, destination, capsule_pin, original_pin):
+def export(capsule, destination, capsule_pin, original_pin, *, daily=False):
     from .m1_30_source_capsule import unpack
 
-    return _export_members(unpack(capsule, capsule_pin, original_pin), destination)
+    return _export_members(unpack(capsule, capsule_pin, original_pin), destination, daily=daily)
 
 
-def export_original(source, destination, original_pin):
+def export_original(source, destination, original_pin, *, daily=False):
     """Export only source-verified rows; no capsule, HTML or network needed."""
     from .m1_30_source_capsule import extract_source_members
 
-    return _export_members(extract_source_members(source, original_pin), destination)
+    return _export_members(extract_source_members(source, original_pin), destination, daily=daily)
 
 
 def main(argv=None):
@@ -113,11 +131,14 @@ def main(argv=None):
     mode.add_argument('--capsule-sha256', help='verify the retained text capsule')
     mode.add_argument('--original-zip', action='store_true', help='read pinned ZIP directly')
     parser.add_argument('--original-sha256', required=True)
+    parser.add_argument('--daily', action='store_true',
+                        help='export all 1050 exact daily observations instead of weekly signals')
     args = parser.parse_args(argv)
     if args.original_zip:
-        export_original(args.source, args.destination, args.original_sha256)
+        export_original(args.source, args.destination, args.original_sha256, daily=args.daily)
     else:
-        export(args.source, args.destination, args.capsule_sha256, args.original_sha256)
+        export(args.source, args.destination, args.capsule_sha256, args.original_sha256,
+               daily=args.daily)
 
 
 if __name__ == '__main__':

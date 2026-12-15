@@ -9,7 +9,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tools.m1_30_signal_csv import _write_new_csv, export, export_original, main, render_csv, signals
+from tools.m1_30_signal_csv import (
+    _write_new_csv, export, export_original, main, render_csv, render_daily_csv, signals,
+)
 from tools.m1_30_source_capsule import canonical, digest, unpack
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +77,69 @@ class SignalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 export(CAPSULE, rejected, '0'*64, ORIGINAL_PIN)
             self.assertFalse(rejected.exists())
+
+    def test_daily_export_matches_all_retained_observations(self):
+        members = unpack(CAPSULE, CAPSULE_PIN, ORIGINAL_PIN)
+        candidate = json.loads(members['candidate.json'])
+
+        def order(row):
+            counts = [point['views'] for point in row['daily']]
+            weeks = [sum(counts[i:i + 7]) for i in range(0, 35, 7)]
+            prior = sorted(weeks[:4])
+            delta = Fraction(weeks[-1]) - Fraction(prior[1] + prior[2], 2)
+            return (-abs(delta), row['project'], row['page_id'])
+
+        expected = [
+            [point['date'], f"{row['project']}:{row['page_id']}", str(point['views']),
+             candidate['dataset_id'], candidate['method_version']]
+            for row in sorted(candidate['series'], key=order)
+            for point in row['daily']
+        ]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / 'daily.csv'
+            daily = export(CAPSULE, output, CAPSULE_PIN, ORIGINAL_PIN, daily=True)
+            self.assertEqual(output.read_bytes(), daily)
+            self.assertEqual(daily, export(CAPSULE, root / 'again.csv',
+                                          CAPSULE_PIN, ORIGINAL_PIN, daily=True))
+            rows = list(csv.reader(StringIO(daily.decode('utf-8'), newline='')))
+            self.assertEqual(rows[0], ['utc_date', 'project_page_id', 'requests',
+                                       'dataset_id', 'method_version'])
+            self.assertEqual(len(expected), 1050)
+            self.assertEqual(len({(r[0], r[1]) for r in expected}), 1050)
+            self.assertEqual(rows[1:], expected)
+            self.assertEqual(daily.count(b'\r\n'), 1051)
+
+            # Reconstructed test transport of retained members, not new acquisition.
+            source = root / 'reconstructed.zip'
+            with ZipFile(source, 'w', ZIP_DEFLATED) as z:
+                for name, value in sorted(members.items()):
+                    z.writestr('m1-30-source/' + name, value)
+            pin = digest(source.read_bytes())
+            direct = root / 'direct.csv'
+            main([str(source), str(direct), '--original-zip',
+                  '--original-sha256', pin, '--daily'])
+            self.assertEqual(direct.read_bytes(), daily)
+            with self.assertRaises(FileExistsError):
+                export_original(source, direct, pin, daily=True)
+            self.assertEqual(direct.read_bytes(), daily)
+            rejected = root / 'bad.csv'
+            with self.assertRaises(ValueError):
+                export_original(source, rejected, '0' * 64, daily=True)
+            self.assertFalse(rejected.exists())
+
+            raw_name = next(name for name in members if name.startswith('raw/'))
+            bad = root / 'tampered.zip'
+            with ZipFile(bad, 'w', ZIP_DEFLATED) as z:
+                for name, value in sorted(members.items()):
+                    z.writestr('m1-30-source/' + name,
+                               value + b' ' if name == raw_name else value)
+            with self.assertRaises(ValueError):
+                export_original(bad, rejected, digest(bad.read_bytes()), daily=True)
+            self.assertFalse(rejected.exists())
+
+        with self.assertRaisesRegex(ValueError, 'real-source receipt required'):
+            render_daily_csv(candidate, {'provenance_status': 'synthetic_injected_not_upstream_evidence'})
 
     def test_direct_zip_matches_retained_capsule_and_rejects_bad_source(self):
         # This is a reconstructed test transport of retained members, NOT the

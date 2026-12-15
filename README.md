@@ -75,6 +75,13 @@ SHA-256 `4fd602e37f954799d5f038c6eed0f351ef29f31edd142817f6bf2ba95ff1f00c`.
 This is not a public CSV download.
 See [CSV format and limits](docs/M1_30_SOURCE_CAPSULE.md#export-distinct-weekly-signals-for-analysis).
 
+**Export all daily observations without a browser:** [generate the exact 1,050-row daily CSV](docs/M1_30_SOURCE_CAPSULE.md#export-exact-daily-observations-without-a-browser)
+from the same independently pinned original ZIP using the source exporter with
+`--daily`. The five columns match the full cohort reader's no-JS daily CSV:
+UTC date, project/page ID, request count, dataset and method. Keep the source
+receipt for titles, filters and retrieval metadata. No new requests or public
+download is implied.
+
 **Inspect weekday sensitivity:** [generate the indexed 30-title HTML and 240-row CSV](docs/M1_BASELINE_SENSITIVITY.md#matched-weekday-sensitivity--8-december-30-title-historical-candidate)
 from the same exact accepted HTML (no new requests). Ten histories are sensitive
 to at least one matched weekday omission; five against the prior-four-week median
