@@ -116,10 +116,19 @@ def main():
                             assert values == [row[f"{side}_{field}"] for field in FIELDS for side in ("earlier", "later")]
                     geometry()
                     first_action = page.locator("nav a").first
-                    assert first_action.evaluate("(e) => {const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight && r.height>=44;}"), "first discovery action must fit in the initial viewport"
+                    first_rect = first_action.evaluate("""e => {
+                        const r = e.getBoundingClientRect();
+                        return {top: r.top, bottom: r.bottom, height: r.height,
+                                left: r.left, right: r.right, width: r.width,
+                                viewportWidth: innerWidth, viewportHeight: innerHeight,
+                                scrollY: scrollY, devicePixelRatio: devicePixelRatio};
+                    }""")
+                    print(json.dumps({"case": case, "requested_width": width,
+                                      "first_action": first_rect}, sort_keys=True), flush=True)
+                    shot("overview")
+                    assert first_rect["top"] >= 0 and first_rect["bottom"] <= first_rect["viewportHeight"] and first_rect["height"] >= 44, f"first discovery action must fit in the initial viewport: {first_rect}"
                     if width == 1280:
                         assert page.locator("nav a").evaluate_all("(els) => els.length===4 && els.every(e=>Math.abs(e.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<=1)")
-                    shot("overview")
                     for i, key in enumerate(GROUPS):
                         # Start from a fresh document for deterministic native Tab order.
                         load()
