@@ -89,11 +89,14 @@ def render_comparison(earlier, later, earlier_pin, later_pin):
     return out.getvalue().encode('utf-8')
 
 
-def export(earlier, later, destination, earlier_pin, later_pin):
+def export(earlier, later, destination, earlier_pin, later_pin, *, html=False):
     from .m1_30_source_capsule import extract_source_members
     a = _load_verified_members(extract_source_members(earlier, earlier_pin))
     b = _load_verified_members(extract_source_members(later, later_pin))
     result = render_comparison(a, b, earlier_pin, later_pin)
+    if html:
+        from .m1_30_window_reader import render_html
+        result = render_html(result)
     _write_new_csv(destination, result)
     return result
 
@@ -105,8 +108,9 @@ def main(argv=None):
     parser.add_argument('destination', type=Path)
     parser.add_argument('--earlier-sha256', required=True)
     parser.add_argument('--later-sha256', required=True)
+    parser.add_argument('--html', action='store_true', help='render a standalone comparison reader instead of CSV')
     args = parser.parse_args(argv)
-    export(args.earlier, args.later, args.destination, args.earlier_sha256, args.later_sha256)
+    export(args.earlier, args.later, args.destination, args.earlier_sha256, args.later_sha256, html=args.html)
 
 
 if __name__ == '__main__':
