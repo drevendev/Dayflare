@@ -462,9 +462,39 @@ class QuietSensitivityTests(unittest.TestCase):
                  patch("sys.stdout", StringIO()) as stdout:
                 quiet.main()
                 self.assertEqual(stdout.getvalue(), html + "\n")
-            no_switch = "\n".join(line for line in output.splitlines()
-                                    if line.startswith("method,") or ",none,7," in line) + "\n"
-            self.assertIn("No decision changed", quiet.render_weekday_switch_html(no_switch, titles))
+            baseline_only = "\n".join(line for line in output.splitlines()
+                                        if line.startswith("method,") or ",none,7," in line) + "\n"
+            with self.assertRaisesRegex(ValueError, "incomplete weekday decision report"):
+                quiet.render_weekday_switch_html(baseline_only, titles)
+            lines = output.splitlines(keepends=True)
+            with self.assertRaisesRegex(ValueError, "duplicate weekday decision scenario"):
+                quiet.render_weekday_switch_html(output + lines[1], titles)
+            columns = list(csv.DictReader(StringIO(output)).fieldnames)
+            for field, value, error in (
+                ("match_changed", "1", "inconsistent weekday decision flags"),
+                ("full_week_matched", "1", "inconsistent weekday decision flags"),
+                ("days_per_week", "6", "invalid weekday decision flags or duration"),
+                ("observation_end", "2026-12-09", "inconsistent weekday decision report metadata"),
+            ):
+                corrupted = [line[:] for line in list(csv.reader(StringIO(output)))]
+                corrupted[1][columns.index(field)] = value
+                buf = StringIO(newline="")
+                csv.writer(buf, lineterminator="\n").writerows(corrupted)
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                    quiet.render_weekday_switch_html(buf.getvalue(), titles)
+            with self.assertRaisesRegex(ValueError, "incomplete weekday decision report"):
+                quiet.render_weekday_switch_html(output, {k: v for k, v in titles.items() if k != cinema})
+            # A real zero-switch control must contain every omission, not just baselines.
+            import re
+            flat = re.sub(rb"<td>[0-9]+</td>", b"<td>100</td>", raw)
+            with patch.object(source, "DEC08_PIN", sha256(flat).hexdigest()):
+                no_switch = quiet.render_weekday_explained_csv(flat, "dec08")
+                flat_titles = {r["id"]: r["title"] for r in quiet.build(flat, "dec08")["rows"]}
+                self.assertEqual(len(list(csv.DictReader(StringIO(no_switch)))), 2880)
+                empty_html = quiet.render_weekday_switch_html(no_switch, flat_titles)
+                self.assertIn("No decision changed", empty_html)
+                self.assertIn("2,880 scenarios evaluated", empty_html)
+                self.assertNotIn("<section>", empty_html)
             with self.assertRaisesRegex(ValueError, "requires the dec08 panel"):
                 quiet.render_weekday_explained_csv(raw, "dec03")
         bad = raw.replace(b'id="day-detail-ru-wikipedia-1200-2026-11-04"',
