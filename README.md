@@ -82,6 +82,22 @@ UTC date, project/page ID, request count, dataset and method. Keep the source
 receipt for titles, filters and retrieval metadata. No new requests or public
 download is implied.
 
+**Compare November and December attention changes:** [generate the 30-row
+comparison CSV](docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows)
+from both independently pinned original ZIPs (sign-in required; the November
+original expires 24 December 2026 at 15:25 UTC). The windows ending 21 November
+and 8 December 2026 UTC share 540 identical title/date observations (18 per
+history). The comparison refuses changed overlap, incompatible identities or
+methods. These are overlapping dated windows, not independent samples.
+
+**Test how large the reversals are:** [generate the reversal-floor summary
+and per-title evidence](docs/M1_30_REVERSAL_FLOORS.md) from that exact comparison
+CSV using the pinned offline command (36 summary rows, 720 detail rows).
+Eight histories reverse both signed measures without a magnitude floor;
+three still do so at 100 requests in both windows, and none at a 5% relative
+floor. These are exploratory cutoffs, not recommended thresholds or
+lifecycle labels. No new requests or public deployment is implied.
+
 **Inspect weekday sensitivity:** [generate the indexed 30-title HTML and 240-row CSV](docs/M1_BASELINE_SENSITIVITY.md#matched-weekday-sensitivity--8-december-30-title-historical-candidate)
 from the same exact accepted HTML (no new requests). Ten histories are sensitive
 to at least one matched weekday omission; five against the prior-four-week median

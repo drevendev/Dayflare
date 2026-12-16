@@ -2,13 +2,14 @@
 
 Refs #14 and [#496](https://github.com/drevendev/Dayflare/pull/496).
 Regenerate the exact November 21 / December 8, 2026 comparison CSV using
-[the original-ZIP comparison instructions](M1_30_SOURCE_CAPSULE.md).
+[the original-ZIP comparison instructions](M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows),
+which produce `window-comparison.csv`. Keep that filename for the commands below.
 The SHA-256 pin is `4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce`.
 Other files are rejected; this is a dated diagnostic, not a generic importer.
 
 ```sh
-python -m tools.m1_30_reversal_floors comparison.csv summary.csv
-python -m tools.m1_30_reversal_floors comparison.csv details.csv --details
+python -m tools.m1_30_reversal_floors window-comparison.csv summary.csv
+python -m tools.m1_30_reversal_floors window-comparison.csv details.csv --details
 ```
 
 Both destinations must be new. No source requests or writes to inputs.
