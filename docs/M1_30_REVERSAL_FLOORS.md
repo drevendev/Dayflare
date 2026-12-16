@@ -65,3 +65,19 @@ selected title-scoped requests, not statistical confidence, new measurements,
 causation, lifecycle classification or a publication. D02 remains PARTIAL.
 
 Local reference CSV SHA-256: `cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f`.
+
+### Read the weekday scenarios offline
+
+Run the following on the exact `weekday-reversals.csv` generated above:
+
+```sh
+python -m tools.m1_30_weekday_reader weekday-reversals.csv weekday-reversals.html
+```
+
+Open the new HTML file locally. Its two summaries distinguish full-window reversals
+that survive all seven omissions, sensitive full-window reversals, and omission-only
+reversals. Expand a metric for any of the 30 histories to see all eight scenarios,
+including exact signed deltas and zero transitions. The reader needs no JavaScript,
+network assets or new source requests. It rejects a different CSV digest or existing
+output path; the CSV stays unchanged. This is a dated offline report, not a hosted
+release or a validated lifecycle classification. Browser acceptance is separate.
