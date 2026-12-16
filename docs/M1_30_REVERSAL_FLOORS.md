@@ -1,0 +1,40 @@
+# Explore reversal magnitude across two historical windows
+
+Refs #14 and [#496](https://github.com/drevendev/Dayflare/pull/496).
+Regenerate the exact November 21 / December 8, 2026 comparison CSV using
+[the original-ZIP comparison instructions](M1_30_SOURCE_CAPSULE.md).
+The SHA-256 pin is `4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce`.
+Other files are rejected; this is a dated diagnostic, not a generic importer.
+
+```sh
+python -m tools.m1_30_reversal_floors comparison.csv summary.csv
+python -m tools.m1_30_reversal_floors comparison.csv details.csv --details
+```
+
+Both destinations must be new. No source requests or writes to inputs.
+Summary: 36 rows (12 floor combinations × all/EN/RU). Details: 720 rows
+(30 histories × 12 combinations × 2 metrics), including stable local IDs,
+the signed change and corresponding baseline for both windows, and the
+reason each metric passes or fails. Fractions such as `1/2` are exact
+rational values, not rounded decimal strings. The input pin, date and
+diagnostic version accompany every row. Source CSV provenance remains intact.
+
+An opposite sign requires strictly positive versus negative change; a zero
+transition is separate. Both dated changes must meet the chosen absolute
+floor and percentage of their own basis, reconstructed as final-week count
+minus signed change. Zero basis makes a requested relative floor unavailable
+after absolute eligibility. Each status reports the first applicable reason.
+With no floors, 14 median and 13 previous-week reversals occur, 8 in both.
+At 100 requests, those counts are 7 / 8 / 3; at 5%, 5 / 3 / 0.
+These are exploratory cutoffs, not recommended thresholds or lifecycle labels.
+The 35-day windows share 18 days; the selected cohort is not representative,
+the observations are title-scoped requests, not people, and overlap agreement
+does not establish causation, seasonality or historical identity continuity.
+No change to the original CSV, atlas, publication or measurement method.
+
+Prior experiment: [D02 floor sensitivity](https://github.com/drevendev/Dayflare/issues/14#issuecomment-7754471474).
+Local reference outputs (SHA-256, CRLF CSV):
+- summary: `685d893c79b3a701cfb1a1f2ff591b205323e101234b7eda44f99334cfe6c23c`
+- details: `e48335483cb57f259313ae76d0de34b4cec5773b2705abd2d3dbc8b370c040cc`
+
+D02 remains PARTIAL. No real data is added to the repository.
