@@ -85,12 +85,16 @@ def main(argv=None):
     parser.add_argument('destination', type=Path)
     parser.add_argument('--earlier-capsule', action='store_true',
                         help='use the exact Git-retained Nov21 source capsule instead of its original ZIP')
+    parser.add_argument('--comparison-only', action='store_true',
+                        help='write the exact pinned 30-row comparison CSV instead of weekday diagnostics')
     args = parser.parse_args(argv)
     a = _load_verified_members(earlier_members(args.earlier, retained=args.earlier_capsule))
     b = _load_verified_members(extract_source_members(args.later, LATER))
-    if sha256(render_comparison(a,b,EARLIER,LATER)).hexdigest() != COMPARISON:
+    comparison = render_comparison(a,b,EARLIER,LATER)
+    if sha256(comparison).hexdigest() != COMPARISON:
         raise ValueError('comparison SHA-256 mismatch')
-    _write_new_csv(args.destination, render(_index(*a)[1], _index(*b)[1]))
+    result = comparison if args.comparison_only else render(_index(*a)[1], _index(*b)[1])
+    _write_new_csv(args.destination, result)
 
 
 if __name__ == '__main__':
