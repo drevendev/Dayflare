@@ -3,6 +3,7 @@ import csv
 from fractions import Fraction as F
 from io import StringIO
 import unittest
+from pathlib import Path
 from tools.m1_30_reversal_floors import FLOORS, METRICS, PIN, classify, load, render
 
 
@@ -41,6 +42,30 @@ class ReversalFloorTests(unittest.TestCase):
             for m in METRICS:
                 self.assertEqual(int(s[m + '_opposite']), sum(d['metric'] == m and d['status'] == 'opposite' for d in selected))
                 self.assertEqual(int(s[m + '_zero_transitions']), sum(d['metric'] == m and d['status'] == 'zero_transition' for d in selected))
+
+
+    def test_comparison_quickstart_links_and_scope(self):
+        root = Path(__file__).resolve().parents[1]
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        section = readme.split("### Newer 30-title historical candidate (8 December 2026) — not published", 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            "docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows",
+            "docs/M1_30_REVERSAL_FLOORS.md",
+            "540 identical title/date observations",
+            "24 December 2026 at 15:25 UTC",
+            "36 summary rows, 720 detail rows",
+            "not recommended thresholds",
+            "not independent samples",
+            "No new requests or public deployment is implied",
+        ):
+            self.assertIn(expected, section)
+        self.assertLess(section.index("**Compare November"), section.index("**Test how large"))
+        self.assertLess(section.index("**Test how large"), section.index("**Inspect weekday sensitivity"))
+        guide = (root / "docs/M1_30_SOURCE_CAPSULE.md").read_text(encoding="utf-8")
+        self.assertIn("### Compare two overlapping dated 30-title source windows", guide)
+        floors = (root / "docs/M1_30_REVERSAL_FLOORS.md").read_text(encoding="utf-8")
+        self.assertIn(PIN, floors)
+        self.assertIn("python -m tools.m1_30_reversal_floors comparison.csv details.csv --details", floors)
 
 
 if __name__ == '__main__':
