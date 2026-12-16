@@ -122,3 +122,28 @@ These are two dated selected cohorts, not independent samples or a stitched page
 history. Overlap agreement does not authenticate Wikimedia transport, historical
 page-ID continuity, lifecycle classifications, seasonality or causal explanations.
 No new provider request, public deployment or change to existing exports is implied.
+
+### Reproduce matched-weekday reversals after the November original expires
+
+For the [480-row matched-weekday reversal diagnostic](M1_30_REVERSAL_FLOORS.md#matched-utc-weekday-sensitivity-across-both-windows),
+the already retained November source capsule can replace the earlier original
+ZIP. The December 8 original ZIP is still required; save it before its own
+10 January 2027 expiry. No new capsule, original archive upload or data
+request is needed.
+
+```sh
+python -m tools.m1_30_window_weekday \
+  evidence/m1-30-20261124-source.xz.b64 original-dec08.zip weekday-reversals.csv \
+  --earlier-capsule
+```
+
+The opt-in mode checks the fixed accepted capsule SHA-256
+`10d7fa4ed4b7c2bdab98d3c7d4c64a70d12b27aa15df5d4fd67f16194b93c543`
+and original November pin, then runs the same source verifier, comparison
+digest gate and no-replace writer as the two-ZIP mode. Both modes must
+produce the same CSV SHA-256
+`cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f`.
+The capsule preserves exact source members, not the original ZIP or its
+browser evidence. This route applies only to the weekday diagnostic;
+the general comparison command above still requires both originals.
+No publication, new measurements or lifecycle classification is implied.

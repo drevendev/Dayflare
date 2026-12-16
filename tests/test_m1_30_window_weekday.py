@@ -56,3 +56,29 @@ class WindowWeekdayTests(unittest.TestCase):
         b[('en.wikipedia',1)][1]['2026-11-04'] += 1
         with self.assertRaisesRegex(ValueError,'shared days'):
             render(a,b)
+
+    def test_retained_earlier_capsule_pin_and_members(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import json
+        from tools.m1_30_window_weekday import EARLIER_CAPSULE, earlier_members
+
+        capsule = Path(__file__).resolve().parents[1] / 'evidence/m1-30-20261124-source.xz.b64'
+        self.assertEqual(sha256(capsule.read_bytes()).hexdigest(), EARLIER_CAPSULE)
+        members = earlier_members(capsule, retained=True)
+        self.assertEqual(len(members), 33)
+        receipt = json.loads(members['source-receipt.json'])
+        self.assertEqual((receipt['observation_start'], receipt['observation_end']),
+                         ('2026-10-18', '2026-11-21'))
+        self.assertEqual(sha256(members['candidate.json']).hexdigest(), receipt['candidate_sha256'])
+        self.assertEqual(sha256(members['seeds.json']).hexdigest(), receipt['seed_sha256'])
+        for source in receipt['sources']:
+            self.assertEqual(sha256(members[source['raw_member']]).hexdigest(), source['body_sha256'])
+        with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+            earlier_members(capsule)
+        with TemporaryDirectory() as tmp:
+            altered = Path(tmp) / 'altered.b64'
+            altered.write_bytes(capsule.read_bytes() + b'\n')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                earlier_members(altered, retained=True)
