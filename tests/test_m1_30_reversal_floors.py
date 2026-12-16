@@ -65,7 +65,13 @@ class ReversalFloorTests(unittest.TestCase):
         self.assertIn("### Compare two overlapping dated 30-title source windows", guide)
         floors = (root / "docs/M1_30_REVERSAL_FLOORS.md").read_text(encoding="utf-8")
         self.assertIn(PIN, floors)
-        self.assertIn("python -m tools.m1_30_reversal_floors comparison.csv details.csv --details", floors)
+        producer = guide.split("### Compare two overlapping dated 30-title source windows", 1)[1].split("```sh\n", 1)[1].split("\n```", 1)[0].splitlines()[0].split()
+        self.assertEqual(producer[:3], ["python", "-m", "tools.m1_30_window_compare"])
+        output = producer[5]
+        self.assertEqual(output, "window-comparison.csv")
+        self.assertIn("M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows", floors)
+        self.assertIn(f"python -m tools.m1_30_reversal_floors {output} summary.csv", floors)
+        self.assertIn(f"python -m tools.m1_30_reversal_floors {output} details.csv --details", floors)
 
 
 if __name__ == '__main__':
