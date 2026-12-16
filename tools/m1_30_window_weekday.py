@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 
 EARLIER = '1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305'
+EARLIER_CAPSULE = '10d7fa4ed4b7c2bdab98d3c7d4c64a70d12b27aa15df5d4fd67f16194b93c543'
 LATER = 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3'
 COMPARISON = '4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce'
 METHOD = 'matched-utc-weekday-reversal-v1'
@@ -66,6 +67,14 @@ def render(earlier, later):
     return out.getvalue().encode('utf-8')
 
 
+def earlier_members(source, *, retained=False):
+    """Select an existing independently pinned transport, never create one."""
+    from .m1_30_source_capsule import extract_source_members, unpack
+    if retained:
+        return unpack(source, EARLIER_CAPSULE, EARLIER)
+    return extract_source_members(source, EARLIER)
+
+
 def main(argv=None):
     from .m1_30_source_capsule import extract_source_members
     from .m1_30_signal_csv import _load_verified_members, _write_new_csv
@@ -74,8 +83,10 @@ def main(argv=None):
     parser.add_argument('earlier', type=Path)
     parser.add_argument('later', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--earlier-capsule', action='store_true',
+                        help='use the exact Git-retained Nov21 source capsule instead of its original ZIP')
     args = parser.parse_args(argv)
-    a = _load_verified_members(extract_source_members(args.earlier, EARLIER))
+    a = _load_verified_members(earlier_members(args.earlier, retained=args.earlier_capsule))
     b = _load_verified_members(extract_source_members(args.later, LATER))
     if sha256(render_comparison(a,b,EARLIER,LATER)).hexdigest() != COMPARISON:
         raise ValueError('comparison SHA-256 mismatch')
