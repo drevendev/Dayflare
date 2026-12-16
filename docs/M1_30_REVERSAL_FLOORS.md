@@ -39,3 +39,29 @@ Local reference outputs (SHA-256, CRLF CSV):
 - details: `e48335483cb57f259313ae76d0de34b4cec5773b2705abd2d3dbc8b370c040cc`
 
 D02 remains PARTIAL. No real data is added to the repository.
+
+## Matched UTC-weekday sensitivity across both windows
+
+Using the same two original ZIPs (earlier first), run:
+
+```sh
+python -m tools.m1_30_window_weekday earlier.zip later.zip weekday-reversals.csv
+```
+
+The tool pins both original archives and the existing comparison CSV, validates the
+source receipts, and refuses an existing output. It exports 480 rows (30 identities ×
+8 scenarios × 2 metrics). `none` is the observed seven-day analysis; Mon–Sun each
+omit the same actual UTC weekday from all ten weeks, even when the windows start
+on different weekdays. Compare six-day totals only against six-day totals. Deltas
+are exact rational values; `opposite` means strictly opposite nonzero signs, and
+`zero_transition` is separate.
+
+On the pinned originals, 14 median and 13 previous-week strict reversals occur in
+the full windows; 10 and 8 respectively survive every matched weekday omission.
+Five and seven other histories respectively show an opposite sign in at least one
+omission although not in the full-window result. The 18 overlapping days are
+shared evidence, not independent samples. This is a robustness diagnostic for
+selected title-scoped requests, not statistical confidence, new measurements,
+causation, lifecycle classification or a publication. D02 remains PARTIAL.
+
+Local reference CSV SHA-256: `cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f`.
