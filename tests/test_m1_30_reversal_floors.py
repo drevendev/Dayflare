@@ -61,8 +61,22 @@ class ReversalFloorTests(unittest.TestCase):
             self.assertIn(expected, section)
         self.assertLess(section.index("**Compare November"), section.index("**Test how large"))
         self.assertLess(section.index("**Test how large"), section.index("**Inspect weekday sensitivity"))
+        self.assertLess(section.index("**Test how large"), section.index("**Check whether reversals"))
+        self.assertLess(section.index("**Check whether reversals"), section.index("**Inspect weekday sensitivity"))
+        for expected in (
+            "docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires",
+            "480-row matched-UTC-weekday reversal CSV",
+            "retained November capsule and the December 8 original ZIP",
+            "10 of 14 strict median reversals and 8 of 13 strict previous-week reversals",
+            "six-day totals only with six-day totals",
+        ):
+            self.assertIn(expected, section)
+
         guide = (root / "docs/M1_30_SOURCE_CAPSULE.md").read_text(encoding="utf-8")
         self.assertIn("### Compare two overlapping dated 30-title source windows", guide)
+        self.assertIn("### Reproduce matched-weekday reversals after the November original expires", guide)
+        self.assertIn("--earlier-capsule", guide)
+        self.assertIn("weekday-reversals.csv", guide)
         floors = (root / "docs/M1_30_REVERSAL_FLOORS.md").read_text(encoding="utf-8")
         self.assertIn(PIN, floors)
         producer = guide.split("### Compare two overlapping dated 30-title source windows", 1)[1].split("```sh\n", 1)[1].split("\n```", 1)[0].splitlines()[0].split()
