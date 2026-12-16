@@ -21,6 +21,13 @@ class WeekdayReaderTests(unittest.TestCase):
         self.assertNotIn('<script', html)
         self.assertEqual(render(rows), render(list(reversed(rows))))
 
+    def test_matched_weekday_method_visible_before_summaries(self):
+        html = render(fixture()).decode()
+        explanation = 'Each omission removes the same actual UTC weekday from all ten weeks (five per window).'
+        self.assertEqual(html.count(explanation), 1)
+        self.assertLess(html.index(explanation), html.index('<div class="tiles">'))
+        self.assertIn('Compare seven-day totals with seven-day totals, and six-day totals with six-day totals.', html)
+
     def test_missing_duplicate_and_bad_sign(self):
         rows = fixture()
         for bad in (rows[:-1], rows + rows[:1]):
