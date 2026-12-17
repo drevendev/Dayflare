@@ -22,6 +22,10 @@ belong here. A link is not itself a finding.
 | https://github.com/drevendev/Dayflare/issues/1#issuecomment-5815917784 | 2026-09-24 | Durable project evidence | D01 chat-runtime probe failed to produce a sample; this is not source-zero evidence. |
 | https://github.com/drevendev/Dayflare/issues/1#issuecomment-5816960976 | 2026-09-24 | Durable project evidence | D02 method structure and synthetic counterexamples; thresholds remain unfrozen. |
 | https://github.com/drevendev/Dayflare/actions/runs/36582733388 | 2026-09-29 | Target-runtime evidence | Successful D01 GitHub Actions run on `c3158250a17f180991ca45a3bf8a1709d7999ba8`; artifact 11039818338 and its digest anchor the raw probe evidence. |
+| https://wikitech.wikimedia.org/wiki/Data_Platform/Data_Lake/Traffic/Pageview_Trending_Relative | 2026-12-16 | Primary technical documentation; runtime not independently tested | Relative-to-own-history trending is already documented in production; hourly sliding windows, volume gates and fallback semantics must not be copied into weekly D02. |
+| https://meta.wikimedia.org/wiki/Pageviews_Analysis | 2026-12-16 | Primary tool documentation | Exact-date comparisons, edition comparison and exports are existing baseline capabilities. |
+| https://pageviews.wmcloud.org/url_structure | 2026-12-16 | Primary tool documentation | Explicit dates, access, agent and redirect controls are baseline behavior. |
+| https://pageviews.wmcloud.org/faq | 2026-12-16 | Primary tool documentation | Recent-day gaps and automated traffic are possible; avoid zero or unique-person inference. |
 
 ## Evidence rules
 
