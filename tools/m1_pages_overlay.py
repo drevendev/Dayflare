@@ -52,6 +52,7 @@ APPROVED_RELEASE_METADATA_BLOBS = {
         "30a4eaa0e50f4343377f15fd4c9ad75f20c7600a",  # gh-pages PR #249, exact owner-approved 11 Nov release
         "158404b40c3822e5202cc7b901513b7cd1163976",  # gh-pages PR #361, exact native review 6093187851 and accepted gate 46062710851
         "5c4fbb89640d6d3d226cb5caad3b80152e88917e",  # gh-pages PR #460, exact native review 6294910134 and accepted gate 48735865808
+        "ffedf1808bc58fbfb33b5106918ba80301d1d528",  # gh-pages PR #512, exact native approval 2026-12-17 and accepted gate 50114473878
     }),
 }
 # Workflow logic is pinned independently of the release manifest. The exact
