@@ -65,3 +65,45 @@ selected title-scoped requests, not statistical confidence, new measurements,
 causation, lifecycle classification or a publication. D02 remains PARTIAL.
 
 Local reference CSV SHA-256: `cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f`.
+
+## Joint reversal robustness
+
+The two signed measures answer different questions. A joint reversal requires
+both the median-relative delta and the previous-week delta to have strictly
+opposite nonzero signs between the two dated windows, in the same scenario.
+It does not require the two measures to have the same sign within a window.
+
+| Category | Histories | Definition |
+| --- | ---: | --- |
+| Stable | 5 | Joint reversal in the full windows and all seven omissions |
+| Full-sensitive | 3 | Joint reversal in the full windows but not every omission |
+| Omission-only | 5 | Joint reversal in at least one omission, but not the full windows |
+| None | 17 | No joint reversal in any of the eight scenarios |
+
+Eight of 30 histories reverse both measures in the full windows. Only five
+retain both reversals in every omission. Exact scenario counts:
+
+| Scenario | Full | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Joint reversals | 8 | 11 | 8 | 8 | 7 | 9 | 10 | 10 |
+
+Generate `weekday-reversals.csv` using the preceding section or the
+[retained-November capsule recipe](M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires).
+Then, from the repository root:
+
+```sh
+python -m tools.m1_30_joint_weekday weekday-reversals.csv joint.json
+```
+
+The input must match the pinned 480-row CSV above. Use a new destination on a
+filesystem supporting hard links. The JSON contains all 30 local identities,
+category and matching scenario names, the two window end dates and the method
+and source pin. The exact accepted output SHA-256 is
+`991a71cd1d7da025d9b94a5a04a82ae0f3a02df547ecec9cf88cc38fb38004e1`
+([actual CLI receipt, 17 December 2026](https://github.com/drevendev/Dayflare/pull/506#issuecomment-7792728618)).
+
+The 35-day windows ending 21 November and 8 December 2026 UTC share 18 days.
+The matched omissions are correlated perturbations, not independent samples,
+probabilities or confidence intervals. These selected title-scoped requests are
+not people, causal explanations or lifecycle classifications. No new provider
+requests, public atlas release or threshold decision is implied. D02 remains PARTIAL.

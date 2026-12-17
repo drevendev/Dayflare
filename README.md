@@ -100,6 +100,8 @@ lifecycle labels. No new requests or public deployment is implied.
 
 **Check whether reversals survive weekday effects:** [generate the 480-row matched-UTC-weekday reversal CSV](docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires) using the retained November capsule and the December 8 original ZIP. The same weekday is omitted from all ten weeks (five per window); 10 of 14 strict median reversals and 8 of 13 strict previous-week reversals survive every omission. Compare six-day totals only with six-day totals. This cross-window diagnostic is separate from the single-window report below; it is not statistical confidence or a lifecycle classification. The December original expires 10 January 2027 at 22:22 UTC; no new requests or public deployment are implied.
 
+**Do both measures reverse together?** In the same 30 selected histories, eight reverse both signed measures in the full windows; five retain both reversals under every matched weekday omission. Three are sensitive to omission, five more reverse jointly only under omissions, and 17 never reverse jointly in these scenarios. [See the breakdown and reproduce the JSON](docs/M1_30_REVERSAL_FLOORS.md#joint-reversal-robustness). These are descriptive sensitivity checks on overlapping historical windows, not statistical confidence or a new release.
+
 **Inspect weekday sensitivity:** [generate the indexed 30-title HTML and 240-row CSV](docs/M1_BASELINE_SENSITIVITY.md#matched-weekday-sensitivity--8-december-30-title-historical-candidate)
 from the same exact accepted HTML (no new requests). Ten histories are sensitive
 to at least one matched weekday omission; five against the prior-four-week median
