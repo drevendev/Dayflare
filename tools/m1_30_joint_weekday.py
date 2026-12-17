@@ -17,7 +17,9 @@ METRICS = ('median', 'previous_week')
 FIELDS = ('project_page_id', 'title', 'subject', 'metric', 'omitted_utc_weekday', 'earlier_delta', 'later_delta', 'status')
 
 
-def summarize(rows):
+def summarize(rows, *, absolute_floor=0):
+    if type(absolute_floor) is not int or absolute_floor < 0:
+        raise ValueError('absolute floor must be a nonnegative integer')
     groups = {}
     for r in rows:
         key = r['project_page_id']
@@ -36,7 +38,7 @@ def summarize(rows):
         status = 'opposite' if opposite else ('zero_transition' if (a == 0) != (b == 0) else 'same')
         if r['status'] != status:
             raise ValueError('status disagrees with exact deltas')
-        cells[cell] = opposite
+        cells[cell] = opposite and min(abs(a), abs(b)) >= absolute_floor
     if Counter(k.partition(':')[0] for k in groups) != {'en.wikipedia': 15, 'ru.wikipedia': 15}:
         raise ValueError('expected 15 EN and 15 RU identities')
     entries = []
@@ -50,16 +52,22 @@ def summarize(rows):
         category = ('stable' if len(joint) == len(DAYS) else 'full_sensitive' if 'none' in joint else 'omission_only' if joint else 'none')
         entries.append(dict(project_page_id=key, title=meta[0], subject=meta[1], category=category, joint_scenarios=joint))
     categories = Counter(e['category'] for e in entries)
-    return dict(method='joint-matched-weekday-reversal-v1', source_csv_sha256=PIN, earlier_end='2026-11-21', later_end='2026-12-08', overlap_days=18, histories=len(entries), scenario_counts=counts, category_counts={k: categories[k] for k in ('stable', 'full_sensitive', 'omission_only', 'none')}, entries=entries, limits='Selected overlapping title-scoped request histories; not confidence, lifecycle labels, causation or new observations.')
+    result = dict(method='joint-matched-weekday-reversal-v1', source_csv_sha256=PIN, earlier_end='2026-11-21', later_end='2026-12-08', overlap_days=18, histories=len(entries), scenario_counts=counts, category_counts={k: categories[k] for k in ('stable', 'full_sensitive', 'omission_only', 'none')}, entries=entries, limits='Selected overlapping title-scoped request histories; not confidence, lifecycle labels, causation or new observations.')
+    if absolute_floor:
+        result.update(method='joint-matched-weekday-absolute-floor-v1',
+                      absolute_floor_requests=absolute_floor,
+                      floor_scope='Both signed deltas for each of the two metrics must reach the floor in the same scenario. Six-day and seven-day totals are not normalized.',
+                      limits=result['limits'] + ' Exploratory absolute floor, not a recommended threshold.')
+    return result
 
 
-def render(raw):
+def render(raw, *, absolute_floor=0):
     if sha256(raw).hexdigest() != PIN:
         raise ValueError('weekday CSV SHA-256 mismatch; regenerate the exact #500 output')
     reader = csv.DictReader(StringIO(raw.decode('utf-8'), newline=''))
     if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames) or not set(FIELDS).issubset(reader.fieldnames):
         raise ValueError('invalid CSV header')
-    return (json.dumps(summarize(reader), ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+    return (json.dumps(summarize(reader, absolute_floor=absolute_floor), ensure_ascii=False, indent=2) + '\n').encode('utf-8')
 
 
 def main(argv=None):
@@ -67,8 +75,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--absolute-floor', type=int, default=0,
+                        help='exploratory minimum absolute request delta in both windows and both metrics (default: 0)')
     args = parser.parse_args(argv)
-    _write_new_csv(args.destination, render(args.source.read_bytes()))
+    if args.absolute_floor < 0:
+        parser.error('--absolute-floor must be nonnegative')
+    _write_new_csv(args.destination, render(args.source.read_bytes(), absolute_floor=args.absolute_floor))
 
 
 if __name__ == '__main__':
