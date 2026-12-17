@@ -144,6 +144,21 @@ digest gate and no-replace writer as the two-ZIP mode. Both modes must
 produce the same CSV SHA-256
 `cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f`.
 The capsule preserves exact source members, not the original ZIP or its
-browser evidence. This route applies only to the weekday diagnostic;
-the general comparison command above still requires both originals.
+browser evidence. The general comparison command above still requires both originals.
 No publication, new measurements or lifecycle classification is implied.
+
+To reproduce the exact 30-row, 31-column historical comparison CSV instead,
+use the same pinned inputs and select `--comparison-only`:
+
+```sh
+python -m tools.m1_30_window_weekday \
+  evidence/m1-30-20261124-source.xz.b64 original-dec08.zip window-comparison.csv \
+  --earlier-capsule --comparison-only
+```
+
+The command writes the already validated comparison bytes only after both source
+checks and the fixed comparison SHA-256
+`4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce` agree.
+Use the output with the [reversal-floor diagnostic](M1_30_REVERSAL_FLOORS.md).
+The default 480-row weekday output and generic comparison command are unchanged.
+Use a new output filename; the December original remains necessary.
