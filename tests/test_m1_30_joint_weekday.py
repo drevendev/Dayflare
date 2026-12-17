@@ -77,6 +77,29 @@ class JointWeekdayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 joint.summarize(bad)
 
+    def test_absolute_floor_checks_all_four_signed_deltas(self):
+        rows = fixture()
+        for r in rows:
+            if r['project_page_id'] == 'en.wikipedia:1':
+                r.update(earlier_delta='-10', later_delta='10')
+                if r['metric'] == 'median' and r['omitted_utc_weekday'] == 'Mon':
+                    r['earlier_delta'] = '-19/2'
+                if r['metric'] == 'previous_week' and r['omitted_utc_weekday'] == 'Tue':
+                    r['later_delta'] = '9'
+            elif r['project_page_id'] == 'en.wikipedia:2' and r['status'] == 'opposite':
+                r.update(earlier_delta='-20', later_delta='20')
+        result = joint.summarize(rows, absolute_floor=10)
+        self.assertEqual(result['method'], 'joint-matched-weekday-absolute-floor-v1')
+        self.assertEqual(result['absolute_floor_requests'], 10)
+        self.assertEqual(result['category_counts'], dict(stable=0, full_sensitive=2, omission_only=0, none=28))
+        self.assertEqual(list(result['scenario_counts'].values()), [2, 0, 1, 2, 2, 2, 2, 2])
+        self.assertEqual(result, joint.summarize(reversed(rows), absolute_floor=10))
+        self.assertEqual(joint.summarize(rows, absolute_floor=21)['category_counts']['none'], 30)
+        for floor in (-1, True, 1.5, '10'):
+            with self.assertRaises(ValueError):
+                joint.summarize(rows, absolute_floor=floor)
+        self.assertEqual(joint.summarize(rows), joint.summarize(rows, absolute_floor=0))
+
     def test_pinned_input_and_deterministic_output(self):
         raw = encode(fixture())
         with self.assertRaisesRegex(ValueError, 'SHA-256'):
@@ -85,6 +108,10 @@ class JointWeekdayTests(unittest.TestCase):
             a = joint.render(raw)
             self.assertEqual(a, joint.render(raw))
             self.assertEqual(json.loads(a)['histories'], 30)
+            self.assertEqual(a, joint.render(raw, absolute_floor=0))
+            b = joint.render(raw, absolute_floor=2)
+            self.assertEqual(json.loads(b)['category_counts']['none'], 30)
+            self.assertEqual(b, joint.render(raw, absolute_floor=2))
             with self.assertRaises(ValueError):
                 joint.render(raw + b' ')
 

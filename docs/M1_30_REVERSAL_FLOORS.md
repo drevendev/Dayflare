@@ -107,3 +107,22 @@ The matched omissions are correlated perturbations, not independent samples,
 probabilities or confidence intervals. These selected title-scoped requests are
 not people, causal explanations or lifecycle classifications. No new provider
 requests, public atlas release or threshold decision is implied. D02 remains PARTIAL.
+
+### Explore a minimum joint reversal magnitude
+
+To test a hypothetical minimum absolute change, use a separate new destination:
+
+```sh
+python -m tools.m1_30_joint_weekday weekday-reversals.csv joint-floor-100.json --absolute-floor 100
+```
+
+A scenario qualifies only when both metrics reverse strictly and all four signed
+deltas have magnitude at least 100 requests (inclusive). Exact half-integer
+median changes are not rounded. Categories now describe qualifying scenarios,
+not unfiltered reversals; the positive-floor output uses method
+`joint-matched-weekday-absolute-floor-v1` and records the chosen floor.
+The same numerical cutoff is applied to raw six-day or seven-day deltas within
+each matched scenario; it is not normalized by duration or a relative baseline.
+The example cutoff is exploratory, not a validated or recommended threshold.
+Omitting the flag or specifying zero preserves the original JSON bytes and method.
+No new measurements or lifecycle classification are implied.
