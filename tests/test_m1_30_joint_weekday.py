@@ -115,6 +115,38 @@ class JointWeekdayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 joint.render(raw + b' ')
 
+    def test_csv_export_parity_and_safety(self):
+        rows = fixture()
+        for row in rows:
+            if row['project_page_id'] == 'en.wikipedia:1':
+                row.update(title='=formula', subject='@subject')
+        raw = encode(rows)
+        pin = hashlib.sha256(raw).hexdigest()
+        with patch.object(joint, 'PIN', pin):
+            for floor in (0, 1, 2):
+                result = json.loads(joint.render(raw, absolute_floor=floor))
+                blob = joint.render_csv(raw, absolute_floor=floor)
+                self.assertEqual(blob, joint.render_csv(raw, absolute_floor=floor))
+                data = list(csv.DictReader(io.StringIO(blob.decode(), newline='')))
+                self.assertEqual(len(data), 30)
+                for row, entry in zip(data, result['entries'], strict=True):
+                    self.assertEqual(row['project_page_id'], entry['project_page_id'])
+                    self.assertEqual(row['category'], entry['category'])
+                    self.assertEqual(row['absolute_floor_requests'], str(floor))
+                    self.assertEqual(row['source_csv_sha256'], pin)
+                    self.assertEqual(row['method'], result['method'])
+                    self.assertEqual(row['qualifying_scenario_count'], str(len(entry['joint_scenarios'])))
+                    self.assertEqual(
+                        [int(row[k]) for k in ('full', *joint.DAYS[1:])],
+                        [int(k in entry['joint_scenarios']) for k in joint.DAYS])
+                self.assertEqual(data[0]['title'], "'=formula")
+                self.assertEqual(data[0]['subject'], "'@subject")
+                self.assertEqual(sum(int(row['full']) for row in data), result['scenario_counts']['none'])
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                joint.render_csv(raw + b' ')
+            with self.assertRaises(ValueError):
+                joint.render_csv(raw, absolute_floor=-1)
+
 
 if __name__ == '__main__':
     unittest.main()

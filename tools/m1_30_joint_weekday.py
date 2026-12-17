@@ -70,6 +70,29 @@ def render(raw, *, absolute_floor=0):
     return (json.dumps(summarize(reader, absolute_floor=absolute_floor), ensure_ascii=False, indent=2) + '\n').encode('utf-8')
 
 
+def render_csv(raw, *, absolute_floor=0):
+    """Export one filterable row per identity, using the same pinned analysis."""
+    result = json.loads(render(raw, absolute_floor=absolute_floor))
+    out = StringIO(newline='')
+    writer = csv.writer(out, lineterminator='\r\n')
+    writer.writerow(('method', 'source_csv_sha256', 'earlier_end', 'later_end',
+                     'overlap_days', 'absolute_floor_requests', 'project_page_id',
+                     'title', 'subject', 'category', 'full', *DAYS[1:],
+                     'qualifying_scenario_count', 'limits'))
+
+    def safe(value):
+        return "'" + value if value.lstrip().startswith(('=', '+', '-', '@')) or value.startswith(('\t', '\r', '\n')) else value
+
+    for entry in result['entries']:
+        scenarios = entry['joint_scenarios']
+        writer.writerow((result['method'], result['source_csv_sha256'],
+                         result['earlier_end'], result['later_end'], result['overlap_days'],
+                         absolute_floor, entry['project_page_id'], safe(entry['title']),
+                         safe(entry['subject']), entry['category'],
+                         *(int(day in scenarios) for day in DAYS), len(scenarios), result['limits']))
+    return out.getvalue().encode('utf-8')
+
+
 def main(argv=None):
     from .m1_30_signal_csv import _write_new_csv
     parser = argparse.ArgumentParser(description=__doc__)
@@ -77,10 +100,12 @@ def main(argv=None):
     parser.add_argument('destination', type=Path)
     parser.add_argument('--absolute-floor', type=int, default=0,
                         help='exploratory minimum absolute request delta in both windows and both metrics (default: 0)')
+    parser.add_argument('--csv', action='store_true', help='export per-title scenario flags instead of JSON')
     args = parser.parse_args(argv)
     if args.absolute_floor < 0:
         parser.error('--absolute-floor must be nonnegative')
-    _write_new_csv(args.destination, render(args.source.read_bytes(), absolute_floor=args.absolute_floor))
+    renderer = render_csv if args.csv else render
+    _write_new_csv(args.destination, renderer(args.source.read_bytes(), absolute_floor=args.absolute_floor))
 
 
 if __name__ == '__main__':
