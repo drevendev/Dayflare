@@ -157,3 +157,22 @@ records identical repeated output and independent verification of all 480
 joint-scenario decisions across both cutoffs. The zero-floor output retains
 the original digest above. These two overlapping dated windows and selected
 histories cannot validate a general threshold or statistical confidence.
+
+### Filter and compare individual histories in a spreadsheet
+
+Generate two new CSV files from the same pinned 480-row input:
+
+```sh
+python -m tools.m1_30_joint_weekday weekday-reversals.csv joint.csv --csv
+python -m tools.m1_30_joint_weekday weekday-reversals.csv joint-floor-100.csv --csv --absolute-floor 100
+```
+
+Each UTF-8 CSV contains 30 data rows and 20 columns, including the local
+identity, title, subject, category, eight binary scenario flags, qualifying
+scenario count, selected floor, method, dates, source pin and limits.
+Import as UTF-8; filter by category or compare the same local identity
+across the two files. `full` means the seven-day analysis; Mon–Sun each
+mean a matched six-day omission. A 0 flag means the joint condition did not
+qualify, not zero pageviews. Titles and subjects are spreadsheet-escaped
+when needed. The default JSON and its pins remain unchanged; both CSV
+destinations must be new. No public download or new measurements are implied.
