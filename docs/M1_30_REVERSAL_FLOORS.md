@@ -126,3 +126,34 @@ each matched scenario; it is not normalized by duration or a relative baseline.
 The example cutoff is exploratory, not a validated or recommended threshold.
 Omitting the flag or specifying zero preserves the original JSON bytes and method.
 No new measurements or lifecycle classification are implied.
+
+#### Worked comparison: 0 vs 100 requests
+
+On the exact 480-row input pinned above, the two runs give:
+
+| History category | No floor | 100 requests |
+| --- | ---: | ---: |
+| Stable | 5 | 2 |
+| Full-sensitive | 3 | 1 |
+| Omission-only | 5 | 3 |
+| None qualifying | 17 | 24 |
+| Total | 30 | 30 |
+
+| Scenario | Full | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No floor | 8 | 11 | 8 | 8 | 7 | 9 | 10 | 10 |
+| 100 requests | 3 | 5 | 2 | 3 | 3 | 3 | 5 | 4 |
+
+For this cohort, the illustrative cutoff reduces full-window joint reversals
+from eight to three and stable qualifying histories from five to two.
+A history in the last category need not have unchanged attention: it simply
+has no joint reversal satisfying the selected cutoff in any of these eight
+scenarios. Category totals are not a per-history transition matrix.
+
+The accepted 100-request JSON is 6,658 bytes, SHA-256
+`196e50265804327679d63cc83baf8491484fb637c0f2dbe2be29700fa1172408`.
+The [17 December 2026 real-source CLI receipt](https://github.com/drevendev/Dayflare/pull/509#issuecomment-7805745240)
+records identical repeated output and independent verification of all 480
+joint-scenario decisions across both cutoffs. The zero-floor output retains
+the original digest above. These two overlapping dated windows and selected
+histories cannot validate a general threshold or statistical confidence.
