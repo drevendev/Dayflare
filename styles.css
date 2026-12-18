@@ -164,3 +164,10 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 #atlas-jumps a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:.85rem;font-weight:650;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}
 #atlas-jumps a:hover{border-color:var(--accent);color:var(--accent)}
 @media(max-width:580px){#atlas-jumps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#dec14-atlas-entry{margin:12px 0 0}
+#open-dec14-atlas{display:inline-flex;flex-direction:column;justify-content:center;gap:6px;min-height:48px;max-width:100%;padding:14px 16px;border:1px solid var(--ink);border-radius:9px;background:var(--ink);color:#fff;text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
+#open-dec14-atlas strong{font-size:1.08rem;line-height:1.35}
+#open-dec14-atlas small{font-size:.85rem;color:#e1e9df;line-height:1.45}
+#open-dec14-atlas:hover{background:#303a33}
+#open-dec14-atlas:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-width:580px){#open-dec14-atlas{width:100%}}
