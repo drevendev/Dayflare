@@ -37,10 +37,26 @@ HEX = re.compile(r'[0-9a-f]{64}\Z')
 DATASET = re.compile(r'run-[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\Z')
 
 
+def _unique_manifest_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise VerificationError('Duplicate M1 release manifest field')
+        result[key] = value
+    return result
+
+
+def _reject_manifest_constant(value: str) -> None:
+    raise VerificationError('Non-finite M1 release manifest constant')
+
+
 def check_manifest(raw: bytes, *, expected_dataset_id: str,
                    expected_observation_end: str) -> dict:
     try:
-        manifest = json.loads(raw)
+        manifest = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_manifest_object,
+                              parse_constant=_reject_manifest_constant)
+    except VerificationError:
+        raise
     except (ValueError, UnicodeDecodeError) as exc:
         raise VerificationError('Invalid M1 release manifest JSON') from exc
     if type(manifest) is not dict or set(manifest) != FIELDS:
