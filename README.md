@@ -430,12 +430,25 @@ cover 2026-10-11–2026-11-14 UTC. This is an editorially selected historical
 candidate, **not** the independently accepted 20-title release above, not a
 ranking of Wikipedia as a whole, and not a hosted site. The original
 [successful source and Chromium run](https://github.com/drevendev/Dayflare/actions/runs/44046865069)
-retains its [Actions artifact](https://github.com/drevendev/Dayflare/actions/runs/44046865069/artifacts/14312401439)
-only until **2026-12-17**; preserve it before expiry. An offline reader can be
-reproduced without publishing or contacting Wikimedia:
+produced artifact 14312401439, which expired on **2026-12-17** and was no
+longer listed by Actions on 18 December 2026 UTC.
+
+**Start with the Git-retained reader (no Actions ZIP or sign-in required):**
+from a clean public repository checkout, build the standalone HTML using
+Python 3.12+ and a new filename:
 
 ```sh
-# First download the original Actions ZIP as original.zip.
+python -m tools.m1_30_reader --output dayflare-30-nov14-retained.html
+# Open dayflare-30-nov14-retained.html in a browser.
+```
+
+For a portable ZIP including the retained decoded response bodies and source
+receipt, follow the [partial-source bundle instructions](docs/M1_30_PRESERVATION.md#reproducible-self-contained-partial-source-bundle-from-retained-git-bytes).
+Neither route restores the full original archive or its browser screenshots.
+
+**Historical full-archive recipe (only if you already saved the original ZIP):**
+```sh
+# Use a separately saved original.zip; the Actions artifact has expired.
 printf '%s  %s\n' \
   86133de1ed074266b172c1aa682a4cdbbaa01b3799061e78d9f9acb37d00032d original.zip | sha256sum --check
 python -m tools.m1_30_archive original.zip preserved.zip
@@ -450,8 +463,9 @@ The original 30 decoded Wikimedia API response bodies **and exact original sourc
 are now included as [checksum-verified offline archives](docs/M1_30_PRESERVATION.md#git-retained-original-decoded-pageviews-bodies).
 Run `python -m tools.m1_30_raw_archive --output /tmp/dayflare-new-raw-30 --include-receipt`
 to restore the 30 exact original JSON bodies **and byte-identical original source receipt** into a new directory. Omit `--include-receipt` for the previous 30-body behavior. The larger original
-148-file Actions source/browser bundle is **not** yet durably retained and still
-expires 2026-12-17; this source-only backup is not a Pages deployment.
+148-file Actions source/browser bundle has expired; no durable full original
+copy has been verified here. The Git-retained subset is not a replacement
+for the original browser evidence or a Pages deployment.
 
 **Independent normalized-data route (does not need the expiring Actions ZIP):**
 The repository also retains the exact 30-title candidate JSON. Build a smaller
