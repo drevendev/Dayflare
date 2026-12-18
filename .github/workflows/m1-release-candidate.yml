@@ -80,7 +80,7 @@ jobs:
               assert type(expected) is dict and len(expected) == 36
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
-              jump_nav = "<nav id=\"atlas-jumps\" aria-label=\"Explore Dayflare sections\"><a href=\"#dec14-atlas-entry\">Latest atlas</a><a href=\"#dated-niche-entry\">Earlier editions</a><a href=\"#edition-share-entry\">Compare editions</a><a href=\"#baseline-diagnostic-entry\">Sensitivity &amp; CSV</a></nav>".encode("utf-8")
+              jump_nav = "<nav id=\"atlas-jumps\" aria-label=\"Explore Dayflare sections\"><a href=\"#dec14-atlas-entry\">Latest atlas</a><a href=\"#dec03-atlas-entry\">Earlier editions</a><a href=\"#edition-share-entry\">Compare editions</a><a href=\"#baseline-diagnostic-entry\">Sensitivity &amp; CSV</a></nav>".encode("utf-8")
               assert files["index.html"].count(jump_nav) == 1
               assert b"<main>\n" + jump_nav + b"\n" in files["index.html"]
               dec14_entry = "<section id=\"dec14-atlas-entry\" aria-label=\"Latest dated 20-title atlas\"><a class=\"hero-explore\" id=\"open-dec14-atlas\" href=\"m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html\"><strong>Explore the latest 20-title atlas · 14 December</strong><small class=\"niche-window\">10 Nov–14 Dec 2026 UTC · 700 daily counts</small><small class=\"niche-scope\">Five subject areas, EN/RU · historical snapshot, not live · charts, filters and comparisons.</small></a></section>".encode("utf-8")
@@ -177,7 +177,7 @@ jobs:
               assert expected[dec03_weekday["route"]] == dec03_weekday["html_sha256"] == sha(files[dec03_weekday["route"]])
               assert len(files[dec03_weekday["route"]]) == 12871
               assert expected[dec03_weekday["atlas_route"]] == dec03_weekday["source_html_sha256"]
-              dec03_weekday_entry = "<a class=\"hero-explore\" id=\"open-weekday-dec03\" href=\"weekday-10-2026-12-03.html\"><strong>Latest atlas weekday sensitivity · 3 December</strong><small>30 Oct–3 Dec 2026 UTC · 2 of 10 median directions and 1 of 10 prior-week directions change</small></a>".encode("utf-8")
+              dec03_weekday_entry = "<a class=\"hero-explore\" id=\"open-weekday-dec03\" href=\"weekday-10-2026-12-03.html\"><strong>10-title atlas weekday sensitivity · 3 December</strong><small>30 Oct–3 Dec 2026 UTC · 2 of 10 median directions and 1 of 10 prior-week directions change</small></a>".encode("utf-8")
               assert files["index.html"].count(dec03_weekday_entry) == 1
               assert files["index.html"].count(b'id="open-weekday-dec03"') == 1
               csv_exports = {"source_revision":"1fb4607f1bd78a0067fde70861b6650ce0325985","diagnostic_version":"matched-weekday-omission-v1","panels":[{"panel":"nov28","route":"weekday-10-2026-11-28.csv","sha256":"66007eae65ba6c0c357ce247172865b3d513830efc6f6e2a241e0e6dfeb59d7f","source_html":"dayflare-10-2026-11-28.html","source_html_sha256":"179dca0d55b4cdb58cdbd5d3c1f8a01b74f3763889bbad34a3c6f5da0a8e3c63","observation_window_utc":["2026-10-25","2026-11-28"],"rows":80},{"panel":"dec1-signal","route":"weekday-10-2026-12-01-signal.csv","sha256":"abe80654c5816323705df5f0c8e0245f27c5251103233527fb9e442f902e4bf8","source_html":"dayflare-10-2026-12-01-signal.html","source_html_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","observation_window_utc":["2026-10-28","2026-12-01"],"rows":80},{"panel":"dec03","route":"weekday-10-2026-12-03.csv","sha256":"a82b6f9e32277ff7a63b2f4b5beece81764edee0d964e8bd3db774e5bd7b9e0e","source_html":"dayflare-10-2026-12-03.html","source_html_sha256":"9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c","observation_window_utc":["2026-10-30","2026-12-03"],"rows":80}]}
@@ -512,7 +512,9 @@ jobs:
           must_reject("broken native section jump", changed_hero(b'href="#edition-share-entry"', b'href="#missing-section"'))
           must_reject("broken Dec14 archive entry", changed_hero(b'id="open-dec14-atlas"', b'id="broken-dec14"'))
           must_reject("wrong Dec14 coverage", changed_hero(b"700 daily counts", b"699 daily counts"))
-          print("PASS: 69 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
+          must_reject("Earlier editions skips December cards", changed_hero(b'href="#dec03-atlas-entry"', b'href="#dated-niche-entry"'))
+          must_reject("stale latest diagnostic label", changed_hero("10-title atlas weekday sensitivity · 3 December".encode("utf-8"), "Latest atlas weekday sensitivity · 3 December".encode("utf-8")))
+          print("PASS: 71 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1916,7 +1918,7 @@ jobs:
                       response = page.goto(url, wait_until="load")
                       assert response and response.status == 200
                       jumps = page.locator("#atlas-jumps a")
-                      fragments = ["#dec14-atlas-entry", "#dated-niche-entry", "#edition-share-entry", "#baseline-diagnostic-entry"]
+                      fragments = ["#dec14-atlas-entry", "#dec03-atlas-entry", "#edition-share-entry", "#baseline-diagnostic-entry"]
                       assert jumps.count() == 4 and [a.get_attribute("href") for a in jumps.all()] == fragments
                       assert page.locator("#open-dec14-atlas").bounding_box()["y"] < height
                       for i, fragment in enumerate(fragments):
@@ -1943,6 +1945,13 @@ jobs:
                               const r=el.getBoundingClientRect();
                               return r.top < innerHeight && r.bottom > 0;
                           }""", arg=fragment[1:], timeout=3000)
+                          if fragment == "#dec03-atlas-entry":
+                              first_older = page.locator("#open-additional-dec03")
+                              assert first_older.is_visible() and "3 December" in first_older.inner_text()
+                              assert first_older.evaluate("""el => { const r=el.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }""")
+                              assert page.locator("#open-signal-atlas").is_visible()
+                              assert page.locator("#open-weekday-dec03 strong").inner_text() == "10-title atlas weekday sensitivity · 3 December"
+                              first_older.screenshot(path=f"m1-runtime-screenshots/earlier-editions-entry-{width}.png")
                       page.goto(url, wait_until="load")
                       entry = page.locator("#open-dec14-atlas")
                       assert entry.count() == 1 and entry.get_attribute("href") == "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html"
