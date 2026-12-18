@@ -80,6 +80,9 @@ jobs:
               assert type(expected) is dict and len(expected) == 36
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
+              jump_nav = "<nav id=\"atlas-jumps\" aria-label=\"Explore Dayflare sections\"><a href=\"#dec03-atlas-entry\">Latest atlas</a><a href=\"#dated-niche-entry\">Earlier editions</a><a href=\"#edition-share-entry\">Compare editions</a><a href=\"#baseline-diagnostic-entry\">Sensitivity &amp; CSV</a></nav>".encode("utf-8")
+              assert files["index.html"].count(jump_nav) == 1
+              assert b"<main>\n" + jump_nav + b"\n" in files["index.html"]
               assert files[".nojekyll"] == b""
               niche_route = "dayflare-19-2026-11-23-summary.html"
               niche_pin = "8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64"
@@ -499,7 +502,8 @@ jobs:
           wrong_nov23 = dict(files)
           wrong_nov23["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("incorrect Nov 23 provenance", wrong_nov23)
-          print("PASS: 66 fail-closed negative controls including exact dated CSVs, links and metadata")
+          must_reject("broken native section jump", changed_hero(b'href="#edition-share-entry"', b'href="#missing-section"'))
+          print("PASS: 67 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -1902,6 +1906,35 @@ jobs:
                       url = f"http://127.0.0.1:{server.server_port}/"
                       response = page.goto(url, wait_until="load")
                       assert response and response.status == 200
+                      jumps = page.locator("#atlas-jumps a")
+                      fragments = ["#dec03-atlas-entry", "#dated-niche-entry", "#edition-share-entry", "#baseline-diagnostic-entry"]
+                      assert jumps.count() == 4 and [a.get_attribute("href") for a in jumps.all()] == fragments
+                      assert page.locator("#open-additional-dec03").bounding_box()["y"] < height
+                      for i, fragment in enumerate(fragments):
+                          page.goto(url, wait_until="load")
+                          page.evaluate("window.scrollTo(0, 0)")
+                          jump = jumps.nth(i)
+                          jump.focus()
+                          page.keyboard.press("Shift+Tab")
+                          page.keyboard.press("Tab")
+                          assert jump.evaluate("""el => {
+                              const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+                              return el === document.activeElement && el.matches(':focus-visible') &&
+                                     r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth &&
+                                     el.scrollWidth<=el.clientWidth && s.outlineStyle!=='none' &&
+                                     parseFloat(s.outlineWidth)>=2;
+                          }""")
+                          assert page.evaluate("document.documentElement.scrollWidth") <= width
+                          if i == 0:
+                              page.locator("#atlas-jumps").screenshot(path=f"m1-runtime-screenshots/atlas-jumps-{width}.png")
+                          page.keyboard.press("Enter")
+                          page.wait_for_url(url + fragment)
+                          page.wait_for_function("""id => {
+                              const el=document.getElementById(id);
+                              const r=el.getBoundingClientRect();
+                              return r.top < innerHeight && r.bottom > 0;
+                          }""", arg=fragment[1:], timeout=3000)
+                      page.goto(url, wait_until="load")
                       links = page.locator("#dated-niche-entry > a.hero-explore")
                       assert links.count() == 6
                       assert [a.get_attribute("href") for a in links.all()] == routes

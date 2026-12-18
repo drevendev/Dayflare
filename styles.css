@@ -158,3 +158,9 @@ tbody th[scope="row"]{background:var(--surface);font-size:.9rem;font-weight:650}
 #open-additional-dec03:hover{background:#303a33}
 #open-additional-dec03:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @media(max-width:580px){#open-additional-dec03{width:100%}}
+
+/* Native section jumps, independent of atlas JavaScript. */
+#atlas-jumps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 12px}
+#atlas-jumps a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:.85rem;font-weight:650;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}
+#atlas-jumps a:hover{border-color:var(--accent);color:var(--accent)}
+@media(max-width:580px){#atlas-jumps{grid-template-columns:repeat(2,minmax(0,1fr))}}
