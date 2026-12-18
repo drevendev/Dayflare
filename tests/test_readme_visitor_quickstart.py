@@ -489,6 +489,24 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("control/STATE_AND_QUEUE.md#strongest-next-tasks", milestone)
         self.assertNotIn("Next: publish the accepted mobile filter improvement", milestone)
 
+    def test_expired_nov14_archive_has_git_retained_recovery_first(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("## Inspect the earlier 30-title atlas (unpublished, offline)", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("no longer listed by Actions on 18 December 2026 UTC", " ".join(section.split()))
+        self.assertLess(section.index("python -m tools.m1_30_reader --output dayflare-30-nov14-retained.html"),
+                        section.index("Historical full-archive recipe (only if you already saved the original ZIP)"))
+        self.assertIn("Neither route restores the full original archive or its browser screenshots", section)
+        self.assertNotIn("/artifacts/14312401439", section)
+        self.assertIn("86133de1ed074266b172c1aa682a4cdbbaa01b3799061e78d9f9acb37d00032d", section)
+        self.assertIn("0473e8b52f90df70c227e648a06bbae1e833740844dff77f8c28ef1e32e2b0c4", section)
+        for filename in ("M1_30_PRESERVATION.md", "M1_30_RETAINED_CANDIDATE.md", "M1_30_OFFLINE_READER.md"):
+            doc = (ROOT / "docs" / filename).read_text(encoding="utf-8")
+            self.assertIn("expired", doc)
+            self.assertIn("no durable full original copy has been verified here", " ".join(doc.lower().split()))
+            self.assertNotIn("/artifacts/14312401439", doc)
+        for filename in ("m1-30-20261117-candidate.xz.b64", "m1-30-20261117-raw-pages.xz.b64", "m1-30-20261117-source-receipt.xz.b64"):
+            self.assertTrue((ROOT / "evidence" / filename).is_file())
+
     def test_quickstart_links_to_existing_detail_headings(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         sections = [readme.split(heading, 1)[1].split("\n## ", 1)[0]

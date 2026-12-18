@@ -4,7 +4,12 @@ Issue #12. **Offline, unpublished evidence preservation; not an accepted or depl
 
 ## Reproduce from a successful Actions run
 
-Save the **original** successful `m1-30-local-pageviews-*` artifact ZIP from the read-only `M1 real EN/RU identity evidence` workflow (not an HTML-only download), then run:
+For this historical 17 November run the original Actions artifact has expired.
+Use the following full-archive recipe only if you already have the separately
+saved **original** `m1-30-local-pageviews-*` ZIP (not an HTML-only download).
+Otherwise [rebuild the retained partial-source bundle](#reproducible-self-contained-partial-source-bundle-from-retained-git-bytes).
+
+With the saved original, run:
 
 ```sh
 python -m unittest tests.test_m1_30_archive -v
@@ -75,7 +80,7 @@ replay nor a successful local browser check is a deployment.
 
 ## Actual source verification (2026-11-17)
 
-At commit `62a50e564ed0dd55dacb66f5de9a5970e17121a9`, real [workflow #44046865069](https://github.com/drevendev/Dayflare/actions/runs/44046865069) produced [artifact #14312401439](https://github.com/drevendev/Dayflare/actions/runs/44046865069/artifacts/14312401439), expiring 2026-12-17. Independently reproduced locally from those archived source bytes:
+At commit `62a50e564ed0dd55dacb66f5de9a5970e17121a9`, real [workflow #44046865069](https://github.com/drevendev/Dayflare/actions/runs/44046865069) produced artifact #14312401439 (expired 2026-12-17; absent from the run's artifact listing on 18 December 2026 UTC). Independently reproduced locally from those archived source bytes:
 
 - Dataset ID `run-20261117-083055-361cff6a3eb7`, candidate SHA-256 `8c2c164d6bc35ca22786efba3a3581e76290a68de3a1006928acd79013c912f1`.
 - EN and RU Wikipedia: 3 selected pages × 5 subjects × 2 editions = **30 complete title histories**, 1,050 exact daily observations over 2026-10-11–2026-11-14 UTC.
@@ -147,10 +152,12 @@ and the compressed XZ to
 **Partial only:** these two compact capsules do *not* retain the original
 transport-level wire gzip bytes, identity/seed receipts, stage duplications,
 320/390/1280 Chromium screenshots, or the full 148-original-file
-archive. [Actions artifact #14312401439](https://github.com/drevendev/Dayflare/actions/runs/44046865069/artifacts/14312401439)
-still expires on **2026-12-17**. Keep the independently verified complete
-ZIP and digest under #12; this Git-retained subset does not establish provider
-authenticity, public release approval, Pages provisioning or LIVE_VERIFIED.
+archive. Actions artifact #14312401439 expired on **2026-12-17**; no durable
+full original copy has been verified here. If you have a separately saved
+complete ZIP, verify its independent digest under #12. Otherwise use the
+[partial-source bundle below](#reproducible-self-contained-partial-source-bundle-from-retained-git-bytes).
+This Git-retained subset does not establish provider authenticity, public
+release approval, Pages provisioning or LIVE_VERIFIED.
 
 
 ## Reproducible self-contained partial-source bundle from retained Git bytes
