@@ -71,14 +71,16 @@ The source-candidate SHA-256 in the path is checked against the archived
 manifest, and that manifest is checked against the exact archived HTML.
 Existing archived releases are revalidated and copied unchanged; malformed,
 incomplete, overwritten or nonmonotonic archives abort the entire stage.
-The deliberately bounded policy retains at most **three prior versions**;
-a fourth refresh is rejected until a separately reviewed retention migration
-is defined. No archive is silently evicted. Both source trees and separately
-reviewed supplemental evidence remain untouched.
+The deliberately bounded policy retains at most **six prior versions**,
+plus the byte-identical active alias. A seventh refresh is rejected once
+six prior versions are retained, until a separately reviewed retention
+migration is defined. Independent limits of 100 files, 8 MiB per file and
+24 MiB aggregate can reject staging earlier. No archive is silently evicted.
+Both source trees and separately reviewed supplemental evidence remain untouched.
 
 The mutable `m1/index.html` is complemented by a **byte-identical current
 archive** at `m1/archives/<current-source-candidate-sha256>/index.html`,
-created during the same source-verified staging step. Up to **three previous**
+created during the same source-verified staging step. Up to **six previous**
 versions remain under their own hashes; neither active nor previous paths
 are silently replaced or evicted. On the mutable M1 page, JavaScript enhances
 topic, filtered-view and pair Share links to target the same-origin immutable
