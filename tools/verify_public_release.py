@@ -567,6 +567,29 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
     return assets
 
 
+def _unique_manifest_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise VerificationError('Duplicate release manifest field')
+        result[key] = value
+    return result
+
+
+def _reject_manifest_constant(value: str) -> None:
+    raise VerificationError('Non-finite release manifest constant')
+
+
+def _decode_release_manifest(raw: bytes) -> object:
+    try:
+        return json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_manifest_object,
+                          parse_constant=_reject_manifest_constant)
+    except VerificationError:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise VerificationError('Invalid release manifest JSON') from exc
+
+
 def verify(base_url: str, expected_manifest_sha256: str, *, allow_loopback_http: bool = False) -> Verification:
     https = origin(base_url, allow_loopback_http=allow_loopback_http)
     if not isinstance(expected_manifest_sha256, str) or not re.fullmatch('[0-9a-f]{64}', expected_manifest_sha256):
@@ -575,10 +598,7 @@ def verify(base_url: str, expected_manifest_sha256: str, *, allow_loopback_http:
     raw = _fetch(opener, base_url + 'release-manifest.json', 'release-manifest.json', MAX_MANIFEST_BYTES)
     if hexdigest(raw) != expected_manifest_sha256:
         raise VerificationError('Served manifest differs from independently accepted release SHA-256')
-    try:
-        manifest = json.loads(raw)
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise VerificationError('Invalid release manifest JSON') from exc
+    manifest = _decode_release_manifest(raw)
     if not isinstance(manifest, dict) or manifest.get('dataset_id') != EXPECTED_DATASET or manifest.get('method_version') != EXPECTED_METHOD or manifest.get('observation_window_utc') != EXPECTED_WINDOW:
         raise VerificationError('Wrong dataset, method or observation window')
     assets = validate_niche_inventory(manifest, expected_manifest_sha256)
