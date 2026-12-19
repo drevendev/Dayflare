@@ -35,6 +35,7 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          WEEKDAY_CSV_RECEIPT, WEEKDAY_CSV_PINS, _type,
                                          ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256,
                                          ONE_REQUEST_RECEIPT, ONE_REQUEST_ROUTE, ONE_REQUEST_SHA256,
+                                         DEC14_NAV_MANIFEST_SHA256, DEC14_NAV_ROOT_SHA256, DEC14_NAV_CSS_SHA256,
                                          NOV23_WEEKDAY_MANIFEST_SHA256, NOV23_WEEKDAY_ROOT_SHA256,
                                          NOV23_WEEKDAY_CSS_SHA256, NOV23_WEEKDAY_RECEIPT,
                                          NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE)
@@ -496,6 +497,25 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         changed['auxiliary_nov23_weekday_diagnostic'] = copy.deepcopy(NOV23_WEEKDAY_RECEIPT)
         with self.assertRaisesRegex(VerificationError, 'Unexpected Nov 23 weekday diagnostic receipt'):
             validate_niche_inventory(changed, ONE_REQUEST_MANIFEST_SHA256)
+
+        # #517 only changes the landing and stylesheet, not historical readers.
+        current = copy.deepcopy(niche)
+        current['files_sha256'].update({'index.html': DEC14_NAV_ROOT_SHA256,
+                                        'styles.css': DEC14_NAV_CSS_SHA256})
+        self.assertEqual(len(validate_niche_inventory(current, DEC14_NAV_MANIFEST_SHA256)), 36)
+        for invalid, wrong_pin in ((current, NOV23_WEEKDAY_MANIFEST_SHA256),
+                                   (niche, DEC14_NAV_MANIFEST_SHA256), (current, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for path in ('index.html', 'styles.css', NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE):
+            changed = copy.deepcopy(current)
+            changed['files_sha256'][path] = '0' * 64
+            with self.subTest(path=path), self.assertRaises(VerificationError):
+                validate_niche_inventory(changed, DEC14_NAV_MANIFEST_SHA256)
+        changed = copy.deepcopy(current)
+        changed['auxiliary_nov23_weekday_diagnostic']['csv_rows'] = 151
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(changed, DEC14_NAV_MANIFEST_SHA256)
 
     def test_weekday_csv_content_type(self):
         for mime in ('text/csv; charset=utf-8', 'application/csv', 'application/octet-stream'):
