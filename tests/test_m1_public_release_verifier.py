@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from tools.verify_m1_public_release import VerificationError, check_manifest, verify, verify_archive
 
@@ -205,6 +206,41 @@ class M1PublicReleaseTests(unittest.TestCase):
             json.dumps(prior).encode(),
             expected_dataset_id=DATASET, expected_observation_end='9999-12-30')
         self.assertEqual(checked['observation_end'], '9999-12-30')
+
+    def test_ambiguous_pinned_manifest_rejected_before_fetching_reader(self):
+        _, manifest = release()
+        raw = json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode() + b'\n'
+        cases = (
+            (b'{"series":19,' + raw[1:], 'Duplicate M1'),
+            (b'{"series":20,' + raw[1:], 'Duplicate M1'),
+            (b'{"ser\\u0069es":20,' + raw[1:], 'Duplicate M1'),
+            (raw.decode().encode('utf-16'), 'Invalid M1 release manifest JSON'),
+            (raw.decode().encode('utf-32'), 'Invalid M1 release manifest JSON'),
+            (raw.replace(b'"series":20', b'"series":NaN'), 'Non-finite M1'),
+            (raw.replace(b'"series":20', b'"series":Infinity'), 'Non-finite M1'),
+            (b'\xff' + raw, 'Invalid M1 release manifest JSON'),
+        )
+        url = 'https://drevendev.github.io/Dayflare/m1/'
+        for malformed, message in cases:
+            for archived in (False, True):
+                with self.subTest(message=message, archived=archived, raw=malformed[:24]):
+                    # Even a matching external pin does not make ambiguous JSON
+                    # valid. Refuse before requesting the HTML or its root alias.
+                    with patch('tools.verify_m1_public_release._fetch',
+                               return_value=malformed) as fetch:
+                        with self.assertRaisesRegex(VerificationError, message):
+                            if archived:
+                                verify_archive(url, digest(malformed), DATASET, END, 'a' * 64)
+                            else:
+                                verify(url, digest(malformed), DATASET, END)
+                        fetch.assert_called_once()
+
+    def test_utf8_manifest_key_order_and_whitespace_remain_compatible(self):
+        _, manifest = release()
+        for raw in (json.dumps(manifest).encode(),
+                    json.dumps(manifest, sort_keys=True, indent=2).encode()):
+            self.assertEqual(check_manifest(raw, expected_dataset_id=DATASET,
+                                            expected_observation_end=END), manifest)
 
     def test_invalid_manifest_fields_rejected(self):
         html, manifest = release()

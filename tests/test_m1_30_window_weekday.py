@@ -56,3 +56,94 @@ class WindowWeekdayTests(unittest.TestCase):
         b[('en.wikipedia',1)][1]['2026-11-04'] += 1
         with self.assertRaisesRegex(ValueError,'shared days'):
             render(a,b)
+
+    def test_retained_earlier_capsule_pin_and_members(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import json
+        from tools.m1_30_window_weekday import EARLIER_CAPSULE, earlier_members
+
+        capsule = Path(__file__).resolve().parents[1] / 'evidence/m1-30-20261124-source.xz.b64'
+        self.assertEqual(sha256(capsule.read_bytes()).hexdigest(), EARLIER_CAPSULE)
+        members = earlier_members(capsule, retained=True)
+        self.assertEqual(len(members), 33)
+        receipt = json.loads(members['source-receipt.json'])
+        self.assertEqual((receipt['observation_start'], receipt['observation_end']),
+                         ('2026-10-18', '2026-11-21'))
+        self.assertEqual(sha256(members['candidate.json']).hexdigest(), receipt['candidate_sha256'])
+        self.assertEqual(sha256(members['seeds.json']).hexdigest(), receipt['seed_sha256'])
+        for source in receipt['sources']:
+            self.assertEqual(sha256(members[source['raw_member']]).hexdigest(), source['body_sha256'])
+        with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+            earlier_members(capsule)
+        with TemporaryDirectory() as tmp:
+            altered = Path(tmp) / 'altered.b64'
+            altered.write_bytes(capsule.read_bytes() + b'\n')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                earlier_members(altered, retained=True)
+
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from hashlib import sha256
+from unittest.mock import patch
+import unittest
+from tools import m1_30_window_weekday as weekday
+
+
+class ComparisonOutputTests(unittest.TestCase):
+    def test_comparison_only_and_default_share_validation_and_no_replace(self):
+        from tools import m1_30_source_capsule as capsule, m1_30_signal_csv as signal
+        from tools import m1_30_window_compare as compare
+
+        raw = b'synthetic comparison\r\n'
+        diagnostic = b'synthetic diagnostic\r\n'
+        a, b = ('earlier candidate', 'earlier receipt'), ('later candidate', 'later receipt')
+        with TemporaryDirectory() as tmp, \
+             patch.object(weekday, 'earlier_members', return_value='earlier members') as earlier, \
+             patch.object(capsule, 'extract_source_members', return_value='later members') as later, \
+             patch.object(signal, '_load_verified_members', side_effect=[a, b]*4) as verify, \
+             patch.object(compare, 'render_comparison', return_value=raw) as comparison, \
+             patch.object(compare, '_index', return_value=(None, {})) as index, \
+             patch.object(weekday, 'render', return_value=diagnostic) as render, \
+             patch.object(weekday, 'COMPARISON', sha256(raw).hexdigest()):
+            target = Path(tmp) / 'comparison.csv'
+            args = ['earlier.b64', 'later.zip', str(target), '--earlier-capsule']
+            weekday.main(args + ['--comparison-only'])
+            self.assertEqual(target.read_bytes(), raw)
+            earlier.assert_called_once_with(Path('earlier.b64'), retained=True)
+            later.assert_called_once_with(Path('later.zip'), weekday.LATER)
+            comparison.assert_called_once_with(a, b, weekday.EARLIER, weekday.LATER)
+            self.assertEqual([c.args for c in verify.call_args_list], [('earlier members',), ('later members',)])
+            index.assert_not_called()
+            render.assert_not_called()
+            with self.assertRaises(FileExistsError):
+                weekday.main(args + ['--comparison-only'])
+            self.assertEqual(target.read_bytes(), raw)
+            target2 = Path(tmp) / 'weekday.csv'
+            weekday.main(['earlier.zip', 'later.zip', str(target2)])
+            earlier.assert_called_with(Path('earlier.zip'), retained=False)
+            self.assertEqual(target2.read_bytes(), diagnostic)
+            self.assertEqual(index.call_count, 2)
+            render.assert_called_once_with({}, {})
+            comparison.return_value = b'changed comparison'
+            target3 = Path(tmp) / 'bad.csv'
+            with self.assertRaisesRegex(ValueError, 'comparison SHA-256 mismatch'):
+                weekday.main(['earlier.zip', 'later.zip', str(target3), '--comparison-only'])
+            self.assertFalse(target3.exists())
+            self.assertEqual(set(Path(tmp).iterdir()), {target, target2})
+
+    def test_comparison_only_rejects_source_validation_failure(self):
+        from tools import m1_30_source_capsule as capsule, m1_30_signal_csv as signal
+        from tools import m1_30_window_compare as compare
+        with TemporaryDirectory() as tmp, \
+             patch.object(weekday, 'earlier_members', return_value={}), \
+             patch.object(capsule, 'extract_source_members', return_value={}), \
+             patch.object(signal, '_load_verified_members', side_effect=[({}, {}), ValueError('bad source')]), \
+             patch.object(compare, 'render_comparison') as comparison:
+            target = Path(tmp) / 'bad.csv'
+            with self.assertRaisesRegex(ValueError, 'bad source'):
+                weekday.main(['earlier.zip', 'later.zip', str(target), '--comparison-only'])
+            comparison.assert_not_called()
+            self.assertFalse(target.exists())
