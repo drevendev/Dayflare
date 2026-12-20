@@ -6,6 +6,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/m1-30-replay-acceptance.yml
+      - tools/m1_30_weekday_reader.py
+      - tools/m1_30_window_weekday.py
+      - tests/m1/browser_30_weekday_reversals.py
   workflow_dispatch:
     inputs:
       artifact_id:
@@ -208,5 +211,33 @@ jobs:
             artifacts/historical/
             artifacts/historical-receipt.json
             artifacts/historical-browser/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Reproduce exact matched-weekday reader from the two accepted sources
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/weekday-reader artifacts/weekday-repeat
+          python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 artifacts/original.zip artifacts/weekday-reversals.csv --earlier-capsule
+          python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 artifacts/original.zip artifacts/weekday-repeat.csv --earlier-capsule
+          cmp artifacts/weekday-reversals.csv artifacts/weekday-repeat.csv
+          printf '%s  %s\n' cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f artifacts/weekday-reversals.csv | sha256sum --check
+          python -m tools.m1_30_weekday_reader artifacts/weekday-reversals.csv artifacts/weekday-reader/index.html
+          python -m tools.m1_30_weekday_reader artifacts/weekday-repeat.csv artifacts/weekday-repeat/index.html
+          cmp artifacts/weekday-reader/index.html artifacts/weekday-repeat/index.html
+          printf '%s  %s\n' 7f18c1b5efdfc5ac8646eecf839bba2b96c28fae6b0ac529793d0237128ac752 artifacts/weekday-reader/index.html | sha256sum --check
+      - name: Check exact weekday reader in native Chromium without JavaScript
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          python tests/m1/browser_30_weekday_reversals.py artifacts/weekday-reversals.csv artifacts/weekday-reader/index.html artifacts/weekday-browser
+      - name: Retain exact weekday reader and browser evidence (not published)
+        if: ${{ success() && (github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-weekday-reader-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/weekday-reader/index.html
+            artifacts/weekday-browser/
           if-no-files-found: error
           retention-days: 14

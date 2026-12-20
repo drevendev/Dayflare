@@ -88,6 +88,32 @@ class ReplayWorkflowTests(unittest.TestCase):
             self.assertIn(needle, script)
 
 
+    def test_exact_weekday_reader_uses_existing_pins_and_native_browser(self):
+        start = self.text.index('      - name: Reproduce exact matched-weekday reader')
+        section = self.text[start:]
+        for required in ('--earlier-capsule', 'evidence/m1-30-20261124-source.xz.b64',
+                         'cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f',
+                         '7f18c1b5efdfc5ac8646eecf839bba2b96c28fae6b0ac529793d0237128ac752',
+                         'cmp artifacts/weekday-reversals.csv artifacts/weekday-repeat.csv',
+                         'cmp artifacts/weekday-reader/index.html artifacts/weekday-repeat/index.html',
+                         'browser_30_weekday_reversals.py', 'success() &&',
+                         'artifacts/weekday-browser/', 'if-no-files-found: error'):
+            self.assertIn(required, section)
+        self.assertLess(section.index('sha256sum --check'), section.index('browser_30_weekday_reversals.py'))
+        self.assertLess(section.index('browser_30_weekday_reversals.py'), section.index('actions/upload-artifact'))
+        for forbidden in ('curl ', 'GH_TOKEN:', 'artifacts/original.zip\n', 'deploy-pages', 'git push'):
+            self.assertNotIn(forbidden, section)
+        script = (WORKFLOW.parents[2] / 'tests/m1/browser_30_weekday_reversals.py').read_text(encoding='utf-8')
+        for required in ('java_script_enabled=False', 'response.body()', 'to_be_focused()',
+                         'to_have_count(480)', 'article["panels"] == expected', '(320, 700)',
+                         '(390, 844)', '(1280, 900)', 'assert not external and not errors',
+                         'focus_caption_clearance(first, first_table)',
+                         'focus_caption_clearance(second, second_table)',
+                         'geometry["clearance"] >= 1',
+                         'capture("focused-open-card", page.locator("article").first)'):
+            self.assertIn(required, script)
+
+
 class RetainedReplayWorkflowTests(unittest.TestCase):
     def test_historical_window_reader_has_pinned_replay_and_native_browser(self):
         text = WORKFLOW.read_text(encoding='utf-8')
