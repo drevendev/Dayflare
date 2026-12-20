@@ -93,19 +93,51 @@ def render_csv(raw, *, absolute_floor=0):
     return out.getvalue().encode('utf-8')
 
 
+def render_floor_sweep(raw, *, floors):
+    """Export one aggregate row per exploratory absolute floor."""
+    if not isinstance(floors, (list, tuple)) or not 1 <= len(floors) <= 16:
+        raise ValueError('provide 1–16 distinct nonnegative integer floors')
+    if any(type(floor) is not int or floor < 0 for floor in floors) or len(set(floors)) != len(floors):
+        raise ValueError('provide 1–16 distinct nonnegative integer floors')
+    out = StringIO(newline='')
+    writer = csv.writer(out, lineterminator='\r\n')
+    categories = ('stable', 'full_sensitive', 'omission_only', 'none')
+    writer.writerow(('method', 'source_csv_sha256', 'earlier_end', 'later_end',
+                     'overlap_days', 'histories', 'absolute_floor_requests', *categories,
+                     'full', *DAYS[1:], 'limits'))
+    for floor in sorted(floors):
+        result = json.loads(render(raw, absolute_floor=floor))
+        writer.writerow((result['method'], result['source_csv_sha256'],
+                         result['earlier_end'], result['later_end'], result['overlap_days'],
+                         result['histories'], floor,
+                         *(result['category_counts'][category] for category in categories),
+                         *(result['scenario_counts'][day] for day in DAYS),
+                         'Exploratory comparison; no recommended threshold. Six-day and seven-day totals are not normalized. ' + result['limits']))
+    return out.getvalue().encode('utf-8')
+
+
 def main(argv=None):
     from .m1_30_signal_csv import _write_new_csv
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
-    parser.add_argument('--absolute-floor', type=int, default=0,
+    parser.add_argument('--absolute-floor', type=int, default=None,
                         help='exploratory minimum absolute request delta in both windows and both metrics (default: 0)')
-    parser.add_argument('--csv', action='store_true', help='export per-title scenario flags instead of JSON')
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--csv', action='store_true', help='export per-title scenario flags instead of JSON')
+    output.add_argument('--floor-sweep', type=int, nargs='+', metavar='FLOOR',
+                        help='export aggregate CSV for 1–16 distinct exploratory absolute floors')
     args = parser.parse_args(argv)
-    if args.absolute_floor < 0:
+    if args.absolute_floor is not None and args.absolute_floor < 0:
         parser.error('--absolute-floor must be nonnegative')
-    renderer = render_csv if args.csv else render
-    _write_new_csv(args.destination, renderer(args.source.read_bytes(), absolute_floor=args.absolute_floor))
+    if args.floor_sweep is not None:
+        if args.absolute_floor is not None:
+            parser.error('--floor-sweep cannot be combined with --absolute-floor')
+        payload = render_floor_sweep(args.source.read_bytes(), floors=args.floor_sweep)
+    else:
+        renderer = render_csv if args.csv else render
+        payload = renderer(args.source.read_bytes(), absolute_floor=args.absolute_floor or 0)
+    _write_new_csv(args.destination, payload)
 
 
 if __name__ == '__main__':

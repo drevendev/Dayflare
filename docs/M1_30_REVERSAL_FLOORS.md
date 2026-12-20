@@ -176,3 +176,22 @@ mean a matched six-day omission. A 0 flag means the joint condition did not
 qualify, not zero pageviews. Titles and subjects are spreadsheet-escaped
 when needed. The default JSON and its pins remain unchanged; both CSV
 destinations must be new. No public download or new measurements are implied.
+
+### Compare several exploratory floors in one table
+
+Use a new destination and choose up to 16 distinct nonnegative integer cutoffs:
+
+```sh
+python -m tools.m1_30_joint_weekday weekday-reversals.csv joint-sweep.csv --floor-sweep 0 25 50 100 200
+```
+
+The UTF-8 CSV contains one row per cutoff in ascending order, with all four
+category counts, all eight scenario counts, source digest, dates, cohort size
+and the underlying method. The `full` column is the seven-day scenario; the
+weekday columns are separate matched six-day omissions. Counts within each
+scenario cannot increase with the cutoff, but individual category counts
+need not be monotonic. Zero retains the original no-floor definition.
+The example cutoffs are exploratory, not recommended thresholds. The sweep
+cannot be combined with `--csv` or `--absolute-floor`. Existing JSON and
+per-title CSV outputs, the input pin, and no-replace destination rule are
+unchanged. No new measurements or public release are implied.
