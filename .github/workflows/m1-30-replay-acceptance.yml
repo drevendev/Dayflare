@@ -205,7 +205,7 @@ jobs:
           python -m tools.m1_30_weekday_reader artifacts/weekday-reversals.csv artifacts/weekday-reader/index.html
           python -m tools.m1_30_weekday_reader artifacts/weekday-repeat.csv artifacts/weekday-repeat/index.html
           cmp artifacts/weekday-reader/index.html artifacts/weekday-repeat/index.html
-          printf '%s  %s\n' 111d5eadb353683180cdd02ffcab9da2dd781b84b41289f6409a742c8780bbd7 artifacts/weekday-reader/index.html | sha256sum --check
+          printf '%s  %s\n' 7f18c1b5efdfc5ac8646eecf839bba2b96c28fae6b0ac529793d0237128ac752 artifacts/weekday-reader/index.html | sha256sum --check
       - name: Check exact weekday reader in native Chromium without JavaScript
         if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
         run: |

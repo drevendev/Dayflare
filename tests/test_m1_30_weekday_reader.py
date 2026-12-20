@@ -28,6 +28,13 @@ class WeekdayReaderTests(unittest.TestCase):
         self.assertLess(html.index(explanation), html.index('<div class="tiles">'))
         self.assertIn('Compare seven-day totals with seven-day totals, and six-day totals with six-day totals.', html)
 
+    def test_open_table_spacing_preserves_visible_focus(self):
+        html = render(fixture()).decode()
+        self.assertIn('summary:focus-visible,a:focus-visible{outline:3px solid #126b9a;outline-offset:3px}', html)
+        self.assertIn('details[open] > table{margin-top:8px}', html)
+        self.assertEqual(html.count('<details>'), 60)
+        self.assertEqual(html.count('<tr><th scope="row">'), 480)
+
     def test_missing_duplicate_and_bad_sign(self):
         rows = fixture()
         for bad in (rows[:-1], rows + rows[:1]):

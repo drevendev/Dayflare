@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 CSV_PIN = "cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f"
-HTML_PIN = "111d5eadb353683180cdd02ffcab9da2dd781b84b41289f6409a742c8780bbd7"
+HTML_PIN = "7f18c1b5efdfc5ac8646eecf839bba2b96c28fae6b0ac529793d0237128ac752"
 METRICS = {"median": "Prior four-week median", "previous_week": "Previous week"}
 DAYS = ("none", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -59,6 +59,26 @@ def expectations(source):
 
 def no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+def focus_caption_clearance(summary, table):
+    """The visible focus outline must not paint over the open table caption."""
+    expect(summary).to_be_focused()
+    geometry = table.evaluate("""table => {
+        const summary = table.previousElementSibling;
+        const style = getComputedStyle(summary);
+        const outline = parseFloat(style.outlineWidth);
+        const offset = parseFloat(style.outlineOffset);
+        return {
+            focusVisible: summary.matches(':focus-visible'),
+            outlineWidth: outline,
+            clearance: table.caption.getBoundingClientRect().top -
+                summary.getBoundingClientRect().bottom - outline - offset
+        };
+    }""")
+    assert geometry["focusVisible"] and geometry["outlineWidth"] >= 2, geometry
+    assert geometry["clearance"] >= 1, geometry
+    return geometry["clearance"]
 
 
 def check(browser, url, expected, output, width, height):
@@ -122,13 +142,17 @@ def check(browser, url, expected, output, width, height):
         expect(first_table).to_be_visible()
         assert first_table.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         no_overflow(page)
+        first_clearance = focus_caption_clearance(first, first_table)
         capture("exact-table", first_table)
+        capture("focused-open-card", page.locator("article").first)
         page.keyboard.press("Space")
         expect(page.locator("article details[open]")).to_have_count(0)
         page.keyboard.press("Tab")
         expect(second).to_be_focused()
         page.keyboard.press("Enter")
-        expect(page.locator("article table").nth(1)).to_be_visible()
+        second_table = page.locator("article table").nth(1)
+        expect(second_table).to_be_visible()
+        second_clearance = focus_caption_clearance(second, second_table)
         no_overflow(page)
         last.scroll_into_view_if_needed()
         assert last.bounding_box()["height"] >= 44
@@ -141,6 +165,7 @@ def check(browser, url, expected, output, width, height):
         return {"viewport": [width, height], "javascript": False, "histories": 30,
                 "disclosures": 60, "rows": 480, "signed_values": 960,
                 "keyboard": "PASS", "overflow": "PASS", "foreign_requests": external,
+                "focus_caption_clearance_px": [first_clearance, second_clearance],
                 "screenshots": shots}
     finally:
         page.close()
