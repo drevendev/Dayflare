@@ -133,6 +133,27 @@ jobs:
             artifacts/feedback-browser/
           if-no-files-found: error
           retention-days: 14
+      - name: Reproduce exact historical window comparison twice
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          set -euo pipefail
+          python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 artifacts/original.zip artifacts/window-comparison.csv --earlier-capsule --comparison-only
+          python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 artifacts/original.zip artifacts/window-comparison-repeat.csv --earlier-capsule --comparison-only
+          cmp artifacts/window-comparison.csv artifacts/window-comparison-repeat.csv
+          printf '%s  %s\n' 4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce artifacts/window-comparison.csv | sha256sum --check
+      - name: Check exact historical window reader in native Chromium
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          python tests/m1/browser_30_window_reader.py --historical-csv artifacts/window-comparison.csv --output artifacts/window-comparison-browser
+          printf '%s  %s\n' 08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b artifacts/window-comparison-browser/historical.html | sha256sum --check
+      - name: Retain exact historical comparison browser evidence (not published)
+        if: ${{ success() && (github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-window-reader-historical-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: artifacts/window-comparison-browser/
+          if-no-files-found: error
+          retention-days: 14
       - name: Prepare and verify a distinct historical-hosted candidate
         run: |
           set -euo pipefail

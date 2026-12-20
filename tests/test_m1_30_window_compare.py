@@ -50,6 +50,44 @@ class WindowCompareTests(unittest.TestCase):
         b[1]['sources'].reverse()
         self.assertEqual(self.compare(a,b), result)
 
+    def test_offline_reader_grouping_and_escaping(self):
+        from tools.m1_30_window_reader import render_html
+        from html.parser import HTMLParser
+        from hashlib import sha256
+
+        a, b = fixture(0), fixture(17)
+        for candidate, _ in (a, b):
+            candidate['series'][1]['title'] = '<script>alert(1)</script>'
+        raw = self.compare(a, b)
+        html = render_html(raw).decode('utf-8')
+        self.assertEqual(html.encode('utf-8'), render_html(raw))
+        self.assertIn('Synthetic or unverified comparison', html)
+        self.assertIn('540 identical shared title-days', html)
+        self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
+        self.assertNotIn('<script>', html)
+        self.assertIn(sha256(raw).hexdigest(), html)
+        self.assertEqual(html.count('<article>'), 30)
+        self.assertEqual(html.count('<th scope="row">'), 90)
+        self.assertIn('No matching histories.', html)
+
+        class Anchors(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids, self.links = [], []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if 'id' in attrs:
+                    self.ids.append(attrs['id'])
+                if tag == 'a' and attrs.get('href', '').startswith('#'):
+                    self.links.append(attrs['href'][1:])
+        parser = Anchors()
+        parser.feed(html)
+        self.assertEqual(len(parser.ids), len(set(parser.ids)))
+        self.assertTrue(set(parser.links) <= set(parser.ids))
+        self.assertEqual(len(parser.links), 8)
+        with self.assertRaisesRegex(ValueError, '30 unique'):
+            render_html(raw.splitlines(keepends=True)[0])
+
     def test_reject_incompatible_windows_and_identity(self):
         for change, message in (
             (lambda b: b[0].update(method_version='v2'), 'method'),
@@ -163,11 +201,11 @@ class WindowSourceIntegrationTests(unittest.TestCase):
             ap, bp = archive(earlier, 0), archive(later, 17)
             out, again = root / 'comparison.csv', root / 'again.csv'
 
-            def cli(destination):
+            def cli(destination, *extra):
                 return subprocess.run(
                     [sys.executable, '-m', 'tools.m1_30_window_compare',
                      str(earlier), str(later), str(destination),
-                     '--earlier-sha256', ap, '--later-sha256', bp],
+                     '--earlier-sha256', ap, '--later-sha256', bp, *extra],
                     cwd=Path(__file__).resolve().parents[1],
                     capture_output=True, timeout=30)
 
@@ -199,4 +237,15 @@ class WindowSourceIntegrationTests(unittest.TestCase):
             self.assertIn(b'FileExistsError', refused.stderr)
             self.assertEqual(out.read_bytes(), first)
             self.assertEqual((digest(earlier.read_bytes()), digest(later.read_bytes())), (ap, bp))
-            self.assertEqual(set(root.iterdir()), {earlier, later, out, again})
+            html = root / 'comparison.html'
+            result = cli(html, '--html')
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            from tools.m1_30_window_reader import render_html
+            self.assertEqual(html.read_bytes(), render_html(first))
+            self.assertIn(b'Both directions changed (1)', html.read_bytes())
+            self.assertIn(b'Neither direction changed (29)', html.read_bytes())
+            denied = cli(html, '--html')
+            self.assertNotEqual(denied.returncode, 0)
+            self.assertEqual(html.read_bytes(), render_html(first))
+            self.assertEqual(out.read_bytes(), first)
+            self.assertEqual(set(root.iterdir()), {earlier, later, out, again, html})
