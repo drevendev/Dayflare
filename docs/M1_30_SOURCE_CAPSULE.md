@@ -141,3 +141,49 @@ window dates, shared-day totals, source pins and the SHA-256 of the correspondin
 comparison CSV. The existing default CSV command remains unchanged. This is a
 local historical comparison, not a published atlas, new acquisition or lifecycle
 classification. An existing output is never replaced.
+
+### Reproduce matched-weekday reversals after the November original expires
+
+For the [480-row matched-weekday reversal diagnostic](M1_30_REVERSAL_FLOORS.md#matched-utc-weekday-sensitivity-across-both-windows),
+the already retained November source capsule can replace the earlier original
+ZIP. The December 8 original ZIP is still required; save it before its own
+10 January 2027 expiry. No new capsule, original archive upload or data
+request is needed.
+
+```sh
+python -m tools.m1_30_window_weekday \
+  evidence/m1-30-20261124-source.xz.b64 original-dec08.zip weekday-reversals.csv \
+  --earlier-capsule
+```
+
+The opt-in mode checks the fixed accepted capsule SHA-256
+`10d7fa4ed4b7c2bdab98d3c7d4c64a70d12b27aa15df5d4fd67f16194b93c543`
+and original November pin, then runs the same source verifier, comparison
+digest gate and no-replace writer as the two-ZIP mode. Both modes must
+produce the same CSV SHA-256
+`cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f`.
+The capsule preserves exact source members, not the original ZIP or its
+browser evidence. The general comparison command above still requires both originals.
+No publication, new measurements or lifecycle classification is implied.
+
+To reproduce the exact 30-row, 31-column historical comparison CSV instead,
+use the same pinned inputs and select `--comparison-only`:
+
+```sh
+python -m tools.m1_30_window_weekday \
+  evidence/m1-30-20261124-source.xz.b64 original-dec08.zip window-comparison.csv \
+  --earlier-capsule --comparison-only
+```
+
+The command writes the already validated comparison bytes only after both source
+checks and the fixed comparison SHA-256
+`4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce` agree.
+Use the output with the [reversal-floor diagnostic](M1_30_REVERSAL_FLOORS.md).
+The default 480-row weekday output and generic comparison command are unchanged.
+Use a new output filename; the December original remains necessary.
+
+The native archived-source acceptance workflow also renders this exact pinned
+comparison CSV twice into the offline reader and checks its SHA-256
+`08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b`, keyboard navigation and 320/390/1280px geometry.
+The retained derived browser evidence is not a public release or a substitute
+for the original archives. The generic two-ZIP `--html` command remains unchanged.

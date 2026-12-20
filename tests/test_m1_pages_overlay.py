@@ -284,7 +284,7 @@ class M1PagesOverlayTests(unittest.TestCase):
     def test_reviewed_release_workflow_pins_are_bounded(self):
         path = ".github/workflows/m1-release-candidate.yml"
         reviewed = APPROVED_RELEASE_METADATA_BLOBS[path]
-        self.assertEqual(len(reviewed), 23)
+        self.assertEqual(len(reviewed), 26)
         self.assertIn("68bc227fb8eb3585cc5df301a74610ea57e4e84d", reviewed)
         self.assertIn("f20477903f865c37a1a656b526a1872e0f3f35e3", reviewed)
         self.assertIn("7c84b1b928e965457470cbb793292e2f176890cf", reviewed)
@@ -317,7 +317,27 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertIn("158404b40c3822e5202cc7b901513b7cd1163976", reviewed)
         # PR #460: reviewed and landed Nov 23 weekday report workflow, not an arbitrary template.
         self.assertIn("5c4fbb89640d6d3d226cb5caad3b80152e88917e", reviewed)
+        self.assertIn("ffedf1808bc58fbfb33b5106918ba80301d1d528", reviewed)  # independently reviewed #512
+        self.assertIn("4ac5defc7c0f13cd400bac2ec424688f7c01dd08", reviewed)  # independently reviewed #516
+        self.assertIn("e91b22e13aea36dcade720ac677e7f826ecf7c52", reviewed)  # independently reviewed #517
         self.assertEqual(len(reviewed), len(set(reviewed)))
+
+    def test_atlas_jumps_pin_does_not_authorize_self_asserted_workflow(self):
+        path = ".github/workflows/m1-release-candidate.yml"
+        reviewed = "ffedf1808bc58fbfb33b5106918ba80301d1d528"
+        files = inventory(self.m0)
+        # A claimed reviewed blob and a matching pair of manifest pins do not
+        # authenticate modified workflow logic, even with an external pin.
+        manifest = (self.candidate / "release-manifest.json").read_bytes()
+        manifest_pin = sha(manifest)
+        files["m1/release-manifest.json"] = manifest
+        files[path] = (reviewed_template_fixture(manifest_pin)
+                       + b"# claimed approved blob: " + reviewed.encode("ascii") + b"\n")
+        self.assertIn(reviewed, APPROVED_RELEASE_METADATA_BLOBS[path])
+        self.assertNotIn(git_blob_sha1(files[path]), APPROVED_RELEASE_METADATA_BLOBS[path])
+        with self.assertRaisesRegex(PublicationError, "unapproved release workflow logic/permissions"):
+            verified_m0_root(files, manifest_pin)
+        self.assertFalse(self.dest.exists())
 
     def test_unrecognized_workflow_rejected_by_real_metadata_allowlist(self):
         workflow = self.m0 / ".github/workflows/m1-release-candidate.yml"
@@ -556,9 +576,12 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertIn("4aba9ae0d51143ad668057077aa8672d1e087427", approved)
         self.assertIn("eb5a760838090f2a5cf89482a4bc85a400bcde6f", approved)
         self.assertIn("30a4eaa0e50f4343377f15fd4c9ad75f20c7600a", approved)
-        self.assertEqual(len(approved), 23)
+        self.assertEqual(len(approved), 26)
         self.assertIn("158404b40c3822e5202cc7b901513b7cd1163976", approved)
         self.assertIn("5c4fbb89640d6d3d226cb5caad3b80152e88917e", approved)
+        self.assertIn("ffedf1808bc58fbfb33b5106918ba80301d1d528", approved)
+        self.assertIn("4ac5defc7c0f13cd400bac2ec424688f7c01dd08", approved)
+        self.assertIn("e91b22e13aea36dcade720ac677e7f826ecf7c52", approved)
         self.assertNotIn("0" * 40, approved)
 
 
@@ -588,33 +611,63 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertTrue((output / archived_prefix / "index.html").is_file())
 
     def test_successive_archive_replay_is_bounded_without_silent_eviction(self):
+        self.assertEqual(overlay.MAX_RETAINED_M1_ARCHIVES, 6)
         self.stage()
         current = self.dest
+        start = datetime(2026, 10, 25, tzinfo=timezone.utc).date()
         for i in range(1, overlay.MAX_RETAINED_M1_ARCHIVES + 1):
             candidate = self.base / f"candidate-{i}"
             pin, manifest = write_m1(
-                candidate, end=f"2026-10-{25+i:02d}",
+                candidate, end=(start + timedelta(days=i)).isoformat(),
                 retrieved="2026-11-04T15:33:50Z",
-                c=chr(ord("a") + i) * 64,
-                suffix=f" snapshot-{i}".encode())
+                c=f"{i:064x}", suffix=f" snapshot-{i}".encode())
             destination = self.base / f"archive-{i}"
             prior = inventory(current)
             result = stage_overlay(current, candidate, destination, pin, manifest)
+            emitted = inventory(destination)
             self.assertEqual(result["m1_archived_releases_retained"], i)
+            self.assertEqual(inventory(current), prior)
+            self.assertEqual(len(emitted), len(prior) + 3)
             for name, data in prior.items():
-                if name.startswith("m1/archives/"):
-                    self.assertEqual(inventory(destination)[name], data)
+                if name.startswith("m1/archives/") or not name.startswith("m1/"):
+                    self.assertEqual(emitted[name], data)
+            for leaf in overlay.RELEASE_FILES:
+                self.assertEqual(emitted[f"m1/archives/{pin}/{leaf}"],
+                                 emitted[f"m1/{leaf}"])
             current = destination
         previous = inventory(current)
-        candidate = self.base / "fourth-candidate"
-        pin, manifest = write_m1(candidate, end="2026-10-29",
-                                 retrieved="2026-11-04T15:33:50Z",
-                                 c="f" * 64, suffix=b" fourth")
+        i = overlay.MAX_RETAINED_M1_ARCHIVES + 1
+        candidate = self.base / "overflow-candidate"
+        pin, manifest = write_m1(
+            candidate, end=(start + timedelta(days=i)).isoformat(),
+            retrieved="2026-11-04T15:33:50Z",
+            c=f"{i:064x}", suffix=b" over capacity")
         blocked = self.base / "retention-full"
         with self.assertRaisesRegex(PublicationError, "retention budget exhausted"):
             stage_overlay(current, candidate, blocked, pin, manifest)
         self.assertFalse(blocked.exists())
         self.assertEqual(inventory(current), previous)
+
+    def test_retention_count_does_not_override_file_or_byte_budget(self):
+        self.assertEqual(overlay.MAX_FILES, 100)
+        self.assertEqual(overlay.MAX_FILE_BYTES, 8 * 1024 * 1024)
+        self.assertEqual(overlay.MAX_TREE_BYTES, 24 * 1024 * 1024)
+        self.stage()
+        prior = inventory(self.dest)
+        candidate = self.base / "budget-candidate"
+        pin, manifest = write_m1(
+            candidate, end="2026-11-01", retrieved="2026-11-04T15:33:50Z",
+            c="d" * 64, suffix=b" larger snapshot")
+        for field, cap in (
+                ("MAX_FILES", len(prior) + 2),
+                ("MAX_TREE_BYTES", max(sum(map(len, prior.values())),
+                                       sum(map(len, inventory(candidate).values()))))):
+            blocked = self.base / ("blocked-" + field)
+            with self.subTest(field=field), patch.object(overlay, field, cap):
+                with self.assertRaisesRegex(PublicationError, "overlay exceeds publication size/inventory budget"):
+                    stage_overlay(self.dest, candidate, blocked, pin, manifest)
+            self.assertFalse(blocked.exists())
+            self.assertEqual(inventory(self.dest), prior)
 
     def test_corrupt_or_incomplete_archived_history_is_not_republished(self):
         self.stage()

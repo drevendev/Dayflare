@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from tools.build_static_release import bundle_files, digest
 from tools.verify_public_release import (VerificationError, verify, origin,
@@ -34,6 +35,7 @@ from tools.verify_public_release import (VerificationError, verify, origin,
                                          WEEKDAY_CSV_RECEIPT, WEEKDAY_CSV_PINS, _type,
                                          ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256,
                                          ONE_REQUEST_RECEIPT, ONE_REQUEST_ROUTE, ONE_REQUEST_SHA256,
+                                         DEC14_NAV_MANIFEST_SHA256, DEC14_NAV_ROOT_SHA256, DEC14_NAV_CSS_SHA256,
                                          NOV23_WEEKDAY_MANIFEST_SHA256, NOV23_WEEKDAY_ROOT_SHA256,
                                          NOV23_WEEKDAY_CSS_SHA256, NOV23_WEEKDAY_RECEIPT,
                                          NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE)
@@ -496,6 +498,25 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(VerificationError, 'Unexpected Nov 23 weekday diagnostic receipt'):
             validate_niche_inventory(changed, ONE_REQUEST_MANIFEST_SHA256)
 
+        # #517 only changes the landing and stylesheet, not historical readers.
+        current = copy.deepcopy(niche)
+        current['files_sha256'].update({'index.html': DEC14_NAV_ROOT_SHA256,
+                                        'styles.css': DEC14_NAV_CSS_SHA256})
+        self.assertEqual(len(validate_niche_inventory(current, DEC14_NAV_MANIFEST_SHA256)), 36)
+        for invalid, wrong_pin in ((current, NOV23_WEEKDAY_MANIFEST_SHA256),
+                                   (niche, DEC14_NAV_MANIFEST_SHA256), (current, '0' * 64)):
+            with self.assertRaises(VerificationError):
+                validate_niche_inventory(invalid, wrong_pin)
+        for path in ('index.html', 'styles.css', NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE):
+            changed = copy.deepcopy(current)
+            changed['files_sha256'][path] = '0' * 64
+            with self.subTest(path=path), self.assertRaises(VerificationError):
+                validate_niche_inventory(changed, DEC14_NAV_MANIFEST_SHA256)
+        changed = copy.deepcopy(current)
+        changed['auxiliary_nov23_weekday_diagnostic']['csv_rows'] = 151
+        with self.assertRaises(VerificationError):
+            validate_niche_inventory(changed, DEC14_NAV_MANIFEST_SHA256)
+
     def test_weekday_csv_content_type(self):
         for mime in ('text/csv; charset=utf-8', 'application/csv', 'application/octet-stream'):
             _type('weekday.csv', mime)
@@ -532,6 +553,48 @@ class PublicReleaseVerifierTests(unittest.TestCase):
         self.check_failure(changed, NICHE_ROUTE + ': HTTP request failed')
         self.check_failure(self.files, 'Incorrect Content-Type',
                            modified_type=(NICHE_ROUTE, 'text/plain'))
+
+    def test_ambiguous_manifest_fails_before_asset_fetch_even_with_matching_pin(self):
+        manifest = json.loads(self.files['release-manifest.json'])
+        raw = json.dumps(manifest, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+        cases = [
+            (b'{"dataset_id":"wrong",' + raw[1:], 'Duplicate release manifest field'),
+            (b'{"dataset_id":' + json.dumps(manifest['dataset_id']).encode() + b',' + raw[1:],
+             'Duplicate release manifest field'),
+            (br'{"\u0064ataset_id":"wrong",' + raw[1:], 'Duplicate release manifest field'),
+            (raw.replace(b'"files_sha256":{', b'"files_sha256":{"index.html":"wrong",', 1),
+             'Duplicate release manifest field'),
+            *((b'{"extra":' + token + b',' + raw[1:], 'Non-finite release manifest constant')
+              for token in (b'NaN', b'Infinity', b'-Infinity')),
+            *((raw.decode('utf-8').encode(encoding), 'Invalid release manifest JSON')
+              for encoding in ('utf-16', 'utf-32')),
+            (b'\xef\xbb\xbf' + raw, 'Invalid release manifest JSON'),
+        ]
+        for malformed, message in cases:
+            with self.subTest(message=message, prefix=malformed[:50]):
+                self.assertNotEqual(malformed, raw)
+                # The independent pin is deliberately correct for the bad bytes.
+                # Only transport is mocked; all actual verifier gates remain.
+                with patch('tools.verify_public_release._fetch', return_value=malformed) as fetch:
+                    with self.assertRaisesRegex(VerificationError, message):
+                        verify('https://drevendev.github.io/Dayflare/', digest(malformed))
+                    self.assertEqual(fetch.call_count, 1)
+                    self.assertEqual(fetch.call_args.args[1:3],
+                                     ('https://drevendev.github.io/Dayflare/release-manifest.json',
+                                      'release-manifest.json'))
+
+    def test_valid_utf8_manifest_reformatting_preserves_verification(self):
+        # The original M0 fixture admits its own independent pin, unlike the
+        # exact historical expanded-inventory allowlist.
+        files = dict(self.files)
+        manifest = json.loads(files['release-manifest.json'])
+        reformatted = json.dumps(manifest, ensure_ascii=False, indent=2,
+                                 sort_keys=False).encode('utf-8') + b'\n'
+        files['release-manifest.json'] = reformatted
+        with served(files) as url:
+            outcome = verify(url, digest(reformatted), allow_loopback_http=True)
+        self.assertEqual(outcome.verified_assets, 16)
+        self.assertEqual(outcome.status, 'HTTP_BYTES_VERIFIED_NOT_BROWSER_VERIFIED')
 
     def test_wrong_or_stale_manifest_pin(self):
         with served(self.files) as url:

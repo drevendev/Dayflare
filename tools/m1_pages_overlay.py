@@ -52,6 +52,9 @@ APPROVED_RELEASE_METADATA_BLOBS = {
         "30a4eaa0e50f4343377f15fd4c9ad75f20c7600a",  # gh-pages PR #249, exact owner-approved 11 Nov release
         "158404b40c3822e5202cc7b901513b7cd1163976",  # gh-pages PR #361, exact native review 6093187851 and accepted gate 46062710851
         "5c4fbb89640d6d3d226cb5caad3b80152e88917e",  # gh-pages PR #460, exact native review 6294910134 and accepted gate 48735865808
+        "ffedf1808bc58fbfb33b5106918ba80301d1d528",  # gh-pages PR #512, exact native approval 2026-12-17 and accepted gate 50114473878
+        "4ac5defc7c0f13cd400bac2ec424688f7c01dd08",  # gh-pages PR #516, exact native review 6410567274 and accepted gate 50285934537 attempt 2
+        "e91b22e13aea36dcade720ac677e7f826ecf7c52",  # gh-pages PR #517, exact native review 6422099543 and accepted gate 50337456961 attempt 2
     }),
 }
 # Workflow logic is pinned independently of the release manifest. The exact
@@ -83,10 +86,11 @@ HEX = re.compile(r"[0-9a-f]{64}\Z")
 MAX_FILES = 100
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_TREE_BYTES = 24 * 1024 * 1024
-# At most three previous M1 snapshots plus one byte-identical active alias
-# stay under source-candidate-digest paths. Refuse another refresh until a
-# reviewed retention migration; never silently prune previously shared links.
-MAX_RETAINED_M1_ARCHIVES = 3
+# At most six previous M1 snapshots plus one byte-identical active alias
+# stay under source-candidate-digest paths. The #12 migration adds three slots;
+# independent file-count, per-file and aggregate byte limits still apply.
+# Refuse further refreshes at either bound; never prune shared links silently.
+MAX_RETAINED_M1_ARCHIVES = 6
 ARCHIVE_PATH = re.compile(r"archives/([0-9a-f]{64})/(index\.html|\.nojekyll|release-manifest\.json)\Z")
 
 

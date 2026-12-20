@@ -89,6 +89,31 @@ class ReplayWorkflowTests(unittest.TestCase):
 
 
 class RetainedReplayWorkflowTests(unittest.TestCase):
+    def test_historical_window_reader_has_pinned_replay_and_native_browser(self):
+        text = WORKFLOW.read_text(encoding='utf-8')
+        start = text.index('      - name: Reproduce exact historical window comparison twice')
+        end = text.index('      - name: Prepare and verify a distinct historical-hosted candidate', start)
+        lane = text[start:end]
+        for required in ('--earlier-capsule --comparison-only',
+                         'evidence/m1-30-20261124-source.xz.b64',
+                         '4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce',
+                         '08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b',
+                         'cmp artifacts/window-comparison.csv artifacts/window-comparison-repeat.csv',
+                         '--historical-csv artifacts/window-comparison.csv --output artifacts/window-comparison-browser',
+                         'success() &&', 'if-no-files-found: error'):
+            self.assertIn(required, lane)
+        self.assertEqual(lane.count('--earlier-capsule --comparison-only'), 2)
+        self.assertLess(lane.index('sha256sum --check'), lane.index('browser_30_window_reader.py'))
+        self.assertLess(lane.index('browser_30_window_reader.py'), lane.index('actions/upload-artifact'))
+        for forbidden in ('curl ', 'GH_TOKEN:', 'artifacts/original.zip\n', 'git push', 'deploy-pages'):
+            self.assertNotIn(forbidden, lane)
+        script = (WORKFLOW.parents[2] / 'tests/m1/browser_30_window_reader.py').read_text(encoding='utf-8')
+        for required in ('4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce', '08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b',
+                         '[8, 6, 5, 11]', 'java_script_enabled=False', 'response.body()',
+                         'first discovery action must fit', 'for width in (320, 390, 1280)',
+                         'assert not foreign', 'Historical offline comparison — not published'):
+            self.assertIn(required, script)
+
     def test_git_retained_replay_browser_and_success_only_artifact(self):
         root = WORKFLOW.parents[2]
         workflow = (root / '.github/workflows/m1-validation.yml').read_text(encoding='utf-8')

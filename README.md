@@ -82,6 +82,26 @@ UTC date, project/page ID, request count, dataset and method. Keep the source
 receipt for titles, filters and retrieval metadata. No new requests or public
 download is implied.
 
+**Compare November and December attention changes:** [generate the 30-row
+comparison CSV](docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows)
+from both independently pinned original ZIPs (sign-in required; the November
+original expires 24 December 2026 at 15:25 UTC). The windows ending 21 November
+and 8 December 2026 UTC share 540 identical title/date observations (18 per
+history). The comparison refuses changed overlap, incompatible identities or
+methods. These are overlapping dated windows, not independent samples.
+
+**Test how large the reversals are:** [generate the reversal-floor summary
+and per-title evidence](docs/M1_30_REVERSAL_FLOORS.md) from that exact comparison
+CSV using the pinned offline command (36 summary rows, 720 detail rows).
+Eight histories reverse both signed measures without a magnitude floor;
+three still do so at 100 requests in both windows, and none at a 5% relative
+floor. These are exploratory cutoffs, not recommended thresholds or
+lifecycle labels. No new requests or public deployment is implied.
+
+**Check whether reversals survive weekday effects:** [generate the 480-row matched-UTC-weekday reversal CSV](docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires) using the retained November capsule and the December 8 original ZIP. The same weekday is omitted from all ten weeks (five per window); 10 of 14 strict median reversals and 8 of 13 strict previous-week reversals survive every omission. Compare six-day totals only with six-day totals. This cross-window diagnostic is separate from the single-window report below; it is not statistical confidence or a lifecycle classification. The December original expires 10 January 2027 at 22:22 UTC; no new requests or public deployment are implied.
+
+**Do both measures reverse together?** In the same 30 selected histories, eight reverse both signed measures in the full windows; five retain both reversals under every matched weekday omission. Three are sensitive to omission, five more reverse jointly only under omissions, and 17 never reverse jointly in these scenarios. [See the breakdown and reproduce the JSON](docs/M1_30_REVERSAL_FLOORS.md#joint-reversal-robustness). These are descriptive sensitivity checks on overlapping historical windows, not statistical confidence or a new release. [Compare the observed results at an exploratory 100-request floor](docs/M1_30_REVERSAL_FLOORS.md#worked-comparison-0-vs-100-requests): only two histories retain a qualifying joint reversal in every scenario.
+
 **Inspect weekday sensitivity:** [generate the indexed 30-title HTML and 240-row CSV](docs/M1_BASELINE_SENSITIVITY.md#matched-weekday-sensitivity--8-december-30-title-historical-candidate)
 from the same exact accepted HTML (no new requests). Ten histories are sensitive
 to at least one matched weekday omission; five against the prior-four-week median
@@ -410,12 +430,25 @@ cover 2026-10-11–2026-11-14 UTC. This is an editorially selected historical
 candidate, **not** the independently accepted 20-title release above, not a
 ranking of Wikipedia as a whole, and not a hosted site. The original
 [successful source and Chromium run](https://github.com/drevendev/Dayflare/actions/runs/44046865069)
-retains its [Actions artifact](https://github.com/drevendev/Dayflare/actions/runs/44046865069/artifacts/14312401439)
-only until **2026-12-17**; preserve it before expiry. An offline reader can be
-reproduced without publishing or contacting Wikimedia:
+produced artifact 14312401439, which expired on **2026-12-17** and was no
+longer listed by Actions on 18 December 2026 UTC.
+
+**Start with the Git-retained reader (no Actions ZIP or sign-in required):**
+from a clean public repository checkout, build the standalone HTML using
+Python 3.12+ and a new filename:
 
 ```sh
-# First download the original Actions ZIP as original.zip.
+python -m tools.m1_30_reader --output dayflare-30-nov14-retained.html
+# Open dayflare-30-nov14-retained.html in a browser.
+```
+
+For a portable ZIP including the retained decoded response bodies and source
+receipt, follow the [partial-source bundle instructions](docs/M1_30_PRESERVATION.md#reproducible-self-contained-partial-source-bundle-from-retained-git-bytes).
+Neither route restores the full original archive or its browser screenshots.
+
+**Historical full-archive recipe (only if you already saved the original ZIP):**
+```sh
+# Use a separately saved original.zip; the Actions artifact has expired.
 printf '%s  %s\n' \
   86133de1ed074266b172c1aa682a4cdbbaa01b3799061e78d9f9acb37d00032d original.zip | sha256sum --check
 python -m tools.m1_30_archive original.zip preserved.zip
@@ -430,8 +463,9 @@ The original 30 decoded Wikimedia API response bodies **and exact original sourc
 are now included as [checksum-verified offline archives](docs/M1_30_PRESERVATION.md#git-retained-original-decoded-pageviews-bodies).
 Run `python -m tools.m1_30_raw_archive --output /tmp/dayflare-new-raw-30 --include-receipt`
 to restore the 30 exact original JSON bodies **and byte-identical original source receipt** into a new directory. Omit `--include-receipt` for the previous 30-body behavior. The larger original
-148-file Actions source/browser bundle is **not** yet durably retained and still
-expires 2026-12-17; this source-only backup is not a Pages deployment.
+148-file Actions source/browser bundle has expired; no durable full original
+copy has been verified here. The Git-retained subset is not a replacement
+for the original browser evidence or a Pages deployment.
 
 **Independent normalized-data route (does not need the expiring Actions ZIP):**
 The repository also retains the exact 30-title candidate JSON. Build a smaller
