@@ -211,3 +211,21 @@ The example cutoffs are exploratory, not recommended thresholds. The sweep
 cannot be combined with `--csv` or `--absolute-floor`. Existing JSON and
 per-title CSV outputs, the input pin, and no-replace destination rule are
 unchanged. No new measurements or public release are implied.
+
+### Read the floor comparison without JavaScript
+
+Generate a new offline HTML report directly from the same pinned 480-row input:
+
+```sh
+python -m tools.m1_30_floor_reader weekday-reversals.csv joint-floors.html
+```
+
+The default cutoffs are 0, 25, 50, 100 and 200 requests; use `--floors`
+with up to 16 distinct nonnegative integers to select other exploratory cutoffs.
+The report provides same-scale category bars, exact counts, native cutoff
+anchors and expandable scenario tables. It embeds the input and sweep CSV
+SHA-256 digests, requires no JavaScript or network resources, and uses the
+existing no-replace destination writer. Reproduce the CSV separately using the
+command above. None qualifying does not imply unchanged attention. This is
+an offline historical diagnostic, not a public deployment or a recommended
+threshold. Native archived-source browser acceptance remains separate.

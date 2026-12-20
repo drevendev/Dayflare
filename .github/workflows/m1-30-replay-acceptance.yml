@@ -9,6 +9,9 @@ on:
       - tools/m1_30_weekday_reader.py
       - tools/m1_30_window_weekday.py
       - tests/m1/browser_30_weekday_reversals.py
+      - tools/m1_30_floor_reader.py
+      - tools/m1_30_joint_weekday.py
+      - tests/m1/browser_30_floor_reader.py
   workflow_dispatch:
     inputs:
       artifact_id:
@@ -246,6 +249,27 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
         run: |
           python tests/m1/browser_30_weekday_reversals.py artifacts/weekday-reversals.csv artifacts/weekday-reader/index.html artifacts/weekday-browser
+      - name: Reproduce and inspect the dated five-floor diagnostic
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/floor-reader
+          python -m tools.m1_30_joint_weekday artifacts/weekday-reversals.csv artifacts/floor-reader/sweep.csv --floor-sweep 0 25 50 100 200
+          printf '%s  %s\n' 53957533c108e2d864c72881da6b77b26beb8e880ace46d2e336f5541ecf6714 artifacts/floor-reader/sweep.csv | sha256sum --check
+          python -m tools.m1_30_floor_reader artifacts/weekday-reversals.csv artifacts/floor-reader/index.html
+          python -m tools.m1_30_floor_reader artifacts/weekday-repeat.csv artifacts/floor-repeat.html --floors 200 100 50 25 0
+          cmp artifacts/floor-reader/index.html artifacts/floor-repeat.html
+          python tests/m1/browser_30_floor_reader.py artifacts/floor-reader/sweep.csv artifacts/floor-reader/index.html artifacts/floor-browser
+      - name: Retain offline floor reader and browser evidence (not published)
+        if: ${{ success() && (github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-floor-reader-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/floor-reader/
+            artifacts/floor-browser/
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain exact weekday reader and browser evidence (not published)
         if: ${{ success() && (github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3') }}
         uses: actions/upload-artifact@v4
