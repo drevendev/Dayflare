@@ -148,5 +148,41 @@ class JointWeekdayTests(unittest.TestCase):
                 joint.render_csv(raw, absolute_floor=-1)
 
 
+    def test_floor_sweep_parity_and_bounds(self):
+        rows = fixture()
+        for row in rows:
+            if row['status'] == 'opposite':
+                row.update(earlier_delta='-10', later_delta='10')
+                if row['metric'] == 'median' and row['omitted_utc_weekday'] == 'Mon':
+                    row['earlier_delta'] = '-19/2'
+        raw = encode(rows)
+        pin = hashlib.sha256(raw).hexdigest()
+        with patch.object(joint, 'PIN', pin):
+            blob = joint.render_floor_sweep(raw, floors=[11, 0, 10])
+            self.assertEqual(blob, joint.render_floor_sweep(raw, floors=[10, 11, 0]))
+            data = list(csv.DictReader(io.StringIO(blob.decode(), newline='')))
+            self.assertEqual([int(row['absolute_floor_requests']) for row in data], [0, 10, 11])
+            previous = [30] * 8
+            for row, floor in zip(data, (0, 10, 11), strict=True):
+                expected = json.loads(joint.render(raw, absolute_floor=floor))
+                for key in ('method', 'source_csv_sha256', 'earlier_end', 'later_end',
+                            'overlap_days', 'histories'):
+                    self.assertEqual(row[key], str(expected[key]))
+                self.assertEqual({key: int(row[key]) for key in expected['category_counts']},
+                                 expected['category_counts'])
+                self.assertEqual(sum(int(row[key]) for key in expected['category_counts']), 30)
+                actual = [int(row[key]) for key in ('full', *joint.DAYS[1:])]
+                self.assertEqual(actual, list(expected['scenario_counts'].values()))
+                self.assertTrue(all(a <= b for a, b in zip(actual, previous)))
+                previous = actual
+            self.assertEqual(int(data[-1]['none']), 30)
+            self.assertEqual(int(data[1]['Mon']), 0)
+            for bad in ([], [0, 0], [-1], [True], [1.5], list(range(17)), '12'):
+                with self.assertRaises(ValueError):
+                    joint.render_floor_sweep(raw, floors=bad)
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                joint.render_floor_sweep(raw + b' ', floors=[0])
+
+
 if __name__ == '__main__':
     unittest.main()
