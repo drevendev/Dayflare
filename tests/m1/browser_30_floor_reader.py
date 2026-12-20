@@ -51,20 +51,10 @@ def check(browser, url, rows, pin, output, width, height):
         expect(page.locator('details[open]')).to_have_count(0)
         expect(page.locator('main')).to_contain_text(SOURCE_PIN)
         expect(page.locator('main')).to_contain_text(SWEEP_PIN)
-        for row in rows:
-            panel = page.locator('#floor-' + row['absolute_floor_requests'])
-            for key in CATEGORIES:
-                expect(panel.locator(f'[data-category={key}]')).to_have_text(row[key])
-            summary = panel.locator('summary')
-            summary.click()
-            for key in SCENARIOS:
-                expect(panel.locator(f'[data-scenario={key}]')).to_have_text(row[key])
-            assert panel.locator('table').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-            no_overflow()
-            summary.click()
-        # Reset scroll and focus in a new navigation before keyboard checks.
-        page.reload(wait_until='load')
-        page.evaluate('window.scrollTo(0, 0)')
+        # Capture the untouched initial viewport before clicks can restore scroll.
+        assert page.evaluate('window.scrollY === 0')
+        expect(page.locator('h1')).to_be_in_viewport(ratio=1)
+        expect(page.locator('#cutoffs a').first).to_be_in_viewport()
         no_overflow()
         capture('overview')
         link = page.locator('#cutoffs a').first
@@ -85,6 +75,18 @@ def check(browser, url, rows, pin, output, width, height):
         assert summary.bounding_box()['height'] >= 44
         capture('detail', page.locator('#floor-0'))
         page.keyboard.press('Space')
+        expect(page.locator('details[open]')).to_have_count(0)
+        for row in rows:
+            panel = page.locator('#floor-' + row['absolute_floor_requests'])
+            for key in CATEGORIES:
+                expect(panel.locator(f'[data-category={key}]')).to_have_text(row[key])
+            summary = panel.locator('summary')
+            summary.click()
+            for key in SCENARIOS:
+                expect(panel.locator(f'[data-scenario={key}]')).to_have_text(row[key])
+            assert panel.locator('table').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+            no_overflow()
+            summary.click()
         expect(page.locator('details[open]')).to_have_count(0)
         assert not external and not errors
         return {'viewport': [width, height], 'count_cells': 60, 'keyboard': 'PASS',
