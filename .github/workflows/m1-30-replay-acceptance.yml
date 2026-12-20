@@ -227,6 +227,21 @@ jobs:
           python -m tools.m1_30_weekday_reader artifacts/weekday-repeat.csv artifacts/weekday-repeat/index.html
           cmp artifacts/weekday-reader/index.html artifacts/weekday-repeat/index.html
           printf '%s  %s\n' 7f18c1b5efdfc5ac8646eecf839bba2b96c28fae6b0ac529793d0237128ac752 artifacts/weekday-reader/index.html | sha256sum --check
+      - name: Verify both exact CSVs from two source capsules (no retention)
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          capsule="$tmp/dec08-source.xz.b64"
+          python -m tools.m1_30_source_capsule pack artifacts/original.zip "$capsule" --original-sha256 "$(cat artifacts/original.sha256)"
+          printf '%s  %s\n' d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e "$capsule" | sha256sum --check
+          python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 "$capsule" "$tmp/comparison.csv" --earlier-capsule --later-capsule --comparison-only
+          python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 "$capsule" "$tmp/weekday.csv" --earlier-capsule --later-capsule
+          cmp artifacts/window-comparison.csv "$tmp/comparison.csv"
+          cmp artifacts/weekday-reversals.csv "$tmp/weekday.csv"
+          printf '%s  %s\n' 4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce "$tmp/comparison.csv" | sha256sum --check
+          printf '%s  %s\n' cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f "$tmp/weekday.csv" | sha256sum --check
       - name: Check exact weekday reader in native Chromium without JavaScript
         if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
         run: |
