@@ -114,6 +114,26 @@ class ReplayWorkflowTests(unittest.TestCase):
             self.assertIn(required, script)
 
 
+    def test_real_dual_capsule_gate_is_pinned_and_ephemeral(self):
+        start = self.text.index('      - name: Verify both exact CSVs from two source capsules')
+        end = self.text.index('      - name: Check exact weekday reader in native Chromium', start)
+        lane = self.text[start:end]
+        for required in ('tmp=$(mktemp -d)', "trap 'rm -rf -- \"$tmp\"' EXIT",
+                         'tools.m1_30_source_capsule pack artifacts/original.zip',
+                         'd073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e',
+                         '--earlier-capsule --later-capsule --comparison-only',
+                         'cmp artifacts/window-comparison.csv "$tmp/comparison.csv"',
+                         'cmp artifacts/weekday-reversals.csv "$tmp/weekday.csv"',
+                         '4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce',
+                         'cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f'):
+            self.assertIn(required, lane)
+        self.assertEqual(lane.count('--earlier-capsule --later-capsule'), 2)
+        self.assertEqual(lane.count('sha256sum --check'), 3)
+        self.assertLess(lane.index('sha256sum --check'), lane.index('tools.m1_30_window_weekday'))
+        for forbidden in ('upload-artifact', 'curl ', 'GH_TOKEN:', 'git push'):
+            self.assertNotIn(forbidden, lane)
+
+
 class RetainedReplayWorkflowTests(unittest.TestCase):
     def test_historical_window_reader_has_pinned_replay_and_native_browser(self):
         text = WORKFLOW.read_text(encoding='utf-8')

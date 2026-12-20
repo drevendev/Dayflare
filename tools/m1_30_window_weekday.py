@@ -10,6 +10,7 @@ from pathlib import Path
 EARLIER = '1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305'
 EARLIER_CAPSULE = '10d7fa4ed4b7c2bdab98d3c7d4c64a70d12b27aa15df5d4fd67f16194b93c543'
 LATER = 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3'
+LATER_CAPSULE = 'd073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e'
 COMPARISON = '4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce'
 METHOD = 'matched-utc-weekday-reversal-v1'
 DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
@@ -75,8 +76,15 @@ def earlier_members(source, *, retained=False):
     return extract_source_members(source, EARLIER)
 
 
+def later_members(source, *, retained=False):
+    """Select the exact pinned local December capsule or original ZIP."""
+    from .m1_30_source_capsule import extract_source_members, unpack
+    if retained:
+        return unpack(source, LATER_CAPSULE, LATER)
+    return extract_source_members(source, LATER)
+
+
 def main(argv=None):
-    from .m1_30_source_capsule import extract_source_members
     from .m1_30_signal_csv import _load_verified_members, _write_new_csv
     from .m1_30_window_compare import _index, render_comparison
     parser = argparse.ArgumentParser(description=__doc__)
@@ -85,11 +93,13 @@ def main(argv=None):
     parser.add_argument('destination', type=Path)
     parser.add_argument('--earlier-capsule', action='store_true',
                         help='use the exact Git-retained Nov21 source capsule instead of its original ZIP')
+    parser.add_argument('--later-capsule', action='store_true',
+                        help='use the exact pinned local Dec08 source capsule instead of its original ZIP')
     parser.add_argument('--comparison-only', action='store_true',
                         help='write the exact pinned 30-row comparison CSV instead of weekday diagnostics')
     args = parser.parse_args(argv)
     a = _load_verified_members(earlier_members(args.earlier, retained=args.earlier_capsule))
-    b = _load_verified_members(extract_source_members(args.later, LATER))
+    b = _load_verified_members(later_members(args.later, retained=args.later_capsule))
     comparison = render_comparison(a,b,EARLIER,LATER)
     if sha256(comparison).hexdigest() != COMPARISON:
         raise ValueError('comparison SHA-256 mismatch')

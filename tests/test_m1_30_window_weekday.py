@@ -147,3 +147,42 @@ class ComparisonOutputTests(unittest.TestCase):
                 weekday.main(['earlier.zip', 'later.zip', str(target), '--comparison-only'])
             comparison.assert_not_called()
             self.assertFalse(target.exists())
+
+
+class LaterCapsuleTests(unittest.TestCase):
+    def test_exact_pins_and_explicit_transport(self):
+        from tools import m1_30_source_capsule as capsule
+        with patch.object(capsule, 'unpack', return_value={'source': b'bytes'}) as unpack, \
+             patch.object(capsule, 'extract_source_members', return_value={'source': b'bytes'}) as extract:
+            source = Path('dec08')
+            self.assertEqual(weekday.later_members(source), weekday.later_members(source, retained=True))
+            extract.assert_called_once_with(source, weekday.LATER)
+            unpack.assert_called_once_with(source, weekday.LATER_CAPSULE, weekday.LATER)
+        with TemporaryDirectory() as tmp:
+            bad = Path(tmp) / 'bad.b64'
+            bad.write_bytes(b'wrong capsule\n')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                weekday.later_members(bad, retained=True)
+
+    def test_both_capsules_use_existing_comparison_gate(self):
+        from tools import m1_30_signal_csv as signal
+        from tools import m1_30_window_compare as compare
+        raw = b'synthetic comparison\r\n'
+        with TemporaryDirectory() as tmp, \
+             patch.object(weekday, 'earlier_members', return_value='earlier') as earlier, \
+             patch.object(weekday, 'later_members', return_value='later') as later, \
+             patch.object(signal, '_load_verified_members', side_effect=[('a', 'r'), ('b', 'r')]*2) as verify, \
+             patch.object(compare, 'render_comparison', return_value=raw) as comparison, \
+             patch.object(weekday, 'COMPARISON', sha256(raw).hexdigest()):
+            target = Path(tmp) / 'comparison.csv'
+            args = ['earlier.b64', 'later.b64', str(target), '--earlier-capsule', '--later-capsule', '--comparison-only']
+            weekday.main(args)
+            self.assertEqual(target.read_bytes(), raw)
+            earlier.assert_called_once_with(Path('earlier.b64'), retained=True)
+            later.assert_called_once_with(Path('later.b64'), retained=True)
+            self.assertEqual([c.args for c in verify.call_args_list], [('earlier',), ('later',)])
+            comparison.assert_called_once_with(('a', 'r'), ('b', 'r'), weekday.EARLIER, weekday.LATER)
+            comparison.return_value = b'changed'
+            with self.assertRaisesRegex(ValueError, 'comparison SHA-256 mismatch'):
+                weekday.main(args)
+            self.assertEqual(target.read_bytes(), raw)
