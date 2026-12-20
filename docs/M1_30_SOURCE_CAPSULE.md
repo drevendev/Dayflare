@@ -146,9 +146,9 @@ classification. An existing output is never replaced.
 
 For the [480-row matched-weekday reversal diagnostic](M1_30_REVERSAL_FLOORS.md#matched-utc-weekday-sensitivity-across-both-windows),
 the already retained November source capsule can replace the earlier original
-ZIP. The December 8 original ZIP is still required; save it before its own
-10 January 2027 expiry. No new capsule, original archive upload or data
-request is needed.
+ZIP. By default the December 8 original ZIP is still required; save it before
+its own 10 January 2027 expiry, or use the explicitly pinned local capsule
+option below. No new provider request is needed.
 
 ```sh
 python -m tools.m1_30_window_weekday \
@@ -180,10 +180,39 @@ checks and the fixed comparison SHA-256
 `4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce` agree.
 Use the output with the [reversal-floor diagnostic](M1_30_REVERSAL_FLOORS.md).
 The default 480-row weekday output and generic comparison command are unchanged.
-Use a new output filename; the December original remains necessary.
+Use a new output filename. The default later input remains the December original.
 
 The native archived-source acceptance workflow also renders this exact pinned
 comparison CSV twice into the offline reader and checks its SHA-256
 `08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b`, keyboard navigation and 320/390/1280px geometry.
 The retained derived browser evidence is not a public release or a substitute
 for the original archives. The generic two-ZIP `--html` command remains unchanged.
+
+
+#### Optional local December source capsule
+
+The independently checked December original (artifact 16575152557, expiring
+10 January 2027 22:22 UTC) can be packed locally before expiry with the existing
+capsule command. The 20 December 2026 byte-round-trip check is recorded in
+[#12](https://github.com/drevendev/Dayflare/issues/12#issuecomment-7890255815).
+A deterministic local pack/unpack preserved all 33 source members and all 1,050
+daily observations; the exact candidate capsule is 18,569 bytes, SHA-256
+`d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e`.
+It is not a Git-retained or publicly downloadable source. Keep a separately
+verified local copy and retain the original ZIP and browser evidence separately.
+
+```sh
+python -m tools.m1_30_source_capsule pack original-dec08.zip dec08-source.xz.b64 \
+  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
+python -m tools.m1_30_window_weekday \
+  evidence/m1-30-20261124-source.xz.b64 dec08-source.xz.b64 weekday-reversals.csv \
+  --earlier-capsule --later-capsule
+```
+
+The opt-in later mode requires the exact capsule pin above and the same original
+ZIP pin; it never learns a new pin from the supplied file. If a local pack
+produces different bytes, do not substitute its digest. Both input modes still
+pass the existing canonical source verification and fixed comparison-digest
+gate before output. The accepted comparison-only CSV and weekday CSV pins
+remain unchanged. Use `--comparison-only` for the former. Default ZIP mode,
+the November capsule, publication and measurement semantics are unchanged.
