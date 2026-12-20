@@ -123,6 +123,25 @@ history. Overlap agreement does not authenticate Wikimedia transport, historical
 page-ID continuity, lifecycle classifications, seasonality or causal explanations.
 No new provider request, public deployment or change to existing exports is implied.
 
+#### Explore the comparison in an offline reader
+
+Use the same two verified ZIPs and pins with a new `.html` destination and
+`--html` (instead of the default CSV):
+
+```sh
+python -m tools.m1_30_window_compare original-nov21.zip original-dec08.zip window-comparison.html \
+  --earlier-sha256 1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305 \
+  --later-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3 --html
+```
+
+Open the resulting file locally. The no-JavaScript reader groups the 30 histories
+by whether both, only one, or neither signed direction changed (including zero
+transitions), with exact final-week counts and signed changes side by side,
+window dates, shared-day totals, source pins and the SHA-256 of the corresponding
+comparison CSV. The existing default CSV command remains unchanged. This is a
+local historical comparison, not a published atlas, new acquisition or lifecycle
+classification. An existing output is never replaced.
+
 ### Reproduce matched-weekday reversals after the November original expires
 
 For the [480-row matched-weekday reversal diagnostic](M1_30_REVERSAL_FLOORS.md#matched-utc-weekday-sensitivity-across-both-windows),
@@ -162,3 +181,9 @@ checks and the fixed comparison SHA-256
 Use the output with the [reversal-floor diagnostic](M1_30_REVERSAL_FLOORS.md).
 The default 480-row weekday output and generic comparison command are unchanged.
 Use a new output filename; the December original remains necessary.
+
+The native archived-source acceptance workflow also renders this exact pinned
+comparison CSV twice into the offline reader and checks its SHA-256
+`08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b`, keyboard navigation and 320/390/1280px geometry.
+The retained derived browser evidence is not a public release or a substitute
+for the original archives. The generic two-ZIP `--html` command remains unchanged.
