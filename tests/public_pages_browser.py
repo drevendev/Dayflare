@@ -30,11 +30,18 @@ from tools.verify_public_release import (
     DEC03_WEEKDAY_ROOT_SHA256, DEC03_WEEKDAY_CSS_SHA256,
     WEEKDAY_CSV_MANIFEST_SHA256, WEEKDAY_CSV_ROOT_SHA256, WEEKDAY_CSV_RECEIPT,
     ONE_REQUEST_MANIFEST_SHA256, ONE_REQUEST_ROOT_SHA256, ONE_REQUEST_RECEIPT, _type,
+    DEC14_NAV_MANIFEST_SHA256, DEC14_NAV_ROOT_SHA256, DEC14_NAV_CSS_SHA256,
     NOV23_WEEKDAY_MANIFEST_SHA256, NOV23_WEEKDAY_ROOT_SHA256, NOV23_WEEKDAY_CSS_SHA256,
     NOV23_WEEKDAY_RECEIPT, NOV23_WEEKDAY_ROUTE, NOV23_WEEKDAY_CSV_ROUTE,
 )
 
+from tools.verify_m1_public_release import verify_archive
+
 BASE = "https://drevendev.github.io/Dayflare/"
+DEC14_CANDIDATE = '906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81'
+DEC14_ARCHIVE_MANIFEST_SHA256 = '027c0c8ca3235ecc77a54ee9be482c50ac2a70b7cfcb210ffdbc40fa83470751'
+DEC14_ARCHIVE_HTML_SHA256 = '297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35'
+DEC14_ARCHIVE_ROUTE = f'm1/archives/{DEC14_CANDIDATE}/index.html'
 OUT = Path(__file__).resolve().parents[1] / "artifacts/public-pages"
 
 
@@ -229,6 +236,8 @@ def compact_archive_journey(browser, address, width, *, edition_share=False, sig
         root_pin = weekday_csv_root_sha256
     if root_pin == NOV23_WEEKDAY_ROOT_SHA256:
         css_pin = NOV23_WEEKDAY_CSS_SHA256
+    elif root_pin == DEC14_NAV_ROOT_SHA256:
+        css_pin = DEC14_NAV_CSS_SHA256
     height = {320: 700, 390: 844, 1280: 850}[width]
     with browser.new_context(viewport={'width': width, 'height': height},
                              java_script_enabled=False, reduced_motion='reduce',
@@ -666,7 +675,7 @@ def dec03_weekday_journey(browser, address, width, *, weekday_csv=False, weekday
             'omissions': 70, 'history_links': 10, 'screenshots': shots}
 
 
-def nov23_weekday_journey(browser, address, width):
+def nov23_weekday_journey(browser, address, width, *, root_pin=NOV23_WEEKDAY_ROOT_SHA256):
     """Actual anonymous root -> immutable diagnostic -> exact same-cohort history, no JS."""
     ids = {'detail-en-wikipedia-10011', 'detail-en-wikipedia-17880813', 'detail-en-wikipedia-21489', 'detail-en-wikipedia-262723', 'detail-en-wikipedia-34526', 'detail-en-wikipedia-488005', 'detail-en-wikipedia-52642', 'detail-en-wikipedia-63136', 'detail-en-wikipedia-703297', 'detail-en-wikipedia-72839', 'detail-ru-wikipedia-128613', 'detail-ru-wikipedia-143474', 'detail-ru-wikipedia-1822889', 'detail-ru-wikipedia-1919610', 'detail-ru-wikipedia-24522', 'detail-ru-wikipedia-280643', 'detail-ru-wikipedia-5601656', 'detail-ru-wikipedia-72002', 'detail-ru-wikipedia-787715'}
     days = ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday']
@@ -690,7 +699,7 @@ def nov23_weekday_journey(browser, address, width):
             page.screenshot(path=str(path))
             shots.append({'file': path.name, 'sha256': sha256(path.read_bytes()).hexdigest()})
 
-        check(page.goto(address, wait_until='load'), NOV23_WEEKDAY_ROOT_SHA256)
+        check(page.goto(address, wait_until='load'), root_pin)
         entry = page.locator('#open-weekday-nov23')
         expect(entry).to_have_count(1)
         assert entry.get_attribute('href') == NOV23_WEEKDAY_ROUTE
@@ -855,7 +864,7 @@ def weekday_csv_journey(browser, address, width, *, weekday_csv_root_sha256=WEEK
     """Anonymous no-JS keyboard downloads from the exact published landing."""
     height = {320: 700, 390: 844, 1280: 850}[width]
     panels = {p['panel']: p for p in WEEKDAY_CSV_RECEIPT['panels']}
-    nov23 = weekday_csv_root_sha256 == NOV23_WEEKDAY_ROOT_SHA256
+    nov23 = weekday_csv_root_sha256 in (NOV23_WEEKDAY_ROOT_SHA256, DEC14_NAV_ROOT_SHA256)
     if nov23:
         p = NOV23_WEEKDAY_RECEIPT
         panels['nov23-niche'] = dict(route=p['csv_route'], sha256=p['csv_sha256'],
@@ -995,6 +1004,73 @@ def one_request_csv_journey(browser, address, width, *, root_pin=ONE_REQUEST_ROO
             'screenshots': [{'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()}]}
 
 
+def dec14_landing_journey(browser, address, width):
+    """Check current primary and earlier-edition navigation without JavaScript."""
+    height = {320: 700, 390: 844, 1280: 850}[width]
+    shots = []
+    with browser.new_context(viewport={'width': width, 'height': height},
+                             java_script_enabled=False, reduced_motion='reduce',
+                             service_workers='block') as context:
+        page = context.new_page()
+        response = page.goto(address, wait_until='load')
+        assert response and response.status == 200 and response.url == address
+        assert response.headers['content-type'].startswith('text/html')
+        assert sha256(response.body()).hexdigest() == DEC14_NAV_ROOT_SHA256
+        jumps = page.locator('#atlas-jumps a')
+        assert [a.get_attribute('href') for a in jumps.all()] == [
+            '#dec14-atlas-entry', '#dec03-atlas-entry',
+            '#edition-share-entry', '#baseline-diagnostic-entry']
+        assert page.locator('#open-weekday-dec03 strong').inner_text() == (
+            '10-title atlas weekday sensitivity · 3 December')
+        earlier = jumps.nth(1)
+        earlier.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        expect(earlier).to_be_focused()
+        page.keyboard.press('Enter')
+        page.wait_for_function("location.hash === '#dec03-atlas-entry'", timeout=3000)
+        older = page.locator('#open-additional-dec03')
+        expect(older).to_be_visible()
+        assert older.evaluate("el => { const r=el.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }")
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        shot = OUT / f'dec14-earlier-{width}.png'
+        older.screenshot(path=str(shot))
+        shots.append({'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()})
+        page.goto(address, wait_until='load')
+        entry = page.locator('#open-dec14-atlas')
+        expect(entry).to_have_count(1)
+        assert entry.get_attribute('href') == DEC14_ARCHIVE_ROUTE
+        for label in ('14 December', '700 daily counts', 'historical snapshot, not live'):
+            expect(entry).to_contain_text(label)
+        entry.focus()
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Tab')
+        expect(entry).to_be_focused()
+        assert entry.evaluate("""el => {
+            const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+            return el.matches(':focus-visible') && r.height>=44 && r.width>=44 &&
+                   r.left>=0 && r.right<=innerWidth && el.scrollWidth<=el.clientWidth &&
+                   s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2;
+        }""")
+        shot = OUT / f'dec14-primary-{width}.png'
+        entry.screenshot(path=str(shot))
+        shots.append({'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()})
+        with page.expect_navigation(wait_until='load') as nav:
+            page.keyboard.press('Enter')
+        response = nav.value
+        assert response and response.status == 200 and page.url == urljoin(address, DEC14_ARCHIVE_ROUTE)
+        assert response.headers['content-type'].startswith('text/html')
+        assert sha256(response.body()).hexdigest() == DEC14_ARCHIVE_HTML_SHA256
+        expect(page.locator('.cards > .card')).to_have_count(20)
+        expect(page.locator('#share-restore')).to_have_attribute('data-end', '2026-12-14')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        shot = OUT / f'dec14-reader-{width}.png'
+        page.screenshot(path=str(shot))
+        shots.append({'file': shot.name, 'sha256': sha256(shot.read_bytes()).hexdigest()})
+    return {'width': width, 'route': DEC14_ARCHIVE_ROUTE, 'html_sha256': DEC14_ARCHIVE_HTML_SHA256,
+            'screenshots': shots}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-manifest-sha256", required=True)
@@ -1020,11 +1096,14 @@ def main():
         "weekday_csv_journeys": [],
         "one_request_csv_journeys": [],
         "nov23_weekday_journeys": [],
+        "dec14_landing_journeys": [],
     }
-    nov23_weekday = args.expected_manifest_sha256 == NOV23_WEEKDAY_MANIFEST_SHA256
+    dec14_nav = args.expected_manifest_sha256 == DEC14_NAV_MANIFEST_SHA256
+    nov23_weekday = dec14_nav or args.expected_manifest_sha256 == NOV23_WEEKDAY_MANIFEST_SHA256
     one_request = nov23_weekday or args.expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
     weekday_csv = one_request or args.expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
-    weekday_csv_root_sha256 = (NOV23_WEEKDAY_ROOT_SHA256 if nov23_weekday else
+    weekday_csv_root_sha256 = (DEC14_NAV_ROOT_SHA256 if dec14_nav else
+                                NOV23_WEEKDAY_ROOT_SHA256 if nov23_weekday else
                                 ONE_REQUEST_ROOT_SHA256 if one_request else WEEKDAY_CSV_ROOT_SHA256)
     # Dispatch all existing #432 journeys for this append-only release, but
     # keep the new exact manifest pin for both public HTTP byte verifications.
@@ -1032,6 +1111,10 @@ def main():
     dec03_weekday = journey_manifest == DEC03_WEEKDAY_MANIFEST_SHA256
     try:
         receipt["http_before"] = asdict(verify(BASE, args.expected_manifest_sha256))
+        if dec14_nav:
+            receipt["dec14_archive_http"] = verify_archive(
+                BASE + "m1/", DEC14_ARCHIVE_MANIFEST_SHA256,
+                "run-20261217-131314-a32c03ef7daa", "2026-12-14", DEC14_CANDIDATE)
         with sync_playwright() as playwright:
             browser = launch_chromium(playwright)
             try:
@@ -1081,7 +1164,10 @@ def main():
                     if one_request:
                         receipt["one_request_csv_journeys"].append(one_request_csv_journey(browser, BASE, width, root_pin=weekday_csv_root_sha256))
                     if nov23_weekday:
-                        receipt["nov23_weekday_journeys"].append(nov23_weekday_journey(browser, BASE, width))
+                        receipt["nov23_weekday_journeys"].append(nov23_weekday_journey(
+                            browser, BASE, width, root_pin=weekday_csv_root_sha256))
+                    if dec14_nav:
+                        receipt["dec14_landing_journeys"].append(dec14_landing_journey(browser, BASE, width))
             finally:
                 browser.close()
         receipt["http_after"] = asdict(verify(BASE, args.expected_manifest_sha256))
