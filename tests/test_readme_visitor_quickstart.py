@@ -26,7 +26,9 @@ class VisitorQuickstartTests(unittest.TestCase):
                          [ONLINE[3:], OFFLINE[3:]])
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
-                         [HOSTED, HOSTED + "dayflare-10-2026-12-03.html",
+                         [HOSTED, HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
+                          "https://github.com/drevendev/Dayflare/pull/521#pullrequestreview-6427373713",
+                          HOSTED + "dayflare-10-2026-12-03.html",
                           HOSTED + "weekday-10-2026-12-03.html",
                           HOSTED + "weekday-10-2026-12-03.csv",
                           HOSTED + "dayflare-10-2026-12-01-signal.html",
@@ -62,6 +64,18 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("dated snapshot", section)
         self.assertIn("not a live data feed", section)
         self.assertLess(readme.index(OFFLINE), readme.index("**Rebuild without new Wikimedia requests:**"))
+
+    def test_dec14_immutable_reader_first_with_dated_public_evidence(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
+        first = next(line for line in section.splitlines() if line.startswith("- **"))
+        for expected in (HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
+                         "700 daily request counts", "20 selected EN/RU title histories",
+                         "10 November–14 December 2026 UTC", "retrieved 17 December 13:13:14 UTC",
+                         "immutable dated snapshot", "not a live feed or a representative ranking",
+                         "pull/521#pullrequestreview-6427373713"):
+            self.assertIn(expected, first)
+        self.assertEqual(section.count(HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html"), 1)
 
     def test_one_request_export_is_discoverable_with_scope_and_dated_evidence(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -185,13 +199,13 @@ class VisitorQuickstartTests(unittest.TestCase):
         ):
             self.assertIn(expected, receipt)
 
-    def test_dec3_reader_first_and_public_receipt_source_bound(self):
+    def test_dec3_reader_and_public_receipt_source_bound(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         state = (ROOT / "control/STATE_AND_QUEUE.md").read_text(encoding="utf-8")
         path = "docs/PAGES_VISITOR_RECEIPT_2026-12-06.md"
         receipt = (ROOT / path).read_text(encoding="utf-8")
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
-        first = next(line for line in section.splitlines() if line.startswith("- **"))
+        first = next(line for line in section.splitlines() if line.startswith("- **") and "dayflare-10-2026-12-03.html" in line)
         for expected in ("dayflare-10-2026-12-03.html", "350 daily request counts",
                          "30 October–3 December 2026 UTC", "two matching histories",
                          "Photoelectric effect", "Dwarf Fortress", "not lifecycle labels"):
@@ -218,7 +232,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         path = "docs/PAGES_VISITOR_RECEIPT_2026-12-08.md"
         receipt = (ROOT / path).read_text(encoding="utf-8")
         section = readme.split(ONLINE, 1)[1].split("\n## ", 1)[0]
-        first = next(line for line in section.splitlines() if line.startswith("- **"))
+        first = next(line for line in section.splitlines() if line.startswith("- **") and "dayflare-10-2026-12-03.html" in line)
         for expected in ("weekday-10-2026-12-03.html",
                          "two of ten histories", "preceding-week direction in one",
                          "Compare six-day totals only with six-day totals",
