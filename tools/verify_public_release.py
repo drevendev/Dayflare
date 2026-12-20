@@ -268,6 +268,11 @@ ONE_REQUEST_SHA256 = ONE_REQUEST_RECEIPT['sha256']
 NOV23_WEEKDAY_MANIFEST_SHA256 = 'f622228f0c94731314b105e341962570a9c6f229878d13d07a8ef3a0c45f4666'
 NOV23_WEEKDAY_ROOT_SHA256 = '02b80d0c6f3ab4018d8899ebf4c8154089cd4f2a3218b5cd611077cacb9d12a1'
 NOV23_WEEKDAY_CSS_SHA256 = '16b650ad84feff375a535fd15ff6a79b7a3c15ab0fee01350f8419c8474e6f4a'
+# Exact #517 reviewed landing: same 36 assets and receipts as #460,
+# but new root/CSS bytes. Keep the prior historical pin distinct.
+DEC14_NAV_MANIFEST_SHA256 = 'be85a642e05bb665f66aec82b6b3e86a28cd939c13797522c4c048613a4f6919'
+DEC14_NAV_ROOT_SHA256 = '680279d9346a14bfb35ebaf46765718d5600c8131db952d6c5167a1479cd816c'
+DEC14_NAV_CSS_SHA256 = '469f3ead8d2f24eaf912b0e3937bb6b4df6b1c2d7606d8fb35c86df281b9c116'
 NOV23_WEEKDAY_RECEIPT = {
     "route": "weekday-19-2026-11-23.html",
     "html_sha256": "e42fe4563f750c8eaa11a4ba2105878467beaa8d59120daa110d26d2d0727520",
@@ -420,7 +425,8 @@ class Verification:
 def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> dict:
     """Keep historical inventories; admit only explicitly reviewed expanded pins."""
     assets = manifest.get('files_sha256')
-    nov23_weekday = expected_manifest_sha256 == NOV23_WEEKDAY_MANIFEST_SHA256
+    dec14_nav = expected_manifest_sha256 == DEC14_NAV_MANIFEST_SHA256
+    nov23_weekday = dec14_nav or expected_manifest_sha256 == NOV23_WEEKDAY_MANIFEST_SHA256
     one_request = nov23_weekday or expected_manifest_sha256 == ONE_REQUEST_MANIFEST_SHA256
     weekday_csv = one_request or expected_manifest_sha256 == WEEKDAY_CSV_MANIFEST_SHA256
     dec03_weekday = weekday_csv or expected_manifest_sha256 == DEC03_WEEKDAY_MANIFEST_SHA256
@@ -505,6 +511,8 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
         root_pin = ONE_REQUEST_ROOT_SHA256 if one_request else WEEKDAY_CSV_ROOT_SHA256
     if nov23_weekday:
         root_pin, css_pin = NOV23_WEEKDAY_ROOT_SHA256, NOV23_WEEKDAY_CSS_SHA256
+    if dec14_nav:
+        root_pin, css_pin = DEC14_NAV_ROOT_SHA256, DEC14_NAV_CSS_SHA256
     if edition_share:
         if (assets[EDITION_SHARE_ROUTE] != EDITION_SHARE_SHA256
                 or manifest.get('auxiliary_edition_share') != EDITION_SHARE_RECEIPT
@@ -567,6 +575,29 @@ def validate_niche_inventory(manifest: dict, expected_manifest_sha256: str) -> d
     return assets
 
 
+def _unique_manifest_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise VerificationError('Duplicate release manifest field')
+        result[key] = value
+    return result
+
+
+def _reject_manifest_constant(value: str) -> None:
+    raise VerificationError('Non-finite release manifest constant')
+
+
+def _decode_release_manifest(raw: bytes) -> object:
+    try:
+        return json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_manifest_object,
+                          parse_constant=_reject_manifest_constant)
+    except VerificationError:
+        raise
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise VerificationError('Invalid release manifest JSON') from exc
+
+
 def verify(base_url: str, expected_manifest_sha256: str, *, allow_loopback_http: bool = False) -> Verification:
     https = origin(base_url, allow_loopback_http=allow_loopback_http)
     if not isinstance(expected_manifest_sha256, str) or not re.fullmatch('[0-9a-f]{64}', expected_manifest_sha256):
@@ -575,10 +606,7 @@ def verify(base_url: str, expected_manifest_sha256: str, *, allow_loopback_http:
     raw = _fetch(opener, base_url + 'release-manifest.json', 'release-manifest.json', MAX_MANIFEST_BYTES)
     if hexdigest(raw) != expected_manifest_sha256:
         raise VerificationError('Served manifest differs from independently accepted release SHA-256')
-    try:
-        manifest = json.loads(raw)
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise VerificationError('Invalid release manifest JSON') from exc
+    manifest = _decode_release_manifest(raw)
     if not isinstance(manifest, dict) or manifest.get('dataset_id') != EXPECTED_DATASET or manifest.get('method_version') != EXPECTED_METHOD or manifest.get('observation_window_utc') != EXPECTED_WINDOW:
         raise VerificationError('Wrong dataset, method or observation window')
     assets = validate_niche_inventory(manifest, expected_manifest_sha256)
