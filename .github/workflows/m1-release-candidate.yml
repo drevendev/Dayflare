@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 36
+              assert type(expected) is dict and len(expected) == 38
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               jump_nav = "<nav id=\"atlas-jumps\" aria-label=\"Explore Dayflare sections\"><a href=\"#dec14-atlas-entry\">Latest atlas</a><a href=\"#dec03-atlas-entry\">Earlier editions</a><a href=\"#edition-share-entry\">Compare editions</a><a href=\"#baseline-diagnostic-entry\">Sensitivity &amp; CSV</a></nav>".encode("utf-8")
@@ -197,6 +197,13 @@ jobs:
               assert files["index.html"].count("<a class=\"hero-explore\" id=\"open-weekday-nov23\" href=\"weekday-19-2026-11-23.html\"><strong>19-title weekday sensitivity · 23 November</strong><small>20 Oct–23 Nov 2026 UTC · 5 of 19 median directions and 10 of 19 prior-week directions change</small></a>".encode("utf-8")) == 1
               assert files["index.html"].count(b'id="open-weekday-nov23"') == 1
               assert files["index.html"].count(b'id="download-weekday-nov23-niche" href="weekday-19-2026-11-23.csv" download') == 1
+              joint_floor = {"route":"joint-floors-30-2026-12-08.html","html_sha256":"ce4fda751517dcfb813af9beb1a965713ce7293ce6bfd7dc06380e468197858e","csv_route":"joint-floors-30-2026-12-08.csv","csv_sha256":"53957533c108e2d864c72881da6b77b26beb8e880ace46d2e336f5541ecf6714","source_revision":"df2dd8c1f281140b39300d31c0014e02e29e990e","source_csv_sha256":"cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f","diagnostic_version":"joint-matched-weekday-absolute-floor-v1","earlier_window_utc":["2026-10-18","2026-11-21"],"later_window_utc":["2026-11-04","2026-12-08"],"overlap_days":18,"title_histories":30,"cutoffs":[0,25,50,100,200],"scenarios_per_cutoff":8,"csv_rows":5,"evidence_run":50706966248,"browser_artifact":17399165478}
+              assert manifest["auxiliary_joint_floor_diagnostic"] == joint_floor
+              assert expected[joint_floor["route"]] == joint_floor["html_sha256"] == sha(files[joint_floor["route"]])
+              assert expected[joint_floor["csv_route"]] == joint_floor["csv_sha256"] == sha(files[joint_floor["csv_route"]])
+              assert len(files[joint_floor["route"]]) == 11779 and len(files[joint_floor["csv_route"]]) == 2307
+              assert files["index.html"].count("<a class=\"hero-explore\" id=\"open-joint-floors\" href=\"joint-floors-30-2026-12-08.html\"><strong>Compare five minimum-change cutoffs · 8 December</strong><small>30 selected EN/RU title histories · two overlapping 35-day windows ending 21 Nov and 8 Dec 2026 UTC · exploratory sensitivity, not a forecast.</small></a>".encode("utf-8")) == 1
+              assert files["index.html"].count(b'id="open-joint-floors"') == 1
               one_request = {"source_revision":"4a540ef822ef49e50068f3ab712d87486edb9d65","diagnostic_version":"one-request-sensitivity-v1","route":"one-request-10-2026-12-01.csv","sha256":"0c663692cf086c0c85ad97ab6d3cb3d59fa35c3a5cfebbe13e9d028a4512e350","source_html":"dayflare-10-2026-12-01-signal.html","source_html_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","observation_window_utc":["2026-10-28","2026-12-01"],"title_histories":10,"daily_observations":350,"observed_rows":10,"hypothetical_rows":100,"rows":110,"columns":24,"evidence_run":48243365859,"source_artifact":16255831588}
               assert manifest["auxiliary_one_request_csv_export"] == one_request
               route = one_request["route"]
@@ -514,7 +521,20 @@ jobs:
           must_reject("wrong Dec14 coverage", changed_hero(b"700 daily counts", b"699 daily counts"))
           must_reject("Earlier editions skips December cards", changed_hero(b'href="#dec03-atlas-entry"', b'href="#dated-niche-entry"'))
           must_reject("stale latest diagnostic label", changed_hero("10-title atlas weekday sensitivity · 3 December".encode("utf-8"), "Latest atlas weekday sensitivity · 3 December".encode("utf-8")))
-          print("PASS: 71 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
+          for route in ("joint-floors-30-2026-12-08.html", "joint-floors-30-2026-12-08.csv"):
+              corrupt_floor = dict(files)
+              corrupt_floor[route] += b"\n"
+              altered = parse(files["release-manifest.json"])
+              altered["files_sha256"][route] = sha(corrupt_floor[route])
+              corrupt_floor["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+              must_reject("changed joint-floor artifact with rehashed inventory", corrupt_floor)
+          must_reject("broken joint-floor CTA", changed_hero(b'href="joint-floors-30-2026-12-08.html"', b'href="missing-joint-floor.html"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_joint_floor_diagnostic"]["overlap_days"] = 0
+          wrong_floor = dict(files)
+          wrong_floor["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("incorrect joint-floor provenance", wrong_floor)
+          print("PASS: 75 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -2471,6 +2491,117 @@ jobs:
           (out / "weekday-csv-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED",
               "panels":panels,"one_request":one,"receipts":receipt}, indent=2)+"\n", encoding="utf-8")
           PY
+      - name: Verify dated joint-floor reader from root and exact CSV download
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv
+          import functools
+          import json
+          import threading
+          from hashlib import sha256
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright, expect
+
+          root = Path("release")
+          out = Path("m1-runtime-screenshots")
+          out.mkdir(exist_ok=True)
+          meta = json.loads((root / "release-manifest.json").read_text())["auxiliary_joint_floor_diagnostic"]
+          csv_bytes = (root / meta["csv_route"]).read_bytes()
+          assert sha256(csv_bytes).hexdigest() == meta["csv_sha256"]
+          with (root / meta["csv_route"]).open(newline="", encoding="utf-8") as source_csv:
+              rows = list(csv.DictReader(source_csv))
+          assert [int(r["absolute_floor_requests"]) for r in rows] == meta["cutoffs"]
+          cats = ("stable", "full_sensitive", "omission_only", "none")
+          scenarios = ("full", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+          for row in rows:
+              assert sum(int(row[k]) for k in cats) == 30
+          server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SimpleHTTPRequestHandler, directory=str(root)))
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          origin = f"http://127.0.0.1:{server.server_port}/"
+          receipt = []
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch()
+                  for width in (320, 390, 1280):
+                      context = browser.new_context(viewport={"width": width, "height": 844}, java_script_enabled=False, accept_downloads=True)
+                      page = context.new_page()
+                      response = page.goto(origin)
+                      assert response and response.status == 200
+                      link = page.locator("#open-joint-floors")
+                      expect(link).to_have_count(1)
+                      expect(link).to_be_visible()
+                      assert link.evaluate("el => getComputedStyle(el).flexDirection") == "column"
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                      link.focus()
+                      page.keyboard.press("Shift+Tab")
+                      page.keyboard.press("Tab")
+                      expect(link).to_be_focused()
+                      assert link.evaluate("el => el.matches(':focus-visible')")
+                      screenshots = []
+                      def shot(name, locator=None):
+                          target = out / f"joint-floor-{width}-{name}.png"
+                          if locator is None:
+                              page.screenshot(path=str(target))
+                          else:
+                              locator.screenshot(path=str(target))
+                          screenshots.append({"file": target.name, "sha256": sha256(target.read_bytes()).hexdigest()})
+                      shot("root", link)
+                      page.keyboard.press("Enter")
+                      page.wait_for_url(origin + meta["route"])
+                      expect(page.locator("h1")).to_have_text("How does a minimum change alter joint reversals?")
+                      assert page.evaluate("scrollY") == 0
+                      shot("hero")
+                      count = 0
+                      for row in rows:
+                          floor = row["absolute_floor_requests"]
+                          section = page.locator("#floor-" + floor)
+                          expect(section).to_have_count(1)
+                          nav = page.locator(f'#cutoffs a[href="#floor-{floor}"]')
+                          nav.focus()
+                          page.keyboard.press("Enter")
+                          page.wait_for_url(origin + meta["route"] + "#floor-" + floor)
+                          for key in cats:
+                              expect(section.locator(f'[data-category="{key}"]')).to_have_text(row[key])
+                              count += 1
+                          summary = section.locator("summary")
+                          summary.focus()
+                          page.keyboard.press("Enter")
+                          expect(section.locator("table")).to_be_visible()
+                          for key in scenarios:
+                              expect(section.locator(f'[data-scenario="{key}"]')).to_have_text(row[key])
+                              count += 1
+                          assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                          if floor == "50":
+                              shot("expanded", section)
+                      assert count == 60
+                      download = page.locator("#download-floor-sweep")
+                      download.focus()
+                      page.keyboard.press("Shift+Tab")
+                      page.keyboard.press("Tab")
+                      expect(download).to_be_focused()
+                      assert download.evaluate("el => el.matches(':focus-visible')")
+                      shot("footer", page.locator("main > section").last)
+                      with page.expect_download() as downloaded:
+                          page.keyboard.press("Enter")
+                      assert downloaded.value.suggested_filename == meta["csv_route"]
+                      assert downloaded.value.path().read_bytes() == csv_bytes
+                      back = page.locator('a[href="./"]')
+                      back.focus()
+                      page.keyboard.press("Enter")
+                      page.wait_for_url(origin)
+                      expect(page.locator("#open-joint-floors")).to_be_visible()
+                      receipt.append({"width":width,"cells":count,"download_sha256":meta["csv_sha256"],"returned_to_root":True,"screenshots":screenshots})
+                      context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(timeout=5)
+          (out / "joint-floor-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED","reader":meta,"viewports":receipt},indent=2)+"\n",encoding="utf-8")
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -2591,5 +2722,6 @@ jobs:
             m1-runtime-screenshots/signal-atlas-release-receipt.json
             m1-runtime-screenshots/dec03-atlas-release-receipt.json
             m1-runtime-screenshots/weekday-csv-release-receipt.json
+            m1-runtime-screenshots/joint-floor-release-receipt.json
           if-no-files-found: warn
           retention-days: 7
