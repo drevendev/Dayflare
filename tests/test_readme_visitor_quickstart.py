@@ -398,6 +398,29 @@ class VisitorQuickstartTests(unittest.TestCase):
             self.assertIn(expected, dec08)
         self.assertNotIn(HOSTED, dec08)
 
+    def test_pinned_cross_window_reader_quickstart(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        candidate = readme.split("### Newer 30-title historical candidate", 1)[1].split("\n## ", 1)[0]
+        paragraph = next(line for line in candidate.splitlines()
+                         if line.startswith("**Explore both windows in a browser offline:**"))
+        for expected in (
+            "docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires",
+            "Git-retained November source capsule", "10 January 2027 at 22:22 UTC",
+            "separately verified local December capsule", "--comparison-html",
+            "open the file locally", "30 histories", "both, one or neither signed direction",
+            "No November ZIP download, new Wikimedia requests or public deployment",
+            "December capsule is not retained in Git",
+        ):
+            self.assertIn(expected, paragraph)
+        self.assertNotIn(HOSTED, paragraph)
+        self.assertLess(candidate.index("**Compare November and December attention changes:**"),
+                        candidate.index(paragraph))
+        self.assertLess(candidate.index(paragraph), candidate.index("**Test how large the reversals are:**"))
+        guide = (ROOT / "docs/M1_30_SOURCE_CAPSULE.md").read_text(encoding="utf-8")
+        self.assertIn("### Reproduce matched-weekday reversals after the November original expires", guide)
+        self.assertIn("--earlier-capsule --comparison-html", guide)
+        self.assertIn("08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b", guide)
+
     def test_dec08_quiet_switch_quickstart_is_local_pinned_and_discoverable(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         candidate = readme.split("### Newer 30-title historical candidate", 1)[1].split("\n## ", 1)[0]
