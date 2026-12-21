@@ -141,6 +141,16 @@ class ReplayWorkflowTests(unittest.TestCase):
             self.assertEqual(lane.splitlines().count('          ' + invocation), 1)
             self.assertEqual(lane.splitlines().count('          ' + parity), 1)
             self.assertLess(lane.index(invocation), lane.index(parity))
+        capsule_atlas = ('python -m tools.m1_30_source_capsule replay "$capsule" "$tmp/historical-atlas" '
+                         '--original-sha256 "$(cat artifacts/original.sha256)" '
+                         '--capsule-sha256 d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e '
+                         '--source-feedback --historical-edition')
+        self.assertEqual(lane.splitlines().count('          ' + capsule_atlas), 1)
+        for name in ('index.html', 'preview-manifest.json'):
+            parity = f'cmp artifacts/historical/{name} "$tmp/historical-atlas/{name}"'
+            self.assertEqual(lane.splitlines().count('          ' + parity), 1)
+            self.assertLess(lane.index(capsule_atlas), lane.index(parity))
+        self.assertLess(lane.index('sha256sum --check'), lane.index(capsule_atlas))
         self.assertEqual(lane.count('--earlier-capsule --later-capsule'), 3)
         self.assertEqual(lane.count('sha256sum --check'), 3)
         self.assertLess(lane.index('sha256sum --check'), lane.index('tools.m1_30_window_weekday'))

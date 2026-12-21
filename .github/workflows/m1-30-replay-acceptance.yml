@@ -8,6 +8,8 @@ on:
       - .github/workflows/m1-30-replay-acceptance.yml
       - tools/m1_30_weekday_reader.py
       - tools/m1_30_window_weekday.py
+      - tools/m1_30_source_capsule.py
+      - tests/test_m1_30_source_capsule.py
       - tests/m1/browser_30_weekday_reversals.py
       - tools/m1_30_floor_reader.py
       - tools/m1_30_joint_weekday.py
@@ -245,6 +247,9 @@ jobs:
           cmp artifacts/weekday-reversals.csv "$tmp/weekday.csv"
           python -m tools.m1_30_window_weekday evidence/m1-30-20261124-source.xz.b64 "$capsule" "$tmp/comparison.html" --earlier-capsule --later-capsule --comparison-html
           cmp artifacts/window-comparison-browser/historical.html "$tmp/comparison.html"
+          python -m tools.m1_30_source_capsule replay "$capsule" "$tmp/historical-atlas" --original-sha256 "$(cat artifacts/original.sha256)" --capsule-sha256 d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e --source-feedback --historical-edition
+          cmp artifacts/historical/index.html "$tmp/historical-atlas/index.html"
+          cmp artifacts/historical/preview-manifest.json "$tmp/historical-atlas/preview-manifest.json"
           printf '%s  %s\n' 4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce "$tmp/comparison.csv" | sha256sum --check
           printf '%s  %s\n' cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f "$tmp/weekday.csv" | sha256sum --check
       - name: Check exact weekday reader in native Chromium without JavaScript
