@@ -51,6 +51,64 @@ class CapsuleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'inventory'):
             pack(self.source, pin)
 
+    def test_pack_cli_atomic_no_replace_and_exact_bytes(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from tools.m1_30_source_capsule import main
+
+        pin = self.archive()
+        expected = pack(self.source, pin)
+        args = ['pack', str(self.source), str(self.capsule), '--original-sha256', pin]
+        with redirect_stdout(StringIO()) as stdout:
+            main(args)
+        self.assertEqual(self.capsule.read_bytes(), expected)
+        self.assertEqual(json.loads(stdout.getvalue())['capsule_sha256'], digest(expected))
+        self.assertEqual(unpack(self.capsule, digest(expected), pin), self.members)
+        with self.assertRaises(FileExistsError):
+            main(args)
+        self.assertEqual(self.capsule.read_bytes(), expected)
+        self.assertEqual(sorted(self.root.iterdir()), sorted((self.source, self.capsule)))
+
+    def test_pack_cli_failure_cleans_temp_and_allows_retry(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        from tools.m1_30_source_capsule import main
+
+        pin = self.archive()
+        args = ['pack', str(self.source), str(self.capsule), '--original-sha256', pin]
+        for target in ('os.fsync', 'os.link'):
+            with self.subTest(target=target):
+                with patch('tools.m1_30_source_capsule.' + target, side_effect=OSError('injected')):
+                    with self.assertRaisesRegex(OSError, 'injected'):
+                        main(args)
+                self.assertEqual(list(self.root.iterdir()), [self.source])
+        with redirect_stdout(StringIO()):
+            main(args)
+        self.assertEqual(self.capsule.read_bytes(), pack(self.source, pin))
+
+    def test_short_write_never_exposes_final_capsule(self):
+        from contextlib import contextmanager
+        from tempfile import NamedTemporaryFile
+        from unittest.mock import patch
+        from tools.m1_30_source_capsule import _write_new_capsule
+
+        @contextmanager
+        def short_writer(**kwargs):
+            with NamedTemporaryFile(**kwargs) as actual:
+                class ShortWriter:
+                    name = actual.name
+
+                    def write(self, data):
+                        return actual.write(data[:1])
+
+                yield ShortWriter()
+
+        with patch('tools.m1_30_source_capsule.NamedTemporaryFile', side_effect=short_writer):
+            with self.assertRaisesRegex(OSError, 'incomplete capsule write'):
+                _write_new_capsule(self.capsule, b'partial')
+        self.assertEqual(list(self.root.iterdir()), [])
+
 
     def test_renderer_matches_full_zip_replay_on_synthetic_source(self):
         from test_m1_30_replay import ReplayTests

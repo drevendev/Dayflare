@@ -15,7 +15,12 @@ python -m tools.m1_30_source_capsule replay source.xz.b64 new-preview \
   --original-sha256 ORIGINAL_SHA256 --capsule-sha256 CAPSULE_SHA256
 ```
 
-Use a new destination. Replay calls the existing source verifier and renderer with
+Use a new destination. Pack writes and flushes the complete capsule to a temporary
+file in the destination directory before linking its final name without replacement.
+Ordinary write, flush or link failures do not expose a partial final capsule;
+the filesystem must support same-directory hard links. Existing files are never
+replaced. This is not a guarantee of backup or power-loss durability.
+Replay calls the existing source verifier and renderer with
 the historical retrieval timestamp. It does not certify independent provider origin,
 new browser acceptance, page-ID continuity, release or Pages deployment. Keep the
 older retained dated evidence unchanged. The current capsule schema is bounded to
