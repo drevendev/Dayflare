@@ -229,3 +229,25 @@ existing no-replace destination writer. Reproduce the CSV separately using the
 command above. None qualifying does not imply unchanged attention. This is
 an offline historical diagnostic, not a public deployment or a recommended
 threshold. Native archived-source browser acceptance remains separate.
+
+### Prepare a separate historical hosted candidate (not published)
+
+The fixed five-cutoff edition is an explicit opt-in; the offline output and
+custom-cutoff CLI are unchanged. Use new destinations in the same directory:
+
+```sh
+python -m tools.m1_30_joint_weekday weekday-reversals.csv joint-floors-30-2026-12-08.csv --floor-sweep 0 25 50 100 200
+python -m tools.m1_30_floor_reader weekday-reversals.csv joint-floors-30-2026-12-08.html --historical-edition
+```
+
+The two dated files must be siblings at the root of a candidate site. The
+historical copy and two links (exact aggregate CSV and return to the atlas)
+are the only HTML changes; the earlier offline HTML remains byte-identical.
+Expected candidate HTML SHA-256:
+`ce4fda751517dcfb813af9beb1a965713ce7293ce6bfd7dc06380e468197858e`.
+Expected sweep CSV SHA-256:
+`53957533c108e2d864c72881da6b77b26beb8e880ace46d2e336f5541ecf6714`.
+This is not a release or a claim that either URL is served. A later Pages PR
+must preserve historical assets and pass the existing native review gate,
+actual root navigation, keyboard, exact download and public HTTPS checks.
+No new provider requests or lifecycle threshold decision.

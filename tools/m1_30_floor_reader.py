@@ -58,14 +58,41 @@ def render_html(raw, *, floors=DEFAULT_FLOORS):
             '<p><a href="https://github.com/drevendev/Dayflare/blob/master/docs/M1_30_REVERSAL_FLOORS.md">Source, CSV and reproduction guide</a></p></section></main></body></html>').encode('utf-8')
 
 
+# The hosted candidate deliberately retains every calculation and chart byte.
+HOSTED_SWEEP_ROUTE = 'joint-floors-30-2026-12-08.csv'
+HOSTED_COPY = (
+    ('Dayflare · historical offline diagnostic · not a public deployment',
+     'Dayflare · dated historical diagnostic · not a live feed'),
+    ('<p><a href="https://github.com/drevendev/Dayflare/blob/master/docs/M1_30_REVERSAL_FLOORS.md">',
+     f'<p><a id="download-floor-sweep" href="{HOSTED_SWEEP_ROUTE}" download>Download the five-cutoff sweep (CSV)</a> · '
+     '<a href="./">Back to Dayflare atlas</a></p><p><a href="https://github.com/drevendev/Dayflare/blob/master/docs/M1_30_REVERSAL_FLOORS.md">'),
+)
+
+
+def render_hosted_html(raw):
+    """Build the fixed five-cutoff historical candidate for a root-level Pages route."""
+    result = render_html(raw)
+    for before, after in HOSTED_COPY:
+        before, after = before.encode('utf-8'), after.encode('utf-8')
+        if result.count(before) != 1:
+            raise ValueError('Historical copy anchor changed')
+        result = result.replace(before, after)
+    return result
+
+
 def main(argv=None):
     from .m1_30_signal_csv import _write_new_csv
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
-    parser.add_argument('--floors', type=int, nargs='+', default=DEFAULT_FLOORS)
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument('--floors', type=int, nargs='+', default=DEFAULT_FLOORS)
+    edition.add_argument('--historical-edition', action='store_true',
+                         help='Fixed five-cutoff hosted candidate; not a deployment')
     args = parser.parse_args(argv)
-    _write_new_csv(args.destination, render_html(args.source.read_bytes(), floors=args.floors))
+    raw = args.source.read_bytes()
+    result = render_hosted_html(raw) if args.historical_edition else render_html(raw, floors=args.floors)
+    _write_new_csv(args.destination, result)
 
 
 if __name__ == '__main__':

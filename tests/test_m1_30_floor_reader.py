@@ -52,6 +52,29 @@ class FloorReaderTests(unittest.TestCase):
             self.assertEqual(page.xpath('//*[@id="floor-0"]//*[@data-category="stable"]')[0].text_content(), '1')
             self.assertEqual(page.xpath('//*[@id="floor-11"]//*[@data-category="none"]')[0].text_content(), '30')
 
+    def test_hosted_copy_preserves_every_count_and_default_offline_bytes(self):
+        raw = synthetic_csv()
+        with patch.object(joint, 'PIN', sha256(raw).hexdigest()):
+            original = reader.render_html(raw)
+            hosted = reader.render_hosted_html(raw)
+            self.assertEqual(hosted, reader.render_hosted_html(raw))
+            self.assertEqual(original, reader.render_html(raw))
+            restored = hosted
+            for before, after in reversed(reader.HOSTED_COPY):
+                self.assertEqual(restored.count(after.encode()), 1)
+                restored = restored.replace(after.encode(), before.encode())
+            self.assertEqual(restored, original)
+            page = html_parser.fromstring(hosted)
+            self.assertIn('dated historical diagnostic · not a live feed', page.text_content())
+            self.assertNotIn('not a public deployment', page.text_content())
+            self.assertEqual(page.xpath('//*[@id="download-floor-sweep"][@download]/@href'),
+                             ['joint-floors-30-2026-12-08.csv'])
+            self.assertEqual(page.xpath('//a[@href="./"]/text()'), ['Back to Dayflare atlas'])
+            self.assertEqual(len(page.xpath('//*[@data-category or @data-scenario]')), 60)
+            self.assertFalse(page.xpath('//script | //iframe | //link | //img'))
+            with self.assertRaises(ValueError):
+                reader.render_hosted_html(raw + b' ')
+
     def test_reject_invalid_floors_and_changed_source(self):
         raw = synthetic_csv()
         with patch.object(joint, 'PIN', sha256(raw).hexdigest()):
