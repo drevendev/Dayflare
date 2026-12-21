@@ -163,7 +163,7 @@ jobs:
               assert len(files[weekday["route"]]) == 12027
               assert expected[weekday["atlas_route"]] == weekday["source_html_sha256"]
               assert files["index.html"].count(b'id="open-weekday-10" href="weekday-10-2026-11-28.html"') == 1
-              assert files["index.html"].count(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Six separately dated diagnostics; not a trend forecast.') == 1
+              assert files["index.html"].count(b'Explore how weekly changes depend on the choice of baseline weeks, matched weekday omissions, and minimum-change cutoffs. Dated historical diagnostics, not forecasts.') == 1
               dec1_weekday = {"route":"weekday-10-2026-12-01-signal.html","html_sha256":"7d15d8626026365aef2460524722f1938a9667deb3b45996e8bd2f0213c2ab43","source_html_sha256":"6d93986a15cfed35e3f4e22d0a2903a869e2b4f3d06734d6c884bac16c873ce1","atlas_route":"dayflare-10-2026-12-01-signal.html","source_revision":"7905ebeb0fc1fa3caae646cd9b8b149e779fd499","diagnostic_version":"matched-weekday-omission-v1","observation_window_utc":["2026-10-28","2026-12-01"],"title_histories":10,"daily_observations":350,"median_sensitive":2,"adjacent_sensitive":5,"report_json_sha256":"d9c7cb875120437e79db20986a3852f342e0a1ed21ef1ccd9649437dd681b246","evidence_run":47417450212,"browser_artifact":15885119275}
               assert manifest["auxiliary_dec1_weekday_diagnostic"] == dec1_weekday
               assert expected[dec1_weekday["route"]] == dec1_weekday["html_sha256"] == sha(files[dec1_weekday["route"]])
@@ -411,7 +411,7 @@ jobs:
           changed_weekday["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed weekday report with rehashed inventory", changed_weekday)
           must_reject("broken weekday CTA", changed_hero(b'id="open-weekday-10"', b'id="broken-weekday"'))
-          must_reject("stale diagnostic introduction", changed_hero(b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Six separately dated diagnostics; not a trend forecast.', b'Compare the possible weekly change when one of four prior weeks is omitted. Two separately dated historical diagnostics; not a trend forecast.'))
+          must_reject("stale diagnostic introduction", changed_hero(b'Explore how weekly changes depend on the choice of baseline weeks, matched weekday omissions, and minimum-change cutoffs. Dated historical diagnostics, not forecasts.', b'Compare two kinds of historical sensitivity: omit one prior week to vary the baseline, or omit the same weekday from all five weeks. Six separately dated diagnostics; not a trend forecast.'))
           altered = parse(files["release-manifest.json"])
           altered["auxiliary_weekday_diagnostic"]["median_sensitive"] = 4
           changed_weekday = dict(files)
