@@ -91,6 +91,8 @@ and 8 December 2026 UTC share 540 identical title/date observations (18 per
 history). The comparison refuses changed overlap, incompatible identities or
 methods. These are overlapping dated windows, not independent samples.
 
+**Explore both windows in a browser offline:** [rebuild the pinned historical comparison HTML](docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires) using the Git-retained November source capsule and the verified December 8 original ZIP (expires 10 January 2027 at 22:22 UTC), or the separately verified local December capsule. Use the `--comparison-html` flag and a new filename; open the file locally after the built-in digest checks pass. Inspect the 30 histories grouped by changes in both, one or neither signed direction, with exact counts and dates side by side. No November ZIP download, new Wikimedia requests or public deployment is required. The December capsule is not retained in Git; keep a separately verified copy.
+
 **Test how large the reversals are:** [generate the reversal-floor summary
 and per-title evidence](docs/M1_30_REVERSAL_FLOORS.md) from that exact comparison
 CSV using the pinned offline command (36 summary rows, 720 detail rows).
