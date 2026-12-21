@@ -21,13 +21,16 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def check(browser, url, rows, pin, output, width, height):
+def check(browser, url, rows, pin, output, width, height, hosted=False):
     page = browser.new_page(viewport={'width': width, 'height': height},
-                            java_script_enabled=False, reduced_motion='reduce')
+                            java_script_enabled=False, reduced_motion='reduce', accept_downloads=True)
     external = []
     errors = []
+    allowed = {url, url.rsplit('/', 1)[0] + '/favicon.ico'}
+    if hosted:
+        allowed.add(url.rsplit('/', 1)[0] + '/joint-floors-30-2026-12-08.csv')
     def route(request_route):
-        if request_route.request.url in (url, url.rsplit('/', 1)[0] + '/favicon.ico'):
+        if request_route.request.url in allowed:
             request_route.continue_()
         else:
             external.append(request_route.request.url)
@@ -88,9 +91,26 @@ def check(browser, url, rows, pin, output, width, height):
             no_overflow()
             summary.click()
         expect(page.locator('details[open]')).to_have_count(0)
+        receipt = {'viewport': [width, height], 'count_cells': 60, 'keyboard': 'PASS',
+                   'overflow': 'PASS', 'screenshots': shots}
+        if hosted:
+            expect(page.locator('header')).to_contain_text('dated historical diagnostic · not a live feed')
+            expect(page.get_by_role('link', name='Back to Dayflare atlas')).to_have_attribute('href', './')
+            download_link = page.locator('#download-floor-sweep')
+            expect(download_link).to_have_attribute('href', 'joint-floors-30-2026-12-08.csv')
+            download_link.focus()
+            page.keyboard.press('Shift+Tab')
+            page.keyboard.press('Tab')
+            expect(download_link).to_be_focused()
+            assert download_link.evaluate("el => el.matches(':focus-visible')")
+            no_overflow()
+            with page.expect_download() as downloaded:
+                page.keyboard.press('Enter')
+            assert downloaded.value.suggested_filename == 'joint-floors-30-2026-12-08.csv'
+            assert sha256(downloaded.value.path().read_bytes()).hexdigest() == SWEEP_PIN
+            receipt['csv_download'] = 'PASS'
         assert not external and not errors
-        return {'viewport': [width, height], 'count_cells': 60, 'keyboard': 'PASS',
-                'overflow': 'PASS', 'screenshots': shots}
+        return receipt
     finally:
         page.close()
 
@@ -100,7 +120,10 @@ def main():
     parser.add_argument('sweep', type=Path)
     parser.add_argument('html', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--historical-edition', action='store_true')
     args = parser.parse_args()
+    if args.historical_edition:
+        assert args.sweep.resolve() == args.html.resolve().with_name('joint-floors-30-2026-12-08.csv')
     assert sha256(args.sweep.read_bytes()).hexdigest() == SWEEP_PIN
     with args.sweep.open(encoding='utf-8', newline='') as stream:
         rows = list(csv.DictReader(stream))
@@ -116,7 +139,7 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:
-                cases = [check(browser, url, rows, pin, args.output, w, h)
+                cases = [check(browser, url, rows, pin, args.output, w, h, args.historical_edition)
                          for w, h in ((320, 700), (390, 844), (1280, 900))]
             finally:
                 browser.close()
