@@ -12,6 +12,7 @@ EARLIER_CAPSULE = '10d7fa4ed4b7c2bdab98d3c7d4c64a70d12b27aa15df5d4fd67f16194b93c
 LATER = 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3'
 LATER_CAPSULE = 'd073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e'
 COMPARISON = '4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce'
+COMPARISON_HTML = '08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b'
 METHOD = 'matched-utc-weekday-reversal-v1'
 DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 
@@ -95,15 +96,24 @@ def main(argv=None):
                         help='use the exact Git-retained Nov21 source capsule instead of its original ZIP')
     parser.add_argument('--later-capsule', action='store_true',
                         help='use the exact pinned local Dec08 source capsule instead of its original ZIP')
-    parser.add_argument('--comparison-only', action='store_true',
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--comparison-only', action='store_true',
                         help='write the exact pinned 30-row comparison CSV instead of weekday diagnostics')
+    output.add_argument('--comparison-html', action='store_true',
+                        help='write the exact pinned historical comparison HTML instead of CSV')
     args = parser.parse_args(argv)
     a = _load_verified_members(earlier_members(args.earlier, retained=args.earlier_capsule))
     b = _load_verified_members(later_members(args.later, retained=args.later_capsule))
     comparison = render_comparison(a,b,EARLIER,LATER)
     if sha256(comparison).hexdigest() != COMPARISON:
         raise ValueError('comparison SHA-256 mismatch')
-    result = comparison if args.comparison_only else render(_index(*a)[1], _index(*b)[1])
+    if args.comparison_html:
+        from .m1_30_window_reader import render_html
+        result = render_html(comparison)
+        if sha256(result).hexdigest() != COMPARISON_HTML:
+            raise ValueError('comparison HTML SHA-256 mismatch')
+    else:
+        result = comparison if args.comparison_only else render(_index(*a)[1], _index(*b)[1])
     _write_new_csv(args.destination, result)
 
 

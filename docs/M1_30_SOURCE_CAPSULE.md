@@ -182,6 +182,21 @@ Use the output with the [reversal-floor diagnostic](M1_30_REVERSAL_FLOORS.md).
 The default 480-row weekday output and generic comparison command are unchanged.
 Use a new output filename. The default later input remains the December original.
 
+For a directly usable offline reader from the same pinned inputs, replace
+`--comparison-only` with `--comparison-html` and choose a new HTML filename:
+
+```sh
+python -m tools.m1_30_window_weekday \
+  evidence/m1-30-20261124-source.xz.b64 original-dec08.zip window-comparison.html \
+  --earlier-capsule --comparison-html
+```
+
+Open the file locally. Both source checks, the fixed comparison CSV digest
+and the exact historical HTML digest must agree before the file is written.
+The HTML and CSV output flags are mutually exclusive. The optional local
+December capsule below works with this mode too. This is the existing
+historical reader, not a new dataset or a public release.
+
 The native archived-source acceptance workflow also renders this exact pinned
 comparison CSV twice into the offline reader and checks its SHA-256
 `08e18e748487ac8d9d5776a1ed43d0a18fdd4d9e5434488b5f37d7e438eb6d0b`, keyboard navigation and 320/390/1280px geometry.

@@ -127,7 +127,21 @@ class ReplayWorkflowTests(unittest.TestCase):
                          '4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce',
                          'cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f'):
             self.assertIn(required, lane)
-        self.assertEqual(lane.count('--earlier-capsule --later-capsule'), 2)
+        command = ('python -m tools.m1_30_window_weekday '
+                   'evidence/m1-30-20261124-source.xz.b64 "$capsule" ')
+        flags = ' --earlier-capsule --later-capsule'
+        for output, mode, accepted in (
+            ('comparison.csv', ' --comparison-only', 'artifacts/window-comparison.csv'),
+            ('weekday.csv', '', 'artifacts/weekday-reversals.csv'),
+            ('comparison.html', ' --comparison-html',
+             'artifacts/window-comparison-browser/historical.html'),
+        ):
+            invocation = command + f'"$tmp/{output}"' + flags + mode
+            parity = f'cmp {accepted} "$tmp/{output}"'
+            self.assertEqual(lane.splitlines().count('          ' + invocation), 1)
+            self.assertEqual(lane.splitlines().count('          ' + parity), 1)
+            self.assertLess(lane.index(invocation), lane.index(parity))
+        self.assertEqual(lane.count('--earlier-capsule --later-capsule'), 3)
         self.assertEqual(lane.count('sha256sum --check'), 3)
         self.assertLess(lane.index('sha256sum --check'), lane.index('tools.m1_30_window_weekday'))
         for forbidden in ('upload-artifact', 'curl ', 'GH_TOKEN:', 'git push'):

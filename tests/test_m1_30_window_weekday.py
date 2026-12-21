@@ -186,3 +186,49 @@ class LaterCapsuleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'comparison SHA-256 mismatch'):
                 weekday.main(args)
             self.assertEqual(target.read_bytes(), raw)
+
+
+class ComparisonHtmlTests(unittest.TestCase):
+    def test_pinned_html_only_after_source_and_csv_checks(self):
+        from tools import m1_30_signal_csv as signal
+        from tools import m1_30_window_compare as compare
+        from tools import m1_30_window_reader as reader
+        raw, html = b'synthetic comparison', b'<html>synthetic reader</html>'
+        with TemporaryDirectory() as tmp, \
+             patch.object(weekday, 'earlier_members', return_value='earlier') as earlier, \
+             patch.object(weekday, 'later_members', return_value='later') as later, \
+             patch.object(signal, '_load_verified_members', return_value=('candidate', 'receipt')) as verify, \
+             patch.object(compare, 'render_comparison', return_value=raw) as comparison, \
+             patch.object(reader, 'render_html', return_value=html) as render_html, \
+             patch.object(weekday, 'render') as diagnostic, \
+             patch.object(weekday, 'COMPARISON', sha256(raw).hexdigest()), \
+             patch.object(weekday, 'COMPARISON_HTML', sha256(html).hexdigest()):
+            target = Path(tmp) / 'comparison.html'
+            args = ['earlier.b64', 'later.b64', str(target), '--earlier-capsule',
+                    '--later-capsule', '--comparison-html']
+            weekday.main(args)
+            self.assertEqual(target.read_bytes(), html)
+            earlier.assert_called_once_with(Path('earlier.b64'), retained=True)
+            later.assert_called_once_with(Path('later.b64'), retained=True)
+            self.assertEqual([c.args for c in verify.call_args_list],
+                             [('earlier',), ('later',)])
+            render_html.assert_called_once_with(raw)
+            diagnostic.assert_not_called()
+            with self.assertRaises(FileExistsError):
+                weekday.main(args)
+            self.assertEqual(target.read_bytes(), html)
+            bad = Path(tmp) / 'bad.html'
+            bad_args = [*args[:2], str(bad), *args[3:]]
+            comparison.return_value = b'changed CSV'
+            render_html.reset_mock()
+            with self.assertRaisesRegex(ValueError, 'comparison SHA-256 mismatch'):
+                weekday.main(bad_args)
+            render_html.assert_not_called()
+            comparison.return_value = raw
+            render_html.return_value = b'changed HTML'
+            with self.assertRaisesRegex(ValueError, 'comparison HTML SHA-256 mismatch'):
+                weekday.main(bad_args)
+            with self.assertRaises(SystemExit):
+                weekday.main(bad_args + ['--comparison-only'])
+            self.assertEqual(set(Path(tmp).iterdir()), {target})
+            self.assertEqual(target.read_bytes(), html)
