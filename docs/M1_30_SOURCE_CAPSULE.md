@@ -238,9 +238,9 @@ With the separately verified local December capsule above (not a public download
 rebuild the historical-hosted **candidate** locally without its original ZIP:
 
 ```sh
-python -m tools.m1_30_source_capsule replay dec08-source.xz.b64 dec08-atlas \\
-  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3 \\
-  --capsule-sha256 d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e \\
+python -m tools.m1_30_source_capsule replay dec08-source.xz.b64 dec08-atlas \
+  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3 \
+  --capsule-sha256 d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e \
   --source-feedback --historical-edition
 ```
 
