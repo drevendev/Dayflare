@@ -2498,6 +2498,7 @@ jobs:
           import csv
           import functools
           import json
+          import math
           import threading
           from hashlib import sha256
           from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -2546,9 +2547,25 @@ jobs:
                           if locator is None:
                               page.screenshot(path=str(target))
                           else:
-                              locator.screenshot(path=str(target))
+                              # Avoid Locator.screenshot's stability wait on the smooth-scrolling
+                              # landing in a no-JS context. Capture the full measured element,
+                              # including the focus outline, without changing application styles.
+                              expect(locator).to_have_count(1)
+                              expect(locator).to_be_visible()
+                              locator.evaluate("el => el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})")
+                              rect = locator.evaluate("el => { const r=el.getBoundingClientRect(); return {x:r.left+scrollX,y:r.top+scrollY,width:r.width,height:r.height,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight}; }")
+                              assert rect["width"] > 0 and rect["height"] > 0
+                              assert rect["x"] >= 0 and rect["y"] >= 0
+                              assert rect["x"] + rect["width"] <= rect["docWidth"] + 1
+                              assert rect["y"] + rect["height"] <= rect["docHeight"] + 1
+                              x = max(0, math.floor(rect["x"]) - 6)
+                              y = max(0, math.floor(rect["y"]) - 6)
+                              right = min(rect["docWidth"], math.ceil(rect["x"] + rect["width"]) + 6)
+                              bottom = min(rect["docHeight"], math.ceil(rect["y"] + rect["height"]) + 6)
+                              page.screenshot(path=str(target), full_page=True, clip={"x":x,"y":y,"width":right-x,"height":bottom-y})
                           screenshots.append({"file": target.name, "sha256": sha256(target.read_bytes()).hexdigest()})
                       shot("root", link)
+                      expect(link).to_be_focused()
                       page.keyboard.press("Enter")
                       page.wait_for_url(origin + meta["route"])
                       expect(page.locator("h1")).to_have_text("How does a minimum change alter joint reversals?")
@@ -2584,6 +2601,7 @@ jobs:
                       expect(download).to_be_focused()
                       assert download.evaluate("el => el.matches(':focus-visible')")
                       shot("footer", page.locator("main > section").last)
+                      expect(download).to_be_focused()
                       with page.expect_download() as downloaded:
                           page.keyboard.press("Enter")
                       assert downloaded.value.suggested_filename == meta["csv_route"]
