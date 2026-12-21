@@ -107,7 +107,8 @@ def unpack(source: Path, capsule_pin: str, original_pin: str) -> dict[str, bytes
     return {name: value.encode('utf-8') for name, value in members.items()}
 
 
-def replay(source: Path, destination: Path, capsule_pin: str, original_pin: str) -> dict:
+def replay(source: Path, destination: Path, capsule_pin: str, original_pin: str, *,
+           source_feedback: bool = False, historical_edition: bool = False) -> dict:
     """Run the existing full source verifier/renderer, at the historical retrieval instant."""
     from .rolling_snapshot_preview import export_verified_preview
     from .rolling_window_gate import stamp
@@ -122,7 +123,9 @@ def replay(source: Path, destination: Path, capsule_pin: str, original_pin: str)
         for name, raw in members.items():
             (bundle / name).write_bytes(raw)
         receipt = json.loads(members['source-receipt.json'])
-        manifest = export_verified_preview(bundle, destination, now=stamp(receipt['retrieved_at']))
+        manifest = export_verified_preview(bundle, destination, now=stamp(receipt['retrieved_at']),
+                                           source_feedback=source_feedback,
+                                           historical_edition=historical_edition)
     return {'capsule_sha256': capsule_pin, 'original_zip_sha256': original_pin,
             'preview': manifest, 'status': 'LOCAL_REBUILD_NOT_PUBLISHED_BROWSER_NOT_RUN'}
 
@@ -134,16 +137,24 @@ def main(argv=None):
     parser.add_argument('destination', type=Path)
     parser.add_argument('--original-sha256', required=True)
     parser.add_argument('--capsule-sha256')
+    parser.add_argument('--source-feedback', action='store_true',
+                        help='include the source and feedback link in replay output')
+    parser.add_argument('--historical-edition', action='store_true',
+                        help='prepare a historical edition from real evidence; not publication')
     args = parser.parse_args(argv)
     if args.operation == 'pack':
         require(args.capsule_sha256 is None, 'pack does not take a capsule pin')
+        require(not args.source_feedback and not args.historical_edition,
+                'edition flags are replay-only')
         armor = pack(args.source, args.original_sha256)
         with args.destination.open('xb') as target:
             target.write(armor)
         result = {'capsule_sha256': digest(armor), 'bytes': len(armor),
                   'status': 'SOURCE_TRANSPORT_ONLY_NOT_PUBLISHED'}
     else:
-        result = replay(args.source, args.destination, args.capsule_sha256, args.original_sha256)
+        result = replay(args.source, args.destination, args.capsule_sha256, args.original_sha256,
+                        source_feedback=args.source_feedback,
+                        historical_edition=args.historical_edition)
     print(json.dumps(result, sort_keys=True))
 
 

@@ -231,3 +231,24 @@ pass the existing canonical source verification and fixed comparison-digest
 gate before output. The accepted comparison-only CSV and weekday CSV pins
 remain unchanged. Use `--comparison-only` for the former. Default ZIP mode,
 the November capsule, publication and measurement semantics are unchanged.
+
+#### Rebuild the December dated atlas itself from a local capsule
+
+With the separately verified local December capsule above (not a public download),
+rebuild the historical-hosted **candidate** locally without its original ZIP:
+
+```sh
+python -m tools.m1_30_source_capsule replay dec08-source.xz.b64 dec08-atlas \\
+  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3 \\
+  --capsule-sha256 d073af418e7f6674926c6dad82dee23aecd82fa49739c6095d5ebd74fbe5f22e \\
+  --source-feedback --historical-edition
+```
+
+Use a new directory, then open `dec08-atlas/index.html`. The two replay-only flags
+select the same renderer options as the original ZIP historical candidate; the
+existing default replay is unchanged. The source verifier rejects synthetic
+historical editions and mismatched pins. The archived-source CI requires byte
+parity for the historical HTML and manifest against its original-ZIP build;
+its temporary capsule is not uploaded. The manifest still says
+`HOSTED_EDITION_CANDIDATE_NOT_PUBLISHED`; a local rebuild is not a Pages release,
+a new browser acceptance or a recovery of the original ZIP or its browser receipt.
