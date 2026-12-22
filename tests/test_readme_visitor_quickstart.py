@@ -393,7 +393,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertEqual(candidate.count("48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0"), 2)
         self.assertNotIn("not been independently executed", candidate)
         guide = (ROOT / "docs/M1_BASELINE_SENSITIVITY.md").read_text(encoding="utf-8")
-        dec08 = guide.split("## Matched-weekday sensitivity — 8 December 30-title historical candidate", 1)[1]
+        dec08 = guide.split("## Matched-weekday sensitivity — 8 December 30-title historical candidate", 1)[1].split("\n## ", 1)[0]
         for expected in (
             "b19845ca40b4e3098b21a413e0f4aaf555c34c0c",
             "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0",
@@ -441,7 +441,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         guide = (ROOT / "docs/M1_BASELINE_SENSITIVITY.md").read_text(encoding="utf-8")
         heading = "Does the quiet/recovery decision survive a matched weekday omission?"
         self.assertEqual(re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-"), anchor)
-        section = guide.split("### " + heading, 1)[1]
+        section = re.split(r"^#{1,3} ", guide.split("### " + heading, 1)[1], maxsplit=1, flags=re.M)[0]
         for expected in (
             "f745dcba052b59e1e9b96f9a1af7ec77525ce4b3",
             "48199f08b370542e3c65c19d2342691a776f78e7dd7921fbebc3ab7117b61fb0",
@@ -457,6 +457,23 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertLess(section.index('"$reader" | sha256sum --check'),
                         section.index("--weekday-explained-csv"))
         self.assertNotIn(HOSTED, section)
+
+    def test_dec14_weekday_guide_distinguishes_hosted_source_from_local_report(self):
+        guide = (ROOT / "docs/M1_BASELINE_SENSITIVITY.md").read_text(encoding="utf-8")
+        heading = "## Weekday sensitivity for the 14 December 20-title atlas"
+        self.assertEqual(guide.count(heading), 1)
+        section = guide.split(heading, 1)[1].split("\n## ", 1)[0]
+        for expected in (
+            HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
+            "297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35",
+            "--panel dec14 --html > dec14-weekday.html",
+            "--panel dec14 --csv > dec14-weekday.csv",
+            "160 data rows", "140 matched six-day scenarios", "700 daily counts",
+            "The diagnostic itself is local output, not a hosted report",
+        ):
+            self.assertIn(expected, section)
+        self.assertLess(section.index("sha256sum --check"), section.index("--panel dec14 --html"))
+        self.assertEqual(section.count(HOSTED), 1)
 
     def test_updated_reader_preserves_historical_download_and_exact_bytes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
