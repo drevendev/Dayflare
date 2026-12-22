@@ -66,7 +66,34 @@ NOV23_ORACLE = {
     "ru-1919610": [347, 304, 274, 268, 341],
     "ru-5601656": [44, 22, 38, 30, 36],
 }
+DEC14_ORACLE = {
+    "en-155311": [13147, 12682, 12259, 13589, 13866],
+    "en-18839": [16166, 17576, 13507, 16861, 16791],
+    "en-23713433": [5046, 5164, 6063, 5074, 5316],
+    "en-23976719": [7658, 7342, 7262, 7039, 6801],
+    "en-25202": [13735, 12780, 12904, 14167, 12615],
+    "en-3921": [14795, 14894, 14352, 14978, 14555],
+    "en-4650": [31993, 30875, 27796, 31881, 27411],
+    "en-5134": [26859, 27622, 23094, 32844, 41736],
+    "en-5363": [16037, 16975, 14277, 16494, 16658],
+    "en-5973": [706, 496, 682, 602, 514],
+    "ru-10646": [3611, 3769, 4465, 4770, 6132],
+    "ru-1200": [1518, 1293, 952, 1032, 1025],
+    "ru-30265": [2853, 3725, 3984, 4169, 3873],
+    "ru-463": [1507, 1269, 1423, 1491, 1396],
+    "ru-4665": [1372, 1314, 1501, 1587, 2232],
+    "ru-50260": [1094, 1057, 1034, 966, 941],
+    "ru-6269": [3942, 3496, 3426, 3731, 3636],
+    "ru-7638": [2150, 2037, 1634, 1542, 1547],
+    "ru-7963": [3451, 3595, 3672, 3469, 3674],
+    "ru-8474": [6143, 5741, 5934, 7481, 6432],
+}
+DEC14_CINEMA = "detail-ru-wikipedia-1200"
 PANELS = {
+    "dec14": ("297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35",
+              "https://drevendev.github.io/Dayflare/m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
+              ROOT / "artifacts/m1-dec14-quiet-reader-browser", DEC14_ORACLE,
+              ("2026-11-10", "2026-12-14"), 20),
     "dec1-signal": (PIN, ROUTE, OUT, ORACLE, ("2026-10-28", "2026-12-01"), 6),
     "dec03": ("9fd5941e1f2d87fb45be55ecfb0a66038e1db3ba721a721a7c6047747392285c",
               "https://drevendev.github.io/Dayflare/dayflare-10-2026-12-03.html",
@@ -98,7 +125,8 @@ def verify_json(report, panel="dec1-signal"):
         assert (p["floor_each_earlier_week"], Fraction(p["quiet_max_fraction"]),
                 Fraction(p["recovery_min_fraction"])) == (floor, Fraction(q, 4), Fraction(r, 4))
         assert p["eligible"] == (histories if floor == 20 else high_floor_count)
-        assert p["quiet"] == 0 and p["matches"] == []
+        expected_quiet = int(panel == "dec14" and q == 3)
+        assert p["quiet"] == expected_quiet and p["matches"] == []
     return rows, profiles
 
 
@@ -430,14 +458,28 @@ def main():
                 assert outcome.evaluate("e => e.getBoundingClientRect().bottom <= document.querySelector('main > section').getBoundingClientRect().top")
                 assert page.locator('[aria-describedby="table-guide"]').count() == 2
                 sections = page.locator("main > section")
-                assert sections.count() == 2
-                table = sections.nth(0).locator("tbody tr")
+                dec14 = panel == "dec14"
+                assert sections.count() == (3 if dec14 else 2)
+                if dec14:
+                    failure = sections.first
+                    assert failure.locator("h2").inner_text() == "Quiet weeks without recovery"
+                    assert "1 title histories · 4 title/profile scenarios" in failure.inner_text()
+                    links = failure.locator("li a")
+                    assert links.count() == 4
+                    for i, floor in enumerate((20, 100)):
+                        for j, (recovery, margin) in enumerate(((3, "-233/8"), (4, "-761/2"))):
+                            li = failure.locator("li").nth(i * 2 + j)
+                            assert links.nth(i * 2 + j).get_attribute("href") == "#" + "quiet-" + DEC14_CINEMA
+                            assert links.nth(i * 2 + j).inner_text() == "Кинематограф · RU"
+                            assert f"floor {floor}, quiet 3/4, recovery {recovery}/4" in li.inner_text()
+                            assert f"Strict increase: -7 requests; Recovery floor: {margin} requests" in li.inner_text()
+                table = page.locator('[aria-label="Threshold table"] tbody tr')
                 assert table.count() == 12
                 for i, p in enumerate(profiles):
                     cells = table.nth(i).locator("td").all_inner_texts()
                     assert cells == [str(p["floor_each_earlier_week"]), p["quiet_max_fraction"],
-                                     p["recovery_min_fraction"], str(p["eligible"]), "0", "0"]
-                table = sections.nth(1).locator("tbody tr")
+                                     p["recovery_min_fraction"], str(p["eligible"]), str(p["quiet"]), "0"]
+                table = page.locator('[aria-label="Weekly counts"] tbody tr')
                 assert table.count() == histories
                 for i, row in enumerate(rows):
                     tr = table.nth(i)
@@ -448,7 +490,8 @@ def main():
                     assert [int(v.replace(",", "")) for v in tr.locator("td").all_inner_texts()] == row["weeks"]
                     activity = 6 * sum(min(row["weeks"][:2]) >= floor for floor in (20, 100))
                     summary = tr.locator(".gate-summary")
-                    assert summary.inner_text() == f"Activity {activity}/12 · Quiet 0/12 · Match 0/12"
+                    quiet_count = 4 if dec14 and row["id"] == DEC14_CINEMA else 0
+                    assert summary.inner_text() == f"Activity {activity}/12 · Quiet {quiet_count}/12 · Match 0/12"
                     assert summary.evaluate("e => getComputedStyle(e).display === 'block' && e.scrollWidth <= e.clientWidth + 1")
                 assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth
                     && [...document.querySelectorAll('section, .scroll, code')].every(e =>
@@ -459,6 +502,29 @@ def main():
                     page.screenshot(path=str(path))
                     screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
                 shot("overview")
+                if dec14:
+                    from playwright.sync_api import expect
+                    target = "quiet-" + DEC14_CINEMA
+                    for _ in range(4):
+                        page.keyboard.press("Tab")
+                        focus = page.locator(":focus")
+                        assert focus.get_attribute("href") == "#" + target
+                        assert focus.evaluate("e => getComputedStyle(e).outlineStyle !== 'none'")
+                    shot("quiet-failure-focus")
+                    page.keyboard.press("Enter")
+                    expect(page).to_have_url(origin + "/quiet.html#" + target)
+                    row = page.locator("#" + target)
+                    expect(row).to_be_focused()
+                    assert row.locator(".gate-summary").inner_text() == "Activity 12/12 · Quiet 4/12 · Match 0/12"
+                    assert row.evaluate("e => {const r=e.getBoundingClientRect();return r.top>=-1 && r.bottom<=innerHeight+1}")
+                    shot("quiet-failure-target")
+                    page.close()
+                    page = context.new_page()
+                    page.set_default_timeout(10000)
+                    response = page.goto(origin + "/quiet.html", wait_until="load")
+                    assert response.status == 200 and sha256(response.body()).hexdigest() == outputs["quiet.html"]
+                    for _ in range(4):
+                        page.keyboard.press("Tab")
                 for label in ("Threshold table", "Weekly counts"):
                     page.keyboard.press("Tab")
                     focus = page.locator(":focus")
@@ -491,6 +557,9 @@ def main():
                "histories": histories, "observations": histories * 35, "weekly_totals": histories * 5,
                "experimental_profiles": 12, "matched_profiles": 0,
                "explained_csv_rows": histories * 12}
+    if panel == "dec14":
+        receipt["quiet_without_recovery"] = {"local_title_id": DEC14_CINEMA, "profiles": 4,
+                                              "keyboard_fragment_focus": [320, 390, 1280]}
     if panel == "dec1-signal":
         receipt["synthetic_positive"] = {"histories": 3, "matched_histories": 2,
                                          "matched_profiles": 8, "internal_links": 16,

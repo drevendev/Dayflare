@@ -503,5 +503,100 @@ class QuietSensitivityTests(unittest.TestCase):
             quiet.render_weekday_explained_csv(bad, "dec08")
 
 
+    def test_dec14_quiet_full_week_panel(self):
+        # Weekly totals independently extracted from the accepted Dec 14 reader.
+        # The daily distribution below is synthetic, not a new provider receipt.
+        totals = {
+            "en-3921": [14795,14894,14352,14978,14555],
+            "en-4650": [31993,30875,27796,31881,27411],
+            "en-5134": [26859,27622,23094,32844,41736],
+            "en-5363": [16037,16975,14277,16494,16658],
+            "en-5973": [706,496,682,602,514],
+            "en-18839": [16166,17576,13507,16861,16791],
+            "en-25202": [13735,12780,12904,14167,12615],
+            "en-155311": [13147,12682,12259,13589,13866],
+            "en-23713433": [5046,5164,6063,5074,5316],
+            "en-23976719": [7658,7342,7262,7039,6801],
+            "ru-463": [1507,1269,1423,1491,1396],
+            "ru-1200": [1518,1293,952,1032,1025],
+            "ru-4665": [1372,1314,1501,1587,2232],
+            "ru-6269": [3942,3496,3426,3731,3636],
+            "ru-7638": [2150,2037,1634,1542,1547],
+            "ru-7963": [3451,3595,3672,3469,3674],
+            "ru-8474": [6143,5741,5934,7481,6432],
+            "ru-10646": [3611,3769,4465,4770,6132],
+            "ru-30265": [2853,3725,3984,4169,3873],
+            "ru-50260": [1094,1057,1034,966,941],
+        }
+        expected = {"detail-" + key.replace("-", "-wikipedia-"): w
+                    for key, w in totals.items()}
+        self.assertEqual(set(expected), source.DEC14_IDS)
+        self.assertEqual(source.DEC14_PIN,
+                         "297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35")
+        cinema = "detail-ru-wikipedia-1200"
+        chunks = []
+        for key, weeks in sorted(expected.items()):
+            title = "Кинематограф" if key == cinema else "Synthetic " + key
+            chunks.append(f'<h3 id="heading-{key}">{title}</h3>')
+            daily = [n for w in weeks for n in [w] + [0]*6]
+            for i, n in enumerate(daily):
+                day = (source.DEC14_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>{n}</td></tr>')
+        raw = "".join(chunks).encode("utf-8")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            quiet.build(raw, "dec14")
+        with patch.object(source, "DEC14_PIN", sha256(raw).hexdigest()):
+            report = quiet.build(raw, "dec14")
+            self.assertEqual((report["observation_start"], report["observation_end"]),
+                             ("2026-11-10", "2026-12-14"))
+            self.assertEqual((report["title_histories"], report["daily_observations"]), (20, 700))
+            self.assertEqual({r["id"]: r["weeks"] for r in report["rows"]}, expected)
+            self.assertEqual([p["eligible"] for p in report["profiles"]], [20]*12)
+            self.assertEqual([p["quiet"] for p in report["profiles"]], [0,0,0,0,1,1]*2)
+            self.assertTrue(all(not p["matches"] for p in report["profiles"]))
+            html = quiet.render(report)
+            self.assertEqual(html, quiet.render(report))
+            self.assertIn("0 of 20 selected title histories matched", html)
+            self.assertIn("1 title histories · 4 title/profile scenarios", html)
+            self.assertEqual(html.count('href="#quiet-'+cinema+'"'), 4)
+            self.assertEqual(html.count('id="quiet-'+cinema+'" tabindex="-1"'), 1)
+            self.assertIn("Strict increase: -7 requests; Recovery floor: -233/8 requests", html)
+            self.assertNotIn("Retained source archive", html)
+            for key in expected:
+                self.assertIn(source.DEC14_ROUTE + "#" + key, html)
+            explained = quiet.render_explained_csv(report)
+            self.assertEqual(explained, quiet.render_explained_csv(report))
+            records = list(csv.DictReader(StringIO(explained)))
+            self.assertEqual(len(records), 240)
+            self.assertEqual(len({(r["local_title_id"], r["floor_each_earlier_week"],
+                                   r["quiet_max_fraction"], r["recovery_min_fraction"])
+                                  for r in records}), 240)
+            self.assertTrue(all(r["matched"] == "0" and r["source"] == source.DEC14_ROUTE
+                                for r in records))
+            picked = [r for r in records if r["local_title_id"] == cinema
+                      and r["quiet_max_fraction"] == r["recovery_min_fraction"] == "3/4"]
+            self.assertEqual(len(picked), 2)
+            self.assertTrue(all(r["quiet_ceiling_margin_requests"] == "177/8"
+                                and r["strict_increase_margin_requests"] == "-7"
+                                and r["recovery_floor_margin_requests"] == "-233/8"
+                                and r["failed_constraints"] == "strict_increase|recovery_floor"
+                                for r in picked))
+            for args, result in (([], json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                                 (["--html"], html + "\n"), (["--explained-csv"], explained)):
+                with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec14", *args]), \
+                     patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                     patch("sys.stdout", StringIO()) as output:
+                    quiet.main()
+                    self.assertEqual(output.getvalue(), result)
+            with self.assertRaisesRegex(ValueError, "requires the dec08 panel"):
+                quiet.render_weekday_explained_csv(raw, "dec14")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw, "dec08")
+        incomplete = "".join(chunks[:-1]).encode("utf-8")
+        with patch.object(source, "DEC14_PIN", sha256(incomplete).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "incomplete daily table"):
+                quiet.build(incomplete, "dec14")
+
+
 if __name__ == "__main__":
     unittest.main()

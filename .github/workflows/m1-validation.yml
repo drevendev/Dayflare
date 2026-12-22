@@ -197,6 +197,16 @@ jobs:
           path: artifacts/m1-dec14-weekday-reader-browser/
           if-no-files-found: error
           retention-days: 7
+      - name: Replay exact Dec 14 quiet diagnostic and verify native HTTP Chromium
+        run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_quiet_reader.py artifacts/pinned-dec14-weekday-reader/m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html --panel dec14
+      - name: Retain Dec 14 quiet diagnostic HTML, JSON, CSV, screenshots and receipt (not deployed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-dec14-quiet-reader-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-dec14-quiet-reader-browser/
+          if-no-files-found: error
+          retention-days: 7
       - name: Replay pinned Nov 23 19-title quiet diagnostic and verify native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_quiet_reader.py downloads/dayflare-19-2026-11-23-summary.html --panel nov23-niche
       - name: Retain Nov 23 quiet diagnostic HTML, JSON, CSV, screenshots and receipt (not deployed)
