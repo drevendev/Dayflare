@@ -357,3 +357,35 @@ interval, or lifecycle classification. Compare six-day totals only with other
 six-day totals; zero is a distinct direction. Source requests are not people.
 The diagnostic itself is local output, not a hosted report. No new Wikimedia
 requests or changes to the immutable published atlas are required.
+
+## Quiet/recovery sensitivity for the 14 December 20-title atlas
+
+Use the same immutable `dec14-atlas.html` and SHA-256 pin described in the
+preceding weekday quickstart. From the repository root, choose new output
+filenames:
+
+```sh
+python -m tools.m1_quiet_sensitivity dec14-atlas.html --panel dec14 --html > dec14-quiet.html
+python -m tools.m1_quiet_sensitivity dec14-atlas.html --panel dec14 --explained-csv > dec14-quiet-explained.csv
+python -m unittest discover -s tests -p 'test_m1_quiet_sensitivity.py' -v
+```
+
+Open the HTML locally. The report links to exact dated histories and explains
+quiet-but-not-recovered cases. The CSV contains 240 title/profile decisions
+(20 histories × 12 hypothetical profiles), with exact signed rational margins.
+
+An independent calculation on the 700 retained daily rows (10 November–14
+December 2026 UTC) found that all 20 selected histories met both activity
+floors, and **none matched a recovery profile**. Only RU Cinema
+(Кинематограф, local key `detail-ru-wikipedia-1200`) met the quiet gate in
+four profiles. Its five weekly totals are 1,518 / 1,293 / 952 / 1,032 / 1,025.
+For the 3/4 quiet and recovery fractions, the earlier mean is 1,405.5 and
+the ceiling/floor is 1,054.125: the quiet margin is +22.125, but the latest
+week falls seven requests short of strict increase and 29.125 short of the
+recovery floor. Equality also fails strict increase.
+
+This is a selected historical panel, not a measured return, validated lifecycle
+threshold, forecast, cause, or estimate of unique people. No new provider
+requests, published report, or change to the original atlas are implied. The
+matched-weekday quiet decision export remains Dec 8 only; this Dec 14 increment
+evaluates the original complete seven-day weeks.

@@ -108,7 +108,7 @@ def render(report):
     source = escape(report["source"], quote=True)
     matched_profiles = sum(bool(p["matches"]) for p in report["profiles"])
     matched_titles = {key for p in report["profiles"] for key in p["matches"]}
-    from .m1_weekday_sensitivity import DEC06_SOURCE, DEC08_SOURCE
+    from .m1_weekday_sensitivity import DEC06_SOURCE, DEC08_SOURCE, DEC14_ROUTE
     artifact_only = report["source"] in (DEC06_SOURCE, DEC08_SOURCE)
     member = "historical/index.html" if report["source"] == DEC08_SOURCE else "edition/index.html"
     rows_by_id = {row["id"]: row for row in report["rows"]}
@@ -118,7 +118,7 @@ def render(report):
         raise ValueError("experimental profile replay mismatch")
 
     quiet_failures, quiet_ids = (render_quiet_failures(report["rows"])
-                                 if report["source"] == DEC08_SOURCE else ("", set()))
+                                 if report["source"] in (DEC08_SOURCE, DEC14_ROUTE) else ("", set()))
 
     def title_label(row):
         return ('<span lang="'+row["id"].split('-')[1]+'">'+escape(row["title"])
@@ -356,7 +356,7 @@ def main():
                                help="export Dec 8 full-week and matched six-day quiet/recovery decisions")
     output_format.add_argument("--weekday-html", action="store_true",
                                help="show Dec 8 changed quiet/recovery decisions in standalone HTML")
-    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche", "dec08"), default="dec1-signal")
+    parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche", "dec08", "dec14"), default="dec1-signal")
     args = parser.parse_args()
     try:
         raw = args.reader.read_bytes()
