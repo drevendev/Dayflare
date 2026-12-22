@@ -161,6 +161,53 @@ NICHE19_VOLUMES = {
     "ru-72002": (84, 202),
     "ru-787715": (296, 645),
 }
+# Independent doubled-integer replay of all 700 daily counts from the exact
+# Dec 14 published Git blob f3ab6c02e4ae9b9ee0801b3f26807fe7dfb28a95.
+# Full week followed by Tuesday–Monday, no production parser or formula used.
+DEC14_ORACLE = {
+    "en-155311": [(1903,554),(1446,-32),(1696,362),(1709,126),(1732,400),(1546,572),(1689,1184),(1600,712)],
+    "en-18839": [(555,-140),(-218,-904),(443,-38),(813,-168),(828,330),(595,64),(1049,582),(-21,-706)],
+    "en-23713433": [(394,484),(244,222),(125,206),(183,300),(432,684),(478,618),(377,376),(380,498)],
+    "en-23976719": [(-1002,-476),(-792,-470),(-1080,-372),(-770,-672),(-874,-312),(-885,-502),(-664,-250),(-947,-278)],
+    "en-25202": [(-1409,-3104),(-993,-2682),(-1226,-2978),(-1377,-2722),(-1696,-2876),(-1155,-2358),(-848,-2224),(-1256,-2784)],
+    "en-3921": [(-579,-846),(-572,-654),(-100,-126),(-44,-480),(-563,-814),(-1061,-1588),(-694,-896),(-255,-518)],
+    "en-4650": [(-7934,-8940),(-9103,-10558),(-7548,-9914),(-6639,-6652),(-6281,-7048),(-5726,-6412),(-4596,-5128),(-6548,-7928)],
+    "en-5134": [(28991,17784),(24313,13270),(26002,15352),(25214,13960),(22713,11932),(26186,17818),(26952,18528),(22566,15844)],
+    "en-5363": [(785,328),(1001,678),(1056,1108),(778,250),(85,-472),(387,-200),(1002,632),(401,-28)],
+    "en-5973": [(-256,-176),(-248,-194),(-260,-142),(-34,-20),(-191,-106),(-206,-170),(-251,-262),(-261,-162)],
+    "ru-10646": [(4030,2724),(3595,2524),(3598,2468),(3213,2102),(2924,1922),(3329,2106),(3723,2586),(3798,2636)],
+    "ru-1200": [(-275,-14),(17,-72),(-291,-30),(-310,-16),(-279,10),(-301,-22),(-277,14),(-26,32)],
+    "ru-30265": [(37,-592),(-82,-406),(33,-464),(-7,-658),(166,-378),(-77,-548),(89,-544),(100,-554)],
+    "ru-463": [(-122,-190),(-131,-172),(-88,-106),(-249,-268),(-110,-144),(-20,-142),(-14,-84),(-47,-224)],
+    "ru-4665": [(1591,1290),(1586,1274),(1498,1180),(1516,1200),(1513,1248),(1512,1352),(1597,1404),(331,82)],
+    "ru-50260": [(-209,-50),(-189,-36),(-174,-64),(-179,-8),(-73,-34),(-193,-48),(-275,-94),(-167,-16)],
+    "ru-6269": [(45,-190),(33,-84),(65,-90),(-66,-354),(47,-186),(121,-76),(24,-170),(23,-180)],
+    "ru-7638": [(-577,10),(-339,26),(-366,166),(-380,-20),(-492,-40),(-580,-40),(-560,-6),(-507,-26)],
+    "ru-7963": [(284,410),(246,370),(19,112),(-41,4),(418,590),(266,452),(316,482),(365,450)],
+    "ru-8474": [(787,-2098),(624,-2270),(670,-2184),(604,-1118),(695,-1456),(647,-2018),(862,-1600),(620,-1942)],
+}
+DEC14_VOLUMES = {
+    "en-155311": (13866,25829),
+    "en-18839": (16791,33027),
+    "en-23713433": (5316,10238),
+    "en-23976719": (6801,14604),
+    "en-25202": (12615,26639),
+    "en-3921": (14555,29689),
+    "en-4650": (27411,62756),
+    "en-5134": (41736,54481),
+    "en-5363": (16658,32531),
+    "en-5973": (514,1284),
+    "ru-10646": (6132,8234),
+    "ru-1200": (1025,2325),
+    "ru-30265": (3873,7709),
+    "ru-463": (1396,2914),
+    "ru-4665": (2232,2873),
+    "ru-50260": (941,2091),
+    "ru-6269": (3636,7227),
+    "ru-7638": (1547,3671),
+    "ru-7963": (3674,7064),
+    "ru-8474": (6432,12077),
+}
 PANELS = {
     "nov28": (PIN, ROUTE, OUT, WEEKDAYS, ORACLE, ("2026-10-25", "2026-11-28"), (3, 2), {}),
     "dec1-signal": (
@@ -190,6 +237,13 @@ PANELS = {
         ROOT / "artifacts/m1-nov23-weekday-reader-browser",
         ("Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday"),
         NICHE19_ORACLE, ("2026-10-20", "2026-11-23"), (5, 10), NICHE19_VOLUMES,
+    ),
+    "dec14": (
+        "297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35",
+        "https://drevendev.github.io/Dayflare/m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
+        ROOT / "artifacts/m1-dec14-weekday-reader-browser",
+        ("Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday"),
+        DEC14_ORACLE, ("2026-11-10", "2026-12-14"), (5, 5), DEC14_VOLUMES,
     ),
 }
 
@@ -367,6 +421,8 @@ def main():
                     assert page.locator('a[href*="#detail-"]').count() == 0
                 elif panel == "nov23-niche":
                     assert "20 October–23 November 2026 UTC" in page.locator("main").inner_text()
+                elif panel == "dec14":
+                    assert "10 November–14 December 2026 UTC" in page.locator("main").inner_text()
                 else:
                     assert "25 October–28 November 2026 UTC" in page.locator("main").inner_text()
                 cards = page.locator("main > section")
@@ -383,6 +439,12 @@ def main():
                     assert title.inner_text() == row["title"]
                     if panel == "dec06-low-volume":
                         assert card.locator("a").count() == 0
+                    elif panel == "dec14":
+                        assert heading.get_attribute("id") == "weekday-" + row["id"]
+                        assert heading.get_attribute("tabindex") == "-1"
+                        assert card.get_by_role("link", name="Inspect exact seven-day history").get_attribute("href") == history_route + "#" + row["id"]
+                        assert card.get_by_role("link", name="Back to direction-sensitive histories").get_attribute("href") == "#weekday-index"
+                        assert card.locator("a").count() == 2
                     else:
                         assert card.locator("a").get_attribute("href") == history_route + "#" + row["id"]
                     if volumes:
@@ -409,7 +471,31 @@ def main():
                     page.screenshot(path=str(path))
                     screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
                 shot("overview")
-                if panel == "dec06-low-volume":
+                if panel == "dec14":
+                    sensitive = [row for row in rows if row["median"]["direction_sensitive"] or row["adjacent"]["direction_sensitive"]]
+                    assert len(sensitive) == 8
+                    nav = page.get_by_role("navigation", name="Direction-sensitive histories")
+                    assert nav.locator("h2").inner_text() == "8 of 20 histories change direction"
+                    index_targets = ["#weekday-" + row["id"] for row in sensitive]
+                    assert nav.locator("a").evaluate_all("links => links.map(a => a.getAttribute('href'))") == index_targets
+                    page.keyboard.press("Tab")
+                    assert page.locator(":focus").get_attribute("href") == index_targets[0]
+                    shot("index-focus")
+                    page.keyboard.press("Enter")
+                    page.wait_for_function("target => location.hash === target", arg=index_targets[0])
+                    target = page.locator(index_targets[0])
+                    assert target.evaluate("e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight")
+                    target.locator("..").locator("table").scroll_into_view_if_needed()
+                    shot("sensitive-table")
+                    back = target.locator("..").get_by_role("link", name="Back to direction-sensitive histories")
+                    back.focus()
+                    page.keyboard.press("Enter")
+                    page.wait_for_function("location.hash === '#weekday-index'")
+                    assert nav.locator("h2").evaluate("e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight")
+                    shot("return-index")
+                    page.goto(origin + "/weekday.html", wait_until="load")
+                    focus_targets = index_targets + [href for row in rows for href in (history_route + "#" + row["id"], "#weekday-index")]
+                elif panel == "dec06-low-volume":
                     focus_targets = [history_route]
                 else:
                     focus_targets = [history_route + "#" + row["id"] for row in rows]
@@ -447,6 +533,10 @@ def main():
                "original_pairs": count, "median_sensitive": counts[0], "adjacent_sensitive": counts[1],
                "csv_scenarios": 8 * count, "csv_legacy_stdout_utf8": True,
                "legacy_html_exact": outputs["weekday.html"] == LEGACY_HTML_PIN if panel == "nov28" else None}
+    if panel == "dec14":
+        receipt["indexed_histories"] = 8
+        receipt["index_and_return_navigation"] = True
+        receipt["source_links"] = "exact hrefs; external HTTPS navigation not exercised"
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(f"PASS {panel}: real pinned CLI JSON/HTML/CSV twice, {8 * count} CSV scenarios and UTF-8 under cp1252 stdout, {16 * count} exact doubled deltas, {4 * count} range bounds, tamper rejection, 320/390/1280 no-JS keyboard and tables")
 
