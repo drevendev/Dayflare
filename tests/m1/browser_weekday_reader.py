@@ -493,7 +493,8 @@ def main():
                     page.wait_for_function("location.hash === '#weekday-index'")
                     assert nav.locator("h2").evaluate("e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight")
                     shot("return-index")
-                    page.goto(origin + "/weekday.html", wait_until="load")
+                    # Force a fresh document before testing complete tab order.
+                    page.goto(origin + "/weekday.html?keyboard=1", wait_until="load")
                     focus_targets = index_targets + [href for row in rows for href in (history_route + "#" + row["id"], "#weekday-index")]
                 elif panel == "dec06-low-volume":
                     focus_targets = [history_route]
