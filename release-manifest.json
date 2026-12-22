@@ -43,12 +43,12 @@
     "identities-m1-20261024.html": "b68fed78f492f5526f6d5fbb555e6361dc10aa02bfd03defec74769adf4d7d50",
     "identities-m1-20261024.json": "38974e9b35b057c0008ffb6d583291da13c9624c2339fb95bb60f86720a69151",
     "identity-explorer.js": "a218b96655480fe95ee52f40369799c2b91c0790a8c56d616e1e2c45b397993d",
-    "index.html": "aa84408462e8ec380bb0ed4a0cdcc26053f05c3c37352366a56de12c50cc0716",
+    "index.html": "0c5f01a51b75197b5474e61e3716fc2f2cfee6bb4ba89676fa7cf8379323fa6d",
     "m1-cross-subject-20261025.html": "9b296a3d27e23887471c6ec0de59d993db71dd035bd2b3e3d836a17a118c0c3c",
     "m1-cross-subject-20261025.json": "d2cf10c56889cb6eee7e26ddc70697e8b596217d2ef6300e09246ed67ae91aef",
     "m1-curated-20261023.html": "955aeef06552f5a381f136100a1798a5e92568249074bfc1ce01c38e6324f30c",
     "m1-curated-20261023.json": "b62b0ca09e505ba2f7f05ab48d168a7af40c1b3d435011b486b4952e385ff18f",
-    "styles.css": "0a1e1bcae8914c84ac15af2f64870e4deba78a990c653ebf559b2717cc41388d",
+    "styles.css": "48e8a504af127252a6aec142e613c79c04dc670b59e7fb6930f66d737c4a2531",
     "dayflare-19-2026-11-23-summary.html": "8045f27d478ee096adac09db35d35f767b45699aaf009483a206d4d617ef1d64",
     "dayflare-19-2026-11-23-v2.html": "45b96340b06b9fd07f3351cb47806e259dde7603e88d69e10d3b1ec88299e33b",
     "dayflare-10-2026-11-24.html": "d10a88e60547cdcd5f7c2dec0068ea0cde12e4b25a7ae6bae6d438406bf4f521",
@@ -72,7 +72,9 @@
     "joint-floors-30-2026-12-08.html": "ce4fda751517dcfb813af9beb1a965713ce7293ce6bfd7dc06380e468197858e",
     "joint-floors-30-2026-12-08.csv": "53957533c108e2d864c72881da6b77b26beb8e880ace46d2e336f5541ecf6714",
     "weekday-20-2026-12-14.html": "e058e19070611afe08c1a4077de1279e03ee0f768fff58e20466f241f074f709",
-    "weekday-20-2026-12-14.csv": "a7175668d1e9073106258c7a652a228743d66ba4218a2ada8b013dc73d82713b"
+    "weekday-20-2026-12-14.csv": "a7175668d1e9073106258c7a652a228743d66ba4218a2ada8b013dc73d82713b",
+    "quiet-20-2026-12-14.html": "959ca22a441a4056e715067f62cf5d2c9c904a6972fef6faad0b0e404a836bd4",
+    "quiet-20-2026-12-14-explained.csv": "9bc49adec28abcd99ea30c31678e54e4e729ae78daca3f056f4ffd11dd3be46b"
   },
   "input_archive_sha256": "3fe9070340da79f93b96f8bba1b60d809bc0e8b948a042039af87fb50955d631",
   "method_version": "v0-empirical-35d",
@@ -455,5 +457,29 @@
     "report_json_sha256": "4a795ae87e6279d18d5db91bffe1f949ec8ade3f9613044fbf6e09ccf72bcf6c",
     "evidence_run": 51009188716,
     "browser_artifact": 17526102985
+  },
+  "auxiliary_dec14_quiet_diagnostic": {
+    "route": "quiet-20-2026-12-14.html",
+    "html_sha256": "959ca22a441a4056e715067f62cf5d2c9c904a6972fef6faad0b0e404a836bd4",
+    "csv_route": "quiet-20-2026-12-14-explained.csv",
+    "csv_sha256": "9bc49adec28abcd99ea30c31678e54e4e729ae78daca3f056f4ffd11dd3be46b",
+    "source_html_sha256": "297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35",
+    "atlas_route": "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
+    "source_revision": "c0516899321606b6939d3754106fc4c4138232ce",
+    "diagnostic_version": "quiet-recovery-sensitivity-v1",
+    "observation_window_utc": [
+      "2026-11-10",
+      "2026-12-14"
+    ],
+    "title_histories": 20,
+    "daily_observations": 700,
+    "experimental_profiles": 12,
+    "matched_profiles": 0,
+    "quiet_without_recovery_histories": 1,
+    "quiet_without_recovery_scenarios": 4,
+    "csv_rows": 240,
+    "report_json_sha256": "03f426142c245c55fcb635168a632d55d646f5ba9652daa29ebe4de112d5735b",
+    "evidence_run": 51121908749,
+    "browser_artifact": 17574156247
   }
 }
