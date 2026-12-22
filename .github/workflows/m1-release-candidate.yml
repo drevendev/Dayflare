@@ -77,7 +77,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 40
+              assert type(expected) is dict and len(expected) == 42
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               jump_nav = "<nav id=\"atlas-jumps\" aria-label=\"Explore Dayflare sections\"><a href=\"#dec14-atlas-entry\">Latest atlas</a><a href=\"#dec03-atlas-entry\">Earlier editions</a><a href=\"#edition-share-entry\">Compare editions</a><a href=\"#baseline-diagnostic-entry\">Sensitivity &amp; CSV</a></nav>".encode("utf-8")
@@ -206,6 +206,14 @@ jobs:
               assert files["index.html"].count(dec14_weekday_entry) == 1
               assert files["index.html"].count(b'id="open-weekday-dec14"') == 1
               assert files["index.html"].count(b'id="download-weekday-dec14" href="weekday-20-2026-12-14.csv" download') == 1
+              dec14_quiet = {"route":"quiet-20-2026-12-14.html","html_sha256":"959ca22a441a4056e715067f62cf5d2c9c904a6972fef6faad0b0e404a836bd4","csv_route":"quiet-20-2026-12-14-explained.csv","csv_sha256":"9bc49adec28abcd99ea30c31678e54e4e729ae78daca3f056f4ffd11dd3be46b","source_html_sha256":"297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35","atlas_route":"m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html","source_revision":"c0516899321606b6939d3754106fc4c4138232ce","diagnostic_version":"quiet-recovery-sensitivity-v1","observation_window_utc":["2026-11-10","2026-12-14"],"title_histories":20,"daily_observations":700,"experimental_profiles":12,"matched_profiles":0,"quiet_without_recovery_histories":1,"quiet_without_recovery_scenarios":4,"csv_rows":240,"report_json_sha256":"03f426142c245c55fcb635168a632d55d646f5ba9652daa29ebe4de112d5735b","evidence_run":51121908749,"browser_artifact":17574156247}
+              assert manifest["auxiliary_dec14_quiet_diagnostic"] == dec14_quiet
+              assert expected[dec14_quiet["route"]] == dec14_quiet["html_sha256"] == sha(files[dec14_quiet["route"]])
+              assert expected[dec14_quiet["csv_route"]] == dec14_quiet["csv_sha256"] == sha(files[dec14_quiet["csv_route"]])
+              assert len(files[dec14_quiet["route"]]) == 13039 and len(files[dec14_quiet["csv_route"]]) == 102554
+              assert files["index.html"].count("<a class=\"hero-explore\" id=\"open-quiet-dec14\" href=\"quiet-20-2026-12-14.html\"><strong>Return after quiet weeks · 14 December</strong><small>10 Nov–14 Dec 2026 UTC · 20 selected histories, 12 experimental profiles · no matches; not a lifecycle classification.</small></a>".encode("utf-8")) == 1
+              assert files["index.html"].count(b'id="open-quiet-dec14"') == 1
+              assert files["index.html"].count(b'id="download-quiet-dec14" href="quiet-20-2026-12-14-explained.csv" download') == 1
               joint_floor = {"route":"joint-floors-30-2026-12-08.html","html_sha256":"ce4fda751517dcfb813af9beb1a965713ce7293ce6bfd7dc06380e468197858e","csv_route":"joint-floors-30-2026-12-08.csv","csv_sha256":"53957533c108e2d864c72881da6b77b26beb8e880ace46d2e336f5541ecf6714","source_revision":"df2dd8c1f281140b39300d31c0014e02e29e990e","source_csv_sha256":"cc8e89f898de942e09678c762c9ea415b0dba211de7de455e842ef9a00bb9b0f","diagnostic_version":"joint-matched-weekday-absolute-floor-v1","earlier_window_utc":["2026-10-18","2026-11-21"],"later_window_utc":["2026-11-04","2026-12-08"],"overlap_days":18,"title_histories":30,"cutoffs":[0,25,50,100,200],"scenarios_per_cutoff":8,"csv_rows":5,"evidence_run":50706966248,"browser_artifact":17399165478}
               assert manifest["auxiliary_joint_floor_diagnostic"] == joint_floor
               assert expected[joint_floor["route"]] == joint_floor["html_sha256"] == sha(files[joint_floor["route"]])
@@ -402,7 +410,7 @@ jobs:
           altered['auxiliary_additional_nov29']["daily_observations"] = 349
           changed_receipt["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("changed Nov 29 manifest receipt", changed_receipt)
-          print("PRE_REVIEW_ONLY: root 40/40, locally bound 20/700 M1, dated reader and CSV pins")
+          print("PRE_REVIEW_ONLY: root 42/42, locally bound 20/700 M1, dated reader and CSV pins")
           for route, panel in (("sensitivity-10-2026-11-24.html", 10), ("sensitivity-19-2026-11-23.html", 19)):
               corrupt_diagnostic = dict(files)
               corrupt_diagnostic[route] += b"\n"
@@ -557,7 +565,21 @@ jobs:
           wrong_dec14 = dict(files)
           wrong_dec14["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("incorrect Dec 14 provenance", wrong_dec14)
-          print("PASS: 80 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
+          for route in ("quiet-20-2026-12-14.html", "quiet-20-2026-12-14-explained.csv"):
+              corrupt_quiet = dict(files)
+              corrupt_quiet[route] += b"\n"
+              altered = parse(files["release-manifest.json"])
+              altered["files_sha256"][route] = sha(corrupt_quiet[route])
+              corrupt_quiet["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+              must_reject("changed Dec 14 quiet artifact with rehashed inventory", corrupt_quiet)
+          must_reject("broken Dec 14 quiet CTA", changed_hero(b'id="open-quiet-dec14"', b'id="broken-dec14-quiet"'))
+          must_reject("broken Dec 14 quiet CSV link", changed_hero(b'id="download-quiet-dec14"', b'id="broken-quiet-csv"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_dec14_quiet_diagnostic"]["matched_profiles"] = 1
+          wrong_quiet = dict(files)
+          wrong_quiet["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("incorrect Dec 14 quiet provenance", wrong_quiet)
+          print("PASS: 85 fail-closed negative controls including exact dated CSVs, links, metadata and section jumps")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -2749,6 +2771,116 @@ jobs:
               thread.join(timeout=5)
           (out / "dec14-weekday-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED","reader":meta,"viewports":receipt},indent=2)+"\n",encoding="utf-8")
           PY
+      - name: Verify December 14 quiet report from landing and explained CSV
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv
+          import functools
+          import json
+          import threading
+          from fractions import Fraction
+          from hashlib import sha256
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright, expect
+
+          root = Path("release")
+          out = Path("m1-runtime-screenshots")
+          out.mkdir(exist_ok=True)
+          meta = json.loads((root / "release-manifest.json").read_text())["auxiliary_dec14_quiet_diagnostic"]
+          csv_bytes = (root / meta["csv_route"]).read_bytes()
+          assert sha256(csv_bytes).hexdigest() == meta["csv_sha256"]
+          assert sha256((root / meta["route"]).read_bytes()).hexdigest() == meta["html_sha256"]
+          assert sha256((root / meta["atlas_route"]).read_bytes()).hexdigest() == meta["source_html_sha256"]
+          with (root / meta["csv_route"]).open(newline="", encoding="utf-8") as source_csv:
+              rows = list(csv.DictReader(source_csv))
+          assert len(rows) == 240
+          keys = {(r["local_title_id"],r["floor_each_earlier_week"],r["quiet_max_fraction"],r["recovery_min_fraction"]) for r in rows}
+          assert len(keys) == 240 and len({r["local_title_id"] for r in rows}) == 20
+          quiet_cases = []
+          for r in rows:
+              assert r["source_html_sha256"] == meta["source_html_sha256"]
+              a,b,x,y,t = (int(r[f"week{i}"]) for i in range(1,6))
+              f,q,k = (Fraction(r[n]) for n in ("floor_each_earlier_week","quiet_max_fraction","recovery_min_fraction"))
+              margins = (min(a,b)-f,(a+b)*q/2-max(x,y),t-max(x,y),t-(a+b)*k/2)
+              names = ("earlier_activity","quiet_ceiling","strict_increase","recovery_floor")
+              assert tuple(Fraction(r[n+"_margin_requests"]) for n in names) == margins
+              fails = [n for i,n in enumerate(names) if margins[i]<0 or (i==2 and margins[i]==0)]
+              assert r["failed_constraints"] == "|".join(fails)
+              assert r["matched"] == "0" and fails
+              if not set(fails).intersection(names[:2]):
+                  quiet_cases.append(r["local_title_id"])
+          assert quiet_cases == ["detail-ru-wikipedia-1200"] * 4
+          server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SimpleHTTPRequestHandler, directory=str(root)))
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          origin = f"http://127.0.0.1:{server.server_port}/"
+          receipt = []
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch()
+                  for width in (320,390,1280):
+                      context = browser.new_context(viewport={"width":width,"height":844}, java_script_enabled=False, accept_downloads=True, reduced_motion="reduce")
+                      page = context.new_page()
+                      screenshots = []
+                      def shot(name):
+                          target = out / f"dec14-quiet-release-{width}-{name}.png"
+                          page.screenshot(path=str(target))
+                          screenshots.append({"file":target.name,"sha256":sha256(target.read_bytes()).hexdigest()})
+                      def focus(link):
+                          expect(link).to_have_count(1)
+                          link.focus()
+                          page.keyboard.press("Shift+Tab")
+                          page.keyboard.press("Tab")
+                          expect(link).to_be_focused()
+                          assert link.evaluate("el => el.matches(':focus-visible')")
+                          link.evaluate("el => el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})")
+                      response = page.goto(origin)
+                      assert response and response.status == 200
+                      link = page.locator("#open-quiet-dec14")
+                      focus(link)
+                      assert link.evaluate("el => getComputedStyle(el).flexDirection") == "column"
+                      assert link.evaluate("el => { const r=el.getBoundingClientRect(); return r.width>0 && r.height>=48 && r.left>=0 && r.right<=innerWidth+1; }")
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                      shot("root-focus")
+                      page.keyboard.press("Enter")
+                      page.wait_for_url(origin + meta["route"])
+                      expect(page.locator("h1")).to_have_text("What would count as a return after quiet weeks?")
+                      expect(page.locator("#quiet-outcome")).to_contain_text("0 of 20 selected title histories")
+                      expect(page.locator("tbody tr")).to_have_count(32)
+                      expect(page.locator('a[href="#quiet-detail-ru-wikipedia-1200"]')).to_have_count(4)
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                      shot("report")
+                      for history in sorted({r["local_title_id"] for r in rows}):
+                          expect(page.locator('a[href="https://drevendev.github.io/Dayflare/' + meta["atlas_route"] + '#' + history + '"]')).to_have_count(1)
+                      first = page.locator('a[href="#quiet-detail-ru-wikipedia-1200"]').first
+                      first.focus()
+                      page.keyboard.press("Enter")
+                      page.wait_for_url(origin + meta["route"] + "#quiet-detail-ru-wikipedia-1200")
+                      expect(page.locator("#quiet-detail-ru-wikipedia-1200")).to_be_focused()
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                      shot("indexed-detail")
+                      page.go_back()
+                      page.wait_for_url(origin + meta["route"])
+                      page.go_back()
+                      page.wait_for_url(origin)
+                      download = page.locator("#download-quiet-dec14")
+                      focus(download)
+                      shot("csv-focus")
+                      with page.expect_download() as downloaded:
+                          page.keyboard.press("Enter")
+                      assert downloaded.value.suggested_filename == meta["csv_route"]
+                      assert downloaded.value.path().read_bytes() == csv_bytes
+                      receipt.append({"width":width,"histories":20,"scenario_rows":240,"download_sha256":meta["csv_sha256"],"screenshots":screenshots})
+                      context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(timeout=5)
+          (out / "dec14-quiet-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED","reader":meta,"viewports":receipt},indent=2)+"\n",encoding="utf-8")
+          PY
       - name: Require exact-head native owner approval (final fail-closed M1 gate)
         shell: bash
         env:
@@ -2871,5 +3003,6 @@ jobs:
             m1-runtime-screenshots/weekday-csv-release-receipt.json
             m1-runtime-screenshots/joint-floor-release-receipt.json
             m1-runtime-screenshots/dec14-weekday-release-receipt.json
+            m1-runtime-screenshots/dec14-quiet-release-receipt.json
           if-no-files-found: warn
           retention-days: 7
