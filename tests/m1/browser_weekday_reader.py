@@ -470,6 +470,28 @@ def main():
                     path = out / f"{width}-{label}.png"
                     page.screenshot(path=str(path))
                     screenshots[path.name] = sha256(path.read_bytes()).hexdigest()
+                def assert_native_fragment(fragment, label):
+                    # Hash updates may precede native focus/scroll completion.
+                    # Allow only one CSS pixel for fractional scroll rounding;
+                    # never scroll or focus the destination to make this pass.
+                    try:
+                        page.wait_for_function("""fragment => {
+                            const e = document.getElementById(fragment.slice(1));
+                            if (location.hash !== fragment || !e || document.activeElement !== e) return false;
+                            const r = e.getBoundingClientRect();
+                            return r.width > 0 && r.height > 0 && r.top >= -1 &&
+                                r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1;
+                        }""", arg=fragment, polling=50, timeout=3000)
+                    except Exception:
+                        print("Native fragment failure:", width, fragment, page.evaluate("""fragment => {
+                            const e = document.getElementById(fragment.slice(1));
+                            return {hash: location.hash, active: document.activeElement?.id,
+                                rect: e?.getBoundingClientRect().toJSON(),
+                                viewport: [innerWidth, innerHeight], scrollY};
+                        }""", fragment), flush=True)
+                        shot(label + "-failure")
+                        raise
+                    shot(label)
                 shot("overview")
                 if panel == "dec14":
                     sensitive = [row for row in rows if row["median"]["direction_sensitive"] or row["adjacent"]["direction_sensitive"]]
@@ -482,17 +504,14 @@ def main():
                     assert page.locator(":focus").get_attribute("href") == index_targets[0]
                     shot("index-focus")
                     page.keyboard.press("Enter")
-                    page.wait_for_function("target => location.hash === target", arg=index_targets[0])
+                    assert_native_fragment(index_targets[0], "index-target")
                     target = page.locator(index_targets[0])
-                    assert target.evaluate("e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight")
                     target.locator("..").locator("table").scroll_into_view_if_needed()
                     shot("sensitive-table")
                     back = target.locator("..").get_by_role("link", name="Back to direction-sensitive histories")
                     back.focus()
                     page.keyboard.press("Enter")
-                    page.wait_for_function("location.hash === '#weekday-index'")
-                    assert nav.locator("h2").evaluate("e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight")
-                    shot("return-index")
+                    assert_native_fragment("#weekday-index", "return-index")
                     # Force a fresh document before testing complete tab order.
                     page.goto(origin + "/weekday.html?keyboard=1", wait_until="load")
                     focus_targets = index_targets + [href for row in rows for href in (history_route + "#" + row["id"], "#weekday-index")]
