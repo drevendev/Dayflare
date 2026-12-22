@@ -28,6 +28,8 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertEqual(re.findall(r"\]\((https?://[^)]+)\)", section),
                          [HOSTED, HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html",
                           "https://github.com/drevendev/Dayflare/pull/521#pullrequestreview-6427373713",
+                          HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html#detail-en-wikipedia-5134",
+                          HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html#detail-ru-wikipedia-10646",
                           HOSTED + "dayflare-10-2026-12-03.html",
                           HOSTED + "weekday-10-2026-12-03.html",
                           HOSTED + "weekday-10-2026-12-03.csv",
@@ -75,7 +77,13 @@ class VisitorQuickstartTests(unittest.TestCase):
                          "immutable dated snapshot", "not a live feed or a representative ranking",
                          "pull/521#pullrequestreview-6427373713"):
             self.assertIn(expected, first)
-        self.assertEqual(section.count(HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html"), 1)
+        self.assertEqual(section.count("](" + HOSTED + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html" + ")"), 1)
+        for expected in ("#detail-en-wikipedia-5134", "#detail-ru-wikipedia-10646",
+                         "8–14 December 2026 UTC, 41,736 and 6,132 requests",
+                         "+8,892 and +1,362 vs their preceding seven days",
+                         "+14,495.5 and +2,015 vs their respective prior-four-week medians",
+                         "separate title-scoped request histories, not unique readers or verified entity equivalence"):
+            self.assertIn(expected, first)
 
     def test_one_request_export_is_discoverable_with_scope_and_dated_evidence(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
