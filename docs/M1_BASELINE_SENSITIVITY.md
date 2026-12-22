@@ -380,9 +380,10 @@ floors, and **none matched a recovery profile**. Only RU Cinema
 (Кинематограф, local key `detail-ru-wikipedia-1200`) met the quiet gate in
 four profiles. Its five weekly totals are 1,518 / 1,293 / 952 / 1,032 / 1,025.
 For the 3/4 quiet and recovery fractions, the earlier mean is 1,405.5 and
-the ceiling/floor is 1,054.125: the quiet margin is +22.125, but the latest
-week falls seven requests short of strict increase and 29.125 short of the
-recovery floor. Equality also fails strict increase.
+the ceiling/floor is 1,054.125: the quiet margin is +22.125, but the signed
+strict-increase margin is −7 (eight additional integer requests would be
+needed to pass that condition), and the recovery-floor margin is −29.125.
+Equality also fails strict increase.
 
 This is a selected historical panel, not a measured return, validated lifecycle
 threshold, forecast, cause, or estimate of unique people. No new provider
