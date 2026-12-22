@@ -324,3 +324,36 @@ title, actual omitted weekday, original and scaled activity floors, both
 decisions, all five counts in each variant and all four exact signed margins.
 A zero-switch panel explicitly says no decision changed. The CSV remains the
 complete scenario record; the new report is not a public Pages route.
+
+
+## Weekday sensitivity for the 14 December 20-title atlas
+
+Save the [immutable dated reader](https://drevendev.github.io/Dayflare/m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html)
+as `dec14-atlas.html` (save the original response bytes, not a browser-rewritten
+DOM). This is the separately accepted [20 December public visitor evidence](https://github.com/drevendev/Dayflare/pull/521#pullrequestreview-6427373713).
+Use Python 3.12+ from the repository root and new output filenames:
+
+```sh
+reader=dec14-atlas.html
+printf '%s  %s\n' 297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35 "$reader" | sha256sum --check &&
+python -m tools.m1_weekday_sensitivity "$reader" --panel dec14 --html > dec14-weekday.html &&
+python -m tools.m1_weekday_sensitivity "$reader" --panel dec14 --csv > dec14-weekday.csv
+```
+
+Open the HTML locally. The diagnostic includes an index of sensitive histories,
+all 20 exact tables and links to their immutable source details. The CSV has
+160 data rows (20 full-week and 140 matched six-day scenarios). The source is
+10 November–14 December 2026 UTC, 20 selected title histories, 700 daily counts.
+An independent calculation on all retained daily rows found 5/20 median
+directions and 5/20 prior-week directions sensitive (eight distinct histories).
+EN Music and RU Cinema are in both sets. EN Chess and RU Шахматы retain positive
+directions under every matched omission. EN Music changes from +277.5 requests
+vs the four-week median to −109 when omitting Tuesday; vs its preceding week
+the full-week change is −70, becoming +165 when omitting Friday.
+
+These are hypothetical omissions within the same historical window, not new
+observations, independent samples, a forecast, seasonal correction, confidence
+interval, or lifecycle classification. Compare six-day totals only with other
+six-day totals; zero is a distinct direction. Source requests are not people.
+The diagnostic itself is local output, not a hosted report. No new Wikimedia
+requests or changes to the immutable published atlas are required.
