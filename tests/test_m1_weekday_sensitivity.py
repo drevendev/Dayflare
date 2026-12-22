@@ -159,3 +159,73 @@ class WeekdayTests(unittest.TestCase):
             source.extract(raw + b"\n", "nov23-niche")
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
             source.extract(raw, "nov28")
+
+
+    def test_dec14_pinned_panel_csv_and_navigation(self):
+        import csv
+        from io import StringIO
+        from tools import m1_weekday_sensitivity as source
+
+        # Synthetic complete panel. Its pin is patched only inside this test.
+        raw = ''.join(
+            f'<h3 id="heading-{key}">Synthetic &amp; title</h3>' +
+            ''.join(f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>{10 if i == 34 else 1}</td></tr>'
+                    for i in range(35)
+                    for d in ((source.DEC14_START + timedelta(days=i)).isoformat(),))
+            for key in sorted(source.DEC14_IDS)).encode()
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            source.extract(raw, 'dec14')
+        with patch.object(source, 'DEC14_PIN', sha256(raw).hexdigest()):
+            report = source.extract(raw, 'dec14')
+            self.assertEqual((report['observation_start'], report['observation_end']),
+                             ('2026-11-10', '2026-12-14'))
+            self.assertEqual({r['id'] for r in report['rows']}, source.DEC14_IDS)
+            self.assertEqual(len(report['rows']), 20)
+            self.assertEqual(report['rows'][0]['omissions'][-1],
+                             {'weekday': 'Monday', 'median': '0', 'adjacent': '0'})
+            html = source.render(report)
+            self.assertEqual(html.count('<caption>'), 20)
+            self.assertEqual(html.count('Back to direction-sensitive histories'), 20)
+            self.assertIn('20 of 20 histories change direction', html)
+            self.assertIn(source.DEC14_ROUTE + '#detail-en-wikipedia-5134', html)
+            self.assertNotIn('not asserted to be published', html)
+            exported = source.render_csv(report)
+            rows = list(csv.DictReader(StringIO(exported)))
+            self.assertEqual(len(rows), 160)
+            self.assertEqual(len({(r['title_history_id'], r['omitted_utc_weekday']) for r in rows}), 160)
+            self.assertEqual(sum(r['days_per_week'] == '7' for r in rows), 20)
+            self.assertTrue(all(r['source'] == source.DEC14_ROUTE for r in rows))
+            with patch('sys.argv', ['weekday', 'reader.html', '--panel', 'dec14', '--csv']), \
+                 patch.object(source.Path, 'read_bytes', return_value=raw), patch('sys.stdout', StringIO()) as output:
+                source.main()
+                self.assertEqual(output.getvalue(), exported)
+        incomplete = raw.replace(b'<td>1</td>', b'<td>?</td>', 1)
+        with patch.object(source, 'DEC14_PIN', sha256(incomplete).hexdigest()), self.assertRaises(ValueError):
+            source.extract(incomplete, 'dec14')
+        wrong_id = raw.replace(b'detail-en-wikipedia-5134', b'detail-en-wikipedia-999999')
+        with patch.object(source, 'DEC14_PIN', sha256(wrong_id).hexdigest()), self.assertRaises(ValueError):
+            source.extract(wrong_id, 'dec14')
+
+    def test_dec14_real_music_and_chess_regressions(self):
+        from tools.m1_weekday_sensitivity import DEC14_START
+        # Exact daily counts transcribed from the immutable Dec14 reader.
+        music = [2427,2305,2752,2741,1587,1687,2667,2566,2853,3499,3352,1630,
+                 1606,2070,2284,1920,1765,1714,1638,1684,2502,2436,2519,2625,
+                 2938,1751,1915,2677,2818,2468,2639,2703,1649,1554,2960]
+        chess = [4373,3782,4457,4642,2911,2666,4028,4749,4533,4672,4606,2432,
+                 2621,4009,3805,2954,2792,2897,2845,2969,4832,4643,4436,4541,
+                 4837,4091,4035,6261,6900,5652,6453,7763,4074,3663,7231]
+        result = diagnose(music, DEC14_START)
+        self.assertEqual(result['median']['original'], '555/2')
+        self.assertEqual(result['adjacent']['original'], '-70')
+        self.assertTrue(result['median']['direction_sensitive'])
+        self.assertTrue(result['adjacent']['direction_sensitive'])
+        self.assertEqual(result['omissions'][0],
+                         {'weekday': 'Tuesday', 'median': '-109', 'adjacent': '-452'})
+        self.assertEqual(result['omissions'][3],
+                         {'weekday': 'Friday', 'median': '414', 'adjacent': '165'})
+        result = diagnose(chess, DEC14_START)
+        self.assertEqual(result['median']['original'], '28991/2')
+        self.assertEqual(result['adjacent']['original'], '8892')
+        self.assertFalse(result['median']['direction_sensitive'])
+        self.assertFalse(result['adjacent']['direction_sensitive'])
