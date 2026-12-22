@@ -7,9 +7,10 @@ from hashlib import sha256
 from io import BytesIO
 import json
 import lzma
+import os
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import ZipFile
 
 PREFIX = 'm1-30-source/'
@@ -130,6 +131,23 @@ def replay(source: Path, destination: Path, capsule_pin: str, original_pin: str,
             'preview': manifest, 'status': 'LOCAL_REBUILD_NOT_PUBLISHED_BROWSER_NOT_RUN'}
 
 
+def _write_new_capsule(destination: Path, armor: bytes) -> None:
+    """Expose complete capsule bytes atomically, never replacing an existing path."""
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=destination.parent, prefix='.dayflare-capsule-',
+                                delete=False) as stream:
+            temp = Path(stream.name)
+            if stream.write(armor) != len(armor):
+                raise OSError('incomplete capsule write')
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temp, destination)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('pack', 'replay'))
@@ -147,8 +165,7 @@ def main(argv=None):
         require(not args.source_feedback and not args.historical_edition,
                 'edition flags are replay-only')
         armor = pack(args.source, args.original_sha256)
-        with args.destination.open('xb') as target:
-            target.write(armor)
+        _write_new_capsule(args.destination, armor)
         result = {'capsule_sha256': digest(armor), 'bytes': len(armor),
                   'status': 'SOURCE_TRANSPORT_ONLY_NOT_PUBLISHED'}
     else:
