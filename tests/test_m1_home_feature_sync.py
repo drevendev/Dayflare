@@ -221,6 +221,30 @@ class AcceptedM1FirstScreenTests(unittest.TestCase):
                     self.sync(write=True)
                 self.assertEqual(self.site.read_bytes(), original)
 
+    def test_fractional_final_week_count_rejected_even_with_matching_delta(self):
+        original = self.site.read_bytes()
+        source = sample_source()
+        cases = (
+            source.replace(b"2,310 requests", b"2,310.5 requests")
+                  .replace(b"+625 requests", b"+625.5 requests"),
+            source.replace(b"34,136 requests", b"34,136.5 requests")
+                  .replace("−17,031.5 requests".encode(), "−17,031 requests".encode()),
+            source.replace(b"2,310 requests", b"0.5 requests")
+                  .replace(b"1,685 requests", b"0 requests")
+                  .replace(b"+625 requests", b"+0.5 requests"),
+        )
+        for broken in cases:
+            with self.subTest(broken=broken):
+                self.make_release(broken)
+                with self.assertRaisesRegex(SyncError, "weekly evidence"):
+                    self.sync(write=True)
+                self.assertEqual(self.site.read_bytes(), original)
+        # A half-integer median and delta remain valid for integer observations.
+        self.make_release(source)
+        self.assertTrue(self.sync(write=True))
+        self.assertIn("51,167.5 requests", self.site.read_text(encoding="utf-8"))
+        self.assertFalse(self.sync(write=True))
+
     def test_escapes_title_and_rejects_untrusted_revision_and_bad_markers(self):
         source = sample_source(title="Chess &lt;script&gt;")
         safe = render_feature(source.decode(), manifest_for(source), REVISION)

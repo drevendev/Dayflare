@@ -92,11 +92,12 @@ def source_examples(accepted_html: str, end: str) -> list[dict[str, str]]:
 
 # Render only values extracted from the independently pinned accepted HTML.
 # A misleading spotlight mismatch must not silently become a chart.
-WEEK_NUMBER = r"(?:0|[1-9]\d{0,2}(?:,\d{3})*)(?:\.5)?"
+WEEK_COUNT = r"(?:0|[1-9]\d{0,2}(?:,\d{3})*)"
+WEEK_NUMBER = WEEK_COUNT + r"(?:\.5)?"
 WEEK_CONTEXT = re.compile(
     r"Last complete UTC week (?P<week_start>\d{4}-\d{2}-\d{2})–"
     r"(?P<week_end>\d{4}-\d{2}-\d{2}): "
-    rf"(?P<latest>{WEEK_NUMBER}) requests; preceding four-week median "
+    rf"(?P<latest>{WEEK_COUNT}) requests; preceding four-week median "
     rf"(?P<baseline>{WEEK_NUMBER}) requests\.\Z"
 )
 WEEK_CHANGE = re.compile(
