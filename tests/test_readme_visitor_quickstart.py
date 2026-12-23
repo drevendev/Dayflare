@@ -415,7 +415,7 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertLess(section.index(anchor), section.index(fallback))
         for expected in ("Git-retained November source capsule", "verified December 8 original ZIP",
                          "No November ZIP download is required", "--earlier-capsule --comparison-only",
-                         "540 identical title/date", "not independent samples",
+                         "540 identical title/date observations", "not independent samples",
                          "24 December 2026 at 15:25 UTC", "not a copy of that ZIP"):
             self.assertIn(expected, section)
         guide = (ROOT / "docs/M1_30_SOURCE_CAPSULE.md").read_text(encoding="utf-8")
