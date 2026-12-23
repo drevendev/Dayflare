@@ -145,6 +145,31 @@ class AcceptedM1FirstScreenTests(unittest.TestCase):
                     self.sync(write=True)
                 self.assertEqual(self.site.read_bytes(), original)
 
+    def test_spotlight_requires_exact_seven_day_window_without_writes(self):
+        original = self.site.read_bytes()
+        source = sample_source()
+        expected = "2026-11-02–2026-11-08".encode()
+        for wrong in (
+            "2026-11-01–2026-11-08",
+            "2026-11-08–2026-11-08",
+            "2026-99-99–2026-11-08",
+            "2026-11-08–2026-11-02",
+            "2026-11-02–2026-11-09",
+        ):
+            with self.subTest(wrong=wrong):
+                self.make_release(source.replace(expected, wrong.encode(), 1))
+                with self.assertRaisesRegex(SyncError, "complete source window"):
+                    self.sync(write=True)
+                self.assertEqual(self.site.read_bytes(), original)
+        # Both spotlight windows must agree, not only the first.
+        self.make_release(source.replace(expected, b"2026-11-01" + "–2026-11-08".encode()))
+        with self.assertRaisesRegex(SyncError, "complete source window"):
+            self.sync(write=True)
+        self.assertEqual(self.site.read_bytes(), original)
+        # A valid final week can cross a calendar year.
+        crossing = source.decode().replace("2026-11-02–2026-11-08", "2026-12-28–2027-01-03")
+        self.assertEqual(len(source_examples(crossing, "2027-01-03")), 2)
+
     def test_bad_pin_modified_source_and_stale_date_fail_without_writes(self):
         old = self.site.read_bytes()
         with self.assertRaisesRegex(SyncError, "independent"):

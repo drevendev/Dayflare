@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from html import escape, unescape
 from decimal import Decimal
+from datetime import date, timedelta
 import os
 from pathlib import Path
 import re
@@ -77,7 +78,13 @@ def source_examples(accepted_html: str, end: str) -> list[dict[str, str]]:
             raise SyncError("ambiguous accepted spotlight link")
         if accepted_html.count('id="' + item["id"] + '"') != 1:
             raise SyncError("accepted spotlight detail target is missing or ambiguous")
-        if end not in item["context"] or "preceding four-week median" not in item["context"]:
+        context = WEEK_CONTEXT.fullmatch(unescape(item["context"]))
+        if context is None:
+            raise SyncError("accepted spotlight weekly evidence cannot be parsed")
+        expected_end = date.fromisoformat(end)
+        expected_start = expected_end - timedelta(days=6)
+        if (context["week_start"] != expected_start.isoformat() or
+                context["week_end"] != expected_end.isoformat()):
             raise SyncError("accepted spotlight does not describe the complete source window")
     return found
 
@@ -87,7 +94,8 @@ def source_examples(accepted_html: str, end: str) -> list[dict[str, str]]:
 # A misleading spotlight mismatch must not silently become a chart.
 WEEK_NUMBER = r"(?:0|[1-9]\d{0,2}(?:,\d{3})*)(?:\.5)?"
 WEEK_CONTEXT = re.compile(
-    r"Last complete UTC week \d{4}-\d{2}-\d{2}–\d{4}-\d{2}-\d{2}: "
+    r"Last complete UTC week (?P<week_start>\d{4}-\d{2}-\d{2})–"
+    r"(?P<week_end>\d{4}-\d{2}-\d{2}): "
     rf"(?P<latest>{WEEK_NUMBER}) requests; preceding four-week median "
     rf"(?P<baseline>{WEEK_NUMBER}) requests\.\Z"
 )
