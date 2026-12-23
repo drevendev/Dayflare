@@ -141,22 +141,30 @@ def _verify_reviewed_workflow_template(data: bytes, current_m1: bytes,
     """
     assignment = _RELEASE_ASSIGNMENT.findall(data)
     argument = _RELEASE_ARGUMENT.findall(data)
+    # Report fingerprints and counts, never workflow text or pin values.
+    identity = f"workflow git_blob={git_blob_sha1(data)}"
     if len(assignment) != 1 or len(argument) != 1:
-        raise PublicationError("approved release metadata digest mismatch")
+        raise PublicationError(
+            f"approved release metadata digest mismatch ({identity}; "
+            f"assignment_slots={len(assignment)}; argument_slots={len(argument)})")
     if assignment[0] != argument[0]:
-        raise PublicationError("release workflow manifest pin mismatch")
+        raise PublicationError(f"release workflow manifest pin mismatch ({identity})")
     normalized = _RELEASE_ASSIGNMENT.sub(
         b'          M1_PIN = "' + _RELEASE_PIN_PLACEHOLDER + b'"', data)
     normalized = _RELEASE_ARGUMENT.sub(
         b"            --accepted-manifest-sha256 " + _RELEASE_PIN_PLACEHOLDER,
         normalized)
-    if sha(normalized) != REVIEWED_RELEASE_WORKFLOW_TEMPLATE_SHA256:
-        raise PublicationError("unapproved release workflow logic/permissions")
+    normalized_digest = sha(normalized)
+    if normalized_digest != REVIEWED_RELEASE_WORKFLOW_TEMPLATE_SHA256:
+        raise PublicationError(
+            f"unapproved release workflow logic/permissions ({identity}; "
+            f"normalized_sha256={normalized_digest})")
     if (not isinstance(accepted_current_manifest_sha256, str)
             or HEX.fullmatch(accepted_current_manifest_sha256) is None
             or accepted_current_manifest_sha256 != assignment[0].decode("ascii")
             or sha(current_m1) != accepted_current_manifest_sha256):
-        raise PublicationError("independently accepted current M1 manifest pin required")
+        raise PublicationError(
+            f"independently accepted current M1 manifest pin required ({identity})")
 
 
 def verified_m0_root(files: dict[str, bytes],

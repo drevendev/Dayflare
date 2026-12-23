@@ -348,6 +348,41 @@ class M1PagesOverlayTests(unittest.TestCase):
             self.stage()
         self.assertFalse(self.dest.exists())
 
+    def test_rejected_workflow_reports_safe_fingerprints_and_slot_counts(self):
+        path = ".github/workflows/m1-release-candidate.yml"
+        workflow = self.m0 / path
+        workflow.parent.mkdir(parents=True)
+        marker = b"private-test-marker-not-for-diagnostics"
+        pin = "a" * 64
+        template = reviewed_template_fixture(pin)
+        cases = (
+            (b"# " + marker + b"\n", "metadata digest mismatch",
+             ("assignment_slots=0", "argument_slots=0")),
+            (template + template + b"# " + marker + b"\n",
+             "metadata digest mismatch", ("assignment_slots=2", "argument_slots=2")),
+            (template.replace(b"--accepted-manifest-sha256 " + pin.encode("ascii"),
+                              b"--accepted-manifest-sha256 " + b"b" * 64),
+             "manifest pin mismatch", ()),
+            (template + b"# " + marker + b"\n", "logic/permissions",
+             ("normalized_sha256=" + sha(reviewed_template_fixture("0" * 64)
+                                          + b"# " + marker + b"\n"),)),
+        )
+        for data, reason, details in cases:
+            with self.subTest(reason=reason, details=details):
+                workflow.write_bytes(data)
+                before = inventory(self.m0)
+                with self.assertRaises(PublicationError) as error:
+                    self.stage()
+                message = str(error.exception)
+                self.assertIn(reason, message)
+                self.assertIn("git_blob=" + git_blob_sha1(data), message)
+                for detail in details:
+                    self.assertIn(detail, message)
+                self.assertNotIn(marker.decode("ascii"), message)
+                self.assertNotIn(pin, message)
+                self.assertFalse(self.dest.exists())
+                self.assertEqual(inventory(self.m0), before)
+
     def test_changed_or_unapproved_release_workflow_fails_closed(self):
         path = ".github/workflows/m1-release-candidate.yml"
         data = b"name: synthetic read-only release acceptance\n"
