@@ -801,6 +801,8 @@ def hosted_m1_entry_guard(browser, members, address):
     # MIME, intentionally oversized response body (all synthetic fixtures).
     cases = [
         ("matching-manifest-and-html", accepted, 200, False, 200, sample_html, "text/html; charset=utf-8", False),
+        ("matching-html-foreign-subject-pin", accepted, 200, False, 200, sample_html, "text/html", False),
+        ("matching-html-foreign-subject-window", accepted, 200, False, 200, sample_html, "text/html", False),
         ("changed-html", accepted, 200, False, 200, "<html>tampered</html>", "text/html", False),
         ("missing-html", accepted, 200, False, 404, "Not Found", "text/html", False),
         ("incorrect-mime", accepted, 200, False, 200, sample_html, "text/plain", False),
@@ -844,6 +846,18 @@ def hosted_m1_entry_guard(browser, members, address):
                 # The two evidence cards intentionally repeat two of the ten subjects.
                 assert len({link.get_attribute("data-m1-detail") for link in subject_links.all()}) == 10
                 assert all(link.get_attribute("href") == pinned for link in links.all())
+                # Simulate a refreshed homepage with independently dated subject cards.
+                foreign_pin = ("https://raw.githubusercontent.com/drevendev/Dayflare/"
+                               + "a" * 40 + "/m1/index.html")
+                assert foreign_pin != pinned
+                foreign_subjects = name in ("matching-html-foreign-subject-pin",
+                                            "matching-html-foreign-subject-window")
+                if name == "matching-html-foreign-subject-pin":
+                    subject_links.evaluate_all("(links, url) => links.forEach(link => link.setAttribute('href', url))", foreign_pin)
+                if name == "matching-html-foreign-subject-window":
+                    page.locator("#m1-subject-quicklinks").evaluate(
+                        "el => el.dataset.observationEnd = '2026-11-04'")
+                subject_fallbacks = [link.get_attribute("href") for link in subject_links.all()]
                 subject_metrics = [
                     (link.get_attribute("data-m1-detail"),
                      link.locator(".m1-subject-edition").text_content(),
@@ -913,17 +927,24 @@ def hosted_m1_entry_guard(browser, members, address):
                          "mime": mime, "large": large})
                 page.add_script_tag(content=hosted)
                 page.wait_for_function("window.__manifestResultSeen === true", timeout=6000)
-                if name == "matching-manifest-and-html":
+                if name == "matching-manifest-and-html" or foreign_subjects:
                     page.wait_for_function(
                         "document.getElementById('latest-atlas').getAttribute('href') === 'm1/'",
                         timeout=6000)
                     assert "Explore latest M1 atlas" in primary.inner_text()
                     assert all(link.get_attribute("href") == "m1/#" + link.get_attribute("data-m1-detail")
-                               for link in links.all())
+                               for link in evidence_links.all())
                     assert all("Inspect 35 exact days" in link.inner_text()
                                for link in evidence_links.all())
-                    assert all(link.locator(".m1-subject-cta").text_content() == "Inspect 35 exact days ↗"
-                               for link in subject_links.all())
+                    if foreign_subjects:
+                        assert [link.get_attribute("href") for link in subject_links.all()] == subject_fallbacks, name
+                        assert all(link.locator(".m1-subject-cta").text_content() == "Download pinned HTML ↗"
+                                   for link in subject_links.all()), name
+                    else:
+                        assert all(link.get_attribute("href") == "m1/#" + link.get_attribute("data-m1-detail")
+                                   for link in subject_links.all())
+                        assert all(link.locator(".m1-subject-cta").text_content() == "Inspect 35 exact days ↗"
+                                   for link in subject_links.all())
                 else:
                     # Drain the asynchronous manifest and bounded HTML stream.
                     # A mismatch, 404, oversized response or wrong MIME must

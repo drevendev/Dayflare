@@ -91,12 +91,17 @@
           byte => byte.toString(16).padStart(2, '0')).join('');
         if (expired || fingerprint !== manifest.html_sha256) return;
         // Only the exact served archive may replace the immutable fallback.
+        const pinned = latestAtlas.getAttribute('href');
         latestAtlas.setAttribute('href', 'm1/');
         const label = $('latest-atlas-label');
         if (label) label.textContent = 'Explore latest M1 atlas';
         document.querySelectorAll('#m1-home-evidence a[data-m1-detail], #m1-subject-quicklinks a[data-m1-detail]').forEach(link => {
           const id = link.dataset.m1Detail;
           if (!/^detail-(?:en|ru)-wikipedia-[0-9]+$/.test(id)) return;
+          // Older dated subject examples retain their own immutable release.
+          if (link.getAttribute('href') !== pinned) return;
+          const subject = link.closest('#m1-subject-quicklinks');
+          if (subject && subject.dataset.observationEnd !== evidence.dataset.observationEnd) return;
           link.setAttribute('href', 'm1/#' + id);
           if (link.classList.contains('m1-subject-item')) {
             // Keep the edition, topic and measured values visible on Pages.
