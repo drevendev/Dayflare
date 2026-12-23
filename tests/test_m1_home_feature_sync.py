@@ -113,6 +113,38 @@ class AcceptedM1FirstScreenTests(unittest.TestCase):
         self.assertFalse(self.sync())
         self.assertFalse(self.sync(write=True))
 
+    def test_current_renderer_ru_title_language_and_legacy_markup(self):
+        # The current rolling renderer adds lang="ru" to the strong element.
+        # Old accepted archives omit it; both must preserve the same title,
+        # exact evidence and output reading-language marker.
+        legacy = sample_source()
+        current = legacy.replace(b"<strong>", b'<strong lang="ru">', 1)
+        expected = render_feature(legacy.decode(), manifest_for(legacy), REVISION)
+        actual = render_feature(current.decode(), manifest_for(current), REVISION)
+        self.assertIn('<h3 lang="ru">Компьютерная игра</h3>', actual)
+        self.assertEqual(source_examples(current.decode(), END_DAY.isoformat())[0]["id"],
+                         "detail-ru-wikipedia-7638")
+        self.assertEqual(actual.replace(digest(current), digest(legacy)), expected)
+        self.make_release(current)
+        self.assertTrue(self.sync(write=True))
+        self.assertFalse(self.sync(write=True))
+
+    def test_mismatched_spotlight_language_and_edition_fail_without_writes(self):
+        legacy = sample_source()
+        current = legacy.replace(b"<strong>", b'<strong lang="ru">', 1)
+        original = self.site.read_bytes()
+        for broken in (
+            current.replace(b"<strong>", b'<strong lang="ru">', 1),
+            current.replace(" · RU".encode(), " · EN".encode(), 1),
+            current.replace(b'lang="ru"', b'lang="en"', 1),
+            current.replace(b'lang="ru"', b'lang="ru" class="unexpected"', 1),
+        ):
+            with self.subTest(broken=broken):
+                self.make_release(broken)
+                with self.assertRaises(SyncError):
+                    self.sync(write=True)
+                self.assertEqual(self.site.read_bytes(), original)
+
     def test_bad_pin_modified_source_and_stale_date_fail_without_writes(self):
         old = self.site.read_bytes()
         with self.assertRaisesRegex(SyncError, "independent"):

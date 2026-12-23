@@ -50,7 +50,7 @@ def pin_primary_entry(html: str, pages_revision: str) -> str:
 SPOTLIGHT = re.compile(
     r'<a class="spotlight" href="#(?P<id>detail-(?:en|ru)-wikipedia-[0-9]+)">'
     r'<span class="badge">(?P<badge>[^<]+)</span>'
-    r'<strong>(?P<title>[^<]+)</strong>'
+    r'<strong(?P<lang> lang="ru")?>(?P<title>[^<]+)</strong>'
     r'<span class="spotlight-number">(?P<change>[^<]+)</span>'
     r'<span class="spotlight-context">(?P<context>[^<]+)</span>'
     r'<span>Inspect 35 exact UTC days ↗</span></a>'
@@ -67,10 +67,12 @@ def source_examples(accepted_html: str, end: str) -> list[dict[str, str]]:
     found = [m.groupdict() for m in SPOTLIGHT.finditer(section)]
     if len(found) != 2 or len({m["id"] for m in found}) != 2:
         raise SyncError("accepted atlas does not have exactly two unique evidence examples")
-    if not ("Largest increase" in found[0]["badge"] and
-            "Largest decrease" in found[1]["badge"]):
-        raise SyncError("accepted spotlight roles changed")
-    for item in found:
+    for index, item in enumerate(found):
+        is_ru = item["id"].startswith("detail-ru-")
+        expected_badge = ("Largest increase" if index == 0 else "Largest decrease")
+        expected_badge += " · RU" if is_ru else " · EN"
+        if item["badge"] != expected_badge or (item["lang"] and not is_ru):
+            raise SyncError("accepted spotlight role, edition or language marker changed")
         if section.count('href="#' + item["id"] + '"') != 1:
             raise SyncError("ambiguous accepted spotlight link")
         if accepted_html.count('id="' + item["id"] + '"') != 1:
