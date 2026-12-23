@@ -162,7 +162,8 @@ class AcceptedM1FirstScreenTests(unittest.TestCase):
                     self.sync(write=True)
                 self.assertEqual(self.site.read_bytes(), original)
         # Both spotlight windows must agree, not only the first.
-        self.make_release(source.replace(expected, b"2026-11-01" + "–2026-11-08".encode()))
+        first, second = source.rsplit(expected, 1)
+        self.make_release(first + "2026-11-01–2026-11-08".encode() + second)
         with self.assertRaisesRegex(SyncError, "complete source window"):
             self.sync(write=True)
         self.assertEqual(self.site.read_bytes(), original)
