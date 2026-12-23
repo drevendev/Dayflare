@@ -113,6 +113,33 @@ class AcceptedM1FirstScreenTests(unittest.TestCase):
         self.assertFalse(self.sync())
         self.assertFalse(self.sync(write=True))
 
+    def test_rendered_source_buffer_must_match_pin_even_if_disk_is_unchanged(self):
+        from unittest.mock import patch
+        from tools.m1_readme_sync import _read_regular
+
+        original = self.site.read_bytes()
+        source = (self.release / "index.html").read_bytes()
+        # Simulate different bytes only on the separate render read. Both
+        # accepted_manifest calls still see the genuine pinned file on disk.
+        altered = source.replace(b"Black hole", b"Different title")
+        self.assertNotEqual(digest(altered), self.manifest["html_sha256"])
+        def changed_render_read(path, limit):
+            if path == self.release / "index.html":
+                return altered
+            return _read_regular(path, limit)
+
+        for write in (False, True):
+            with self.subTest(write=write), patch(
+                "tools.m1_home_feature_sync._read_regular",
+                side_effect=changed_render_read,
+            ):
+                with self.assertRaisesRegex(SyncError, "source HTML differs from independently pinned manifest"):
+                    self.sync(write=write)
+                self.assertEqual(self.site.read_bytes(), original)
+        self.assertEqual((self.release / "index.html").read_bytes(), source)
+        self.assertTrue(self.sync(write=True))
+        self.assertFalse(self.sync(write=True))
+
     def test_current_renderer_ru_title_language_and_legacy_markup(self):
         # The current rolling renderer adds lang="ru" to the strong element.
         # Old accepted archives omit it; both must preserve the same title,

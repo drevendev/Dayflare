@@ -17,7 +17,7 @@ import stat
 import tempfile
 
 from tools.m1_readme_sync import (
-    SyncError, _read_regular, accepted_manifest, render as render_readme,
+    SyncError, _read_regular, accepted_manifest, digest, render as render_readme,
 )
 from tools.m1_home_window_sync import _reject_linked_output_path, _revisions
 
@@ -236,6 +236,9 @@ def run(site: Path, readme: Path, release: Path, pin: str, revision: str, *,
     ):
         raise SyncError("homepage dates must first match the accepted M1 release")
     source_bytes = _read_regular(release / "index.html", 4 * 1024 * 1024)
+    # Verify the exact buffer used to derive the visible evidence, not just an earlier read.
+    if digest(source_bytes) != manifest["html_sha256"]:
+        raise SyncError("homepage source HTML differs from independently pinned manifest")
     rendered = render_feature(source_bytes.decode("utf-8"), manifest, revision)
     updated = pin_primary_entry(synchronize(html, rendered), revision)
     if updated == html:
