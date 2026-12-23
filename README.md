@@ -88,9 +88,9 @@ comparison CSV](docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals
 from the Git-retained November source capsule and the verified December 8 original ZIP
 (or the separately verified local December capsule). No November ZIP download is required.
 Use `--earlier-capsule --comparison-only`; see the guide for the exact command and output digest.
-The windows ending 21 November and 8 December 2026 UTC share 540 identical title/date
-observations (18 per history). The comparison refuses changed overlap, incompatible identities
-or methods. These are overlapping dated windows, not independent samples.
+The windows ending 21 November and 8 December 2026 UTC share
+540 identical title/date observations (18 per history). The comparison refuses
+changed overlap, incompatible identities or methods. These are overlapping dated windows, not independent samples.
 The [generic two-original-ZIP recipe](docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows)
 remains available if both originals were saved; the November Actions ZIP expires
 24 December 2026 at 15:25 UTC. The capsule is not a copy of that ZIP or its browser evidence.
