@@ -58,19 +58,38 @@ SPOTLIGHT = re.compile(
 )
 
 
+SPOTLIGHT_EMPTY = re.compile(
+    r'<div class="spotlight spotlight-empty"><span class="badge">'
+    r'(?P<badge>Largest (?:increase|decrease))</span><p>'
+    r'(?P<empty>No (?:positive|negative) weekly change among these selected title histories\.)'
+    r'</p></div>'
+)
+
+
 def source_examples(accepted_html: str, end: str) -> list[dict[str, str]]:
-    """Only the generator's source-bound spotlight pairs, not arbitrary HTML."""
+    """Only the generator's source-bound spotlight slots, not arbitrary HTML."""
     start = accepted_html.find('<section class="spotlights"')
     stop = accepted_html.find("</section>", start)
     if start < 0 or stop < start or accepted_html.count('<section class="spotlights"') != 1:
         raise SyncError("accepted atlas has no unique spotlight section")
     section = accepted_html[start:stop + len("</section>")]
-    found = [m.groupdict() for m in SPOTLIGHT.finditer(section)]
-    if len(found) != 2 or len({m["id"] for m in found}) != 2:
-        raise SyncError("accepted atlas does not have exactly two unique evidence examples")
+    slots = sorted((m.start(), m.groupdict()) for pattern in (SPOTLIGHT, SPOTLIGHT_EMPTY)
+                   for m in pattern.finditer(section))
+    found = [item for _, item in slots]
+    ids = [item["id"] for item in found if "id" in item]
+    if (len(found) != 2 or len(set(ids)) != len(ids) or
+            section.count('<a class="spotlight"') +
+            section.count('<div class="spotlight spotlight-empty"') != 2):
+        raise SyncError("accepted atlas does not have exactly two unique evidence slots")
     for index, item in enumerate(found):
+        expected_badge = "Largest increase" if index == 0 else "Largest decrease"
+        if "empty" in item:
+            expected_empty = ("No positive" if index == 0 else "No negative")
+            expected_empty += " weekly change among these selected title histories."
+            if item["badge"] != expected_badge or item["empty"] != expected_empty:
+                raise SyncError("accepted empty spotlight role disagrees with its message")
+            continue
         is_ru = item["id"].startswith("detail-ru-")
-        expected_badge = ("Largest increase" if index == 0 else "Largest decrease")
         expected_badge += " · RU" if is_ru else " · EN"
         if item["badge"] != expected_badge or (item["lang"] and not is_ru):
             raise SyncError("accepted spotlight role, edition or language marker changed")
@@ -86,6 +105,12 @@ def source_examples(accepted_html: str, end: str) -> list[dict[str, str]]:
         if (context["week_start"] != expected_start.isoformat() or
                 context["week_end"] != expected_end.isoformat()):
             raise SyncError("accepted spotlight does not describe the complete source window")
+        change = WEEK_CHANGE.fullmatch(unescape(item["change"]))
+        if change is None:
+            raise SyncError("accepted spotlight weekly evidence cannot be parsed")
+        if (change["sign"] != ("+" if index == 0 else "−") or
+                Decimal(change["change"].replace(",", "")) == 0):
+            raise SyncError("accepted spotlight direction disagrees with its role")
     return found
 
 
@@ -155,7 +180,16 @@ def render_feature(source: str, manifest: dict, pages_revision: str) -> str:
         'data-html-sha256="' + escape(manifest["html_sha256"], quote=True) + '" '
         'data-observation-end="' + escape(manifest["observation_end"], quote=True) + '">\n'
     )
-    for i, item in enumerate(values):
+    for item in values:
+        if "empty" in item:
+            result += (
+                '  <article class="m1-home-example">\n'
+                '    <span class="m1-home-kind">' + escape(item["badge"]) + '</span>\n'
+                '    <h3>No matching change</h3>\n'
+                '    <p>' + escape(item["empty"]) + '</p>\n'
+                '  </article>\n'
+            )
+            continue
         title = unescape(item["title"])
         language = ' lang="ru"' if item["id"].startswith("detail-ru-") else ""
         result += (

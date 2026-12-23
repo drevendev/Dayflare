@@ -171,6 +171,56 @@ class AcceptedM1FirstScreenTests(unittest.TestCase):
         crossing = source.decode().replace("2026-11-02–2026-11-08", "2026-12-28–2027-01-03")
         self.assertEqual(len(source_examples(crossing, "2027-01-03")), 2)
 
+    @staticmethod
+    def empty_slot(positive: bool) -> str:
+        return ('<div class="spotlight spotlight-empty"><span class="badge">Largest '
+                + ("increase" if positive else "decrease") + '</span><p>No '
+                + ("positive" if positive else "negative")
+                + ' weekly change among these selected title histories.</p></div>')
+
+    def test_canonical_empty_spotlights_render_without_fake_bars_or_links(self):
+        import re
+        source = sample_source().decode()
+        cards = re.findall(r'<a class="spotlight".*?</a>', source)
+        self.assertEqual(len(cards), 2)
+        for empty_indices in ((0,), (1,), (0, 1)):
+            with self.subTest(empty_indices=empty_indices):
+                candidate = source
+                for index in empty_indices:
+                    candidate = candidate.replace(cards[index], self.empty_slot(index == 0))
+                self.make_release(candidate.encode())
+                self.assertTrue(self.sync(write=True))
+                actual = self.site.read_text(encoding="utf-8")
+                self.assertEqual(actual.count('class="m1-home-example"'), 2)
+                self.assertEqual(actual.count('class="m1-home-bars"'), 2 - len(empty_indices))
+                self.assertEqual(actual.count('data-m1-detail='), 2 - len(empty_indices))
+                for index in empty_indices:
+                    self.assertIn("No " + ("positive" if index == 0 else "negative")
+                                  + " weekly change among these selected title histories.", actual)
+                self.assertIn(REVISION + "/m1/index.html", actual)
+                self.assertFalse(self.sync(write=True))
+
+    def test_empty_slots_and_measured_role_mismatches_fail_without_writes(self):
+        import re
+        source = sample_source().decode()
+        cards = re.findall(r'<a class="spotlight".*?</a>', source)
+        original = self.site.read_bytes()
+        for candidate in (
+            source.replace(cards[0], ""),
+            source.replace(cards[0], self.empty_slot(False)),
+            source.replace(cards[0], self.empty_slot(True).replace("No positive", "No negative")),
+            source.replace(cards[0], self.empty_slot(True)).replace(cards[1], self.empty_slot(True)),
+            source.replace(cards[0], self.empty_slot(True) + self.empty_slot(True)),
+            source.replace("+625 requests", "−625 requests").replace("1,685 requests", "2,935 requests"),
+            source.replace("+625 requests", "+0 requests").replace("1,685 requests", "2,310 requests"),
+            source.replace("−17,031.5 requests", "+17,031.5 requests").replace("51,167.5 requests", "17,104.5 requests"),
+        ):
+            with self.subTest(candidate=candidate[:180]):
+                self.make_release(candidate.encode())
+                with self.assertRaises(SyncError):
+                    self.sync(write=True)
+                self.assertEqual(self.site.read_bytes(), original)
+
     def test_bad_pin_modified_source_and_stale_date_fail_without_writes(self):
         old = self.site.read_bytes()
         with self.assertRaisesRegex(SyncError, "independent"):
