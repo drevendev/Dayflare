@@ -83,13 +83,17 @@ UTC date, project/page ID, request count, dataset and method. Keep the source
 receipt for titles, filters and retrieval metadata. No new requests or public
 download is implied.
 
-**Compare November and December attention changes:** [generate the 30-row
-comparison CSV](docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows)
-from both independently pinned original ZIPs (sign-in required; the November
-original expires 24 December 2026 at 15:25 UTC). The windows ending 21 November
-and 8 December 2026 UTC share 540 identical title/date observations (18 per
-history). The comparison refuses changed overlap, incompatible identities or
-methods. These are overlapping dated windows, not independent samples.
+**Compare November and December attention changes:** [generate the pinned 30-row
+comparison CSV](docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires)
+from the Git-retained November source capsule and the verified December 8 original ZIP
+(or the separately verified local December capsule). No November ZIP download is required.
+Use `--earlier-capsule --comparison-only`; see the guide for the exact command and output digest.
+The windows ending 21 November and 8 December 2026 UTC share 540 identical title/date
+observations (18 per history). The comparison refuses changed overlap, incompatible identities
+or methods. These are overlapping dated windows, not independent samples.
+The [generic two-original-ZIP recipe](docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows)
+remains available if both originals were saved; the November Actions ZIP expires
+24 December 2026 at 15:25 UTC. The capsule is not a copy of that ZIP or its browser evidence.
 
 **Explore both windows in a browser offline:** [rebuild the pinned historical comparison HTML](docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires) using the Git-retained November source capsule and the verified December 8 original ZIP (expires 10 January 2027 at 22:22 UTC), or the separately verified local December capsule. Use the `--comparison-html` flag and a new filename; open the file locally after the built-in digest checks pass. Inspect the 30 histories grouped by changes in both, one or neither signed direction, with exact counts and dates side by side. No November ZIP download, new Wikimedia requests or public deployment is required. The December capsule is not retained in Git; keep a separately verified copy.
 
