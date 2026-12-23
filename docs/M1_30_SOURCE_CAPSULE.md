@@ -96,6 +96,13 @@ Omitting `--daily` preserves the existing weekly CSV schema and behavior.
 
 ### Compare two overlapping dated 30-title source windows
 
+**Recommended for the fixed November/December comparison:** use the
+[Git-retained November capsule recipe](#reproduce-matched-weekday-reversals-after-the-november-original-expires)
+with `--earlier-capsule --comparison-only`. It does not need the expiring November
+original ZIP. The December original or the independently pinned local December
+capsule is still required. The generic recipe below remains useful when both
+originals have been retained.
+
 Given both independently pinned original Actions source ZIPs, produce a new
 30-row, 31-column comparison CSV without rebuilding either HTML:
 

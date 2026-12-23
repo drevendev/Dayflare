@@ -406,6 +406,23 @@ class VisitorQuickstartTests(unittest.TestCase):
             self.assertIn(expected, dec08)
         self.assertNotIn(HOSTED, dec08)
 
+    def test_fixed_comparison_quickstart_prefers_retained_november_capsule(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("**Compare November and December attention changes:**", 1)[1]
+        section = section.split("**Explore both windows in a browser offline:**", 1)[0]
+        anchor = "docs/M1_30_SOURCE_CAPSULE.md#reproduce-matched-weekday-reversals-after-the-november-original-expires"
+        fallback = "docs/M1_30_SOURCE_CAPSULE.md#compare-two-overlapping-dated-30-title-source-windows"
+        self.assertLess(section.index(anchor), section.index(fallback))
+        for expected in ("Git-retained November source capsule", "verified December 8 original ZIP",
+                         "No November ZIP download is required", "--earlier-capsule --comparison-only",
+                         "540 identical title/date observations", "not independent samples",
+                         "24 December 2026 at 15:25 UTC", "not a copy of that ZIP"):
+            self.assertIn(expected, section)
+        guide = (ROOT / "docs/M1_30_SOURCE_CAPSULE.md").read_text(encoding="utf-8")
+        self.assertIn("--earlier-capsule --comparison-only", guide)
+        self.assertIn("4f6399a4760aa4a1b621fa3445390f5ed03c61b49e45c9fa4764fc4bc471e1ce", guide)
+        self.assertTrue((ROOT / "evidence/m1-30-20261124-source.xz.b64").is_file())
+
     def test_pinned_cross_window_reader_quickstart(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         candidate = readme.split("### Newer 30-title historical candidate", 1)[1].split("\n## ", 1)[0]
