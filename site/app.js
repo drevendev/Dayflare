@@ -49,7 +49,7 @@
         expired = true;
         controller.abort();
       }, M1_GATE_TIMEOUT_MS);
-      fetch('m1/release-manifest.json', {cache: 'no-store', signal: controller.signal}).then(response => {
+      fetch('m1/release-manifest.json', {cache: 'no-store', redirect: 'error', signal: controller.signal}).then(response => {
         if (!response.ok) throw new Error('M1 manifest unavailable');
         return response.json();
       }).then(async manifest => {
@@ -61,7 +61,8 @@
         // at the destination has those bytes. Verify the complete same-origin
         // asset before upgrading any pinned download to a hosted detail route.
         // Bound the download even when Content-Length is absent or dishonest.
-        const page = await fetch('m1/index.html', {cache: 'no-store', signal: controller.signal});
+        // Verify the directory URL visitors actually navigate to, not a sibling file route.
+        const page = await fetch('m1/', {cache: 'no-store', redirect: 'error', signal: controller.signal});
         if (!page.ok || !/^text\/html(?:\s*;|$)/i.test(
             page.headers.get('content-type') || '')) return;
         const stream = page.body && page.body.getReader();
