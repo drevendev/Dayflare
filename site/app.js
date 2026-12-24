@@ -49,9 +49,30 @@
         expired = true;
         controller.abort();
       }, M1_GATE_TIMEOUT_MS);
-      fetch('m1/release-manifest.json', {cache: 'no-store', redirect: 'error', signal: controller.signal}).then(response => {
+      fetch('m1/release-manifest.json', {cache: 'no-store', redirect: 'error', signal: controller.signal}).then(async response => {
         if (!response.ok) throw new Error('M1 manifest unavailable');
-        return response.json();
+        // Bound decoded bytes before parsing, even without a Content-Length.
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error('M1 manifest stream unavailable');
+        const decoder = new TextDecoder('utf-8', {fatal: true});
+        let size = 0, body = '';
+        try {
+          for (;;) {
+            const {value, done} = await reader.read();
+            if (expired) throw new Error('M1 manifest verification expired');
+            if (done) break;
+            if (!(value instanceof Uint8Array)) throw new Error('Invalid M1 manifest chunk');
+            size += value.byteLength;
+            if (size > 16 * 1024) {
+              await reader.cancel();
+              throw new Error('M1 manifest exceeds size limit');
+            }
+            body += decoder.decode(value, {stream: true});
+          }
+          return JSON.parse(body + decoder.decode());
+        } finally {
+          reader.releaseLock();
+        }
       }).then(async manifest => {
         if (expired || manifest.dataset_id !== evidence.dataset.datasetId ||
             manifest.html_sha256 !== evidence.dataset.htmlSha256 ||

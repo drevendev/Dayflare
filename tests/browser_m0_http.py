@@ -801,6 +801,9 @@ def hosted_m1_entry_guard(browser, members, address):
     # MIME, intentionally oversized response body (all synthetic fixtures).
     cases = [
         ("matching-manifest-and-html", accepted, 200, False, 200, sample_html, "text/html; charset=utf-8", False),
+        ("matching-manifest-limit", accepted, 200, False, 200, sample_html, "text/html", False),
+        ("oversized-manifest", accepted, 200, False, 200, sample_html, "text/html", False),
+        ("missing-manifest-stream", accepted, 200, False, 200, sample_html, "text/html", False),
         ("matching-html-foreign-subject-pin", accepted, 200, False, 200, sample_html, "text/html", False),
         ("matching-html-foreign-subject-window", accepted, 200, False, 200, sample_html, "text/html", False),
         ("changed-html", accepted, 200, False, 200, "<html>tampered</html>", "text/html", False),
@@ -891,13 +894,13 @@ def hosted_m1_entry_guard(browser, members, address):
                             window.__manifestResultSeen = true;
                             if (payload.caseName === 'stalled-manifest') return stalled('manifest');
                             if (payload.caseName === 'manifest-redirect') throw new TypeError('simulated redirect rejection');
-                            return {
-                                ok: payload.status === 200,
-                                json: async () => {
-                                    if (payload.malformed) throw new SyntaxError('simulated malformed JSON');
-                                    return payload.manifest;
-                                }
-                            };
+                            if (payload.caseName === 'missing-manifest-stream')
+                                return {ok: true, body: null};
+                            let body = payload.malformed ? '{' : JSON.stringify(payload.manifest);
+                            if (payload.caseName === 'matching-manifest-limit') body = body.padEnd(16384, ' ');
+                            if (payload.caseName === 'oversized-manifest') body = body.padEnd(16385, ' ');
+                            return new Response(body, {status: payload.status,
+                                headers: {'content-type': 'application/json'}});
                         }
                         if (url === 'm1/index.html') {
                             // A valid sibling file must not authorize a different directory URL.
@@ -944,7 +947,7 @@ def hosted_m1_entry_guard(browser, members, address):
                          "mime": mime, "large": large})
                 page.add_script_tag(content=hosted)
                 page.wait_for_function("window.__manifestResultSeen === true", timeout=6000)
-                if name == "matching-manifest-and-html" or foreign_subjects:
+                if name in ("matching-manifest-and-html", "matching-manifest-limit") or foreign_subjects:
                     page.wait_for_function(
                         "document.getElementById('latest-atlas').getAttribute('href') === 'm1/'",
                         timeout=6000)
@@ -977,6 +980,8 @@ def hosted_m1_entry_guard(browser, members, address):
                         if name == "late-html":
                             page.wait_for_timeout(350)  # aborted fetch ignored signal
                     page.wait_for_timeout(200)
+                    if name in ("oversized-manifest", "missing-manifest-stream", "invalid-json"):
+                        assert not page.evaluate("window.__assetResultSeen"), name
                     assert primary.get_attribute("href") == pinned, name
                     assert "Download latest M1 atlas HTML" in primary.inner_text(), name
                     assert all(link.get_attribute("href") == pinned for link in links.all()), name
