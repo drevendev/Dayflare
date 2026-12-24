@@ -108,6 +108,12 @@ class M1PagesOverlayTests(unittest.TestCase):
             self.assertEqual((self.dest / "m1/archives" / self.pin / leaf).read_bytes(),
                              (self.dest / "m1" / leaf).read_bytes())
 
+    def test_dec24_exact_reviewed_release_workflow_is_admitted(self):
+        path = ".github/workflows/m1-release-candidate.yml"
+        # #550 native approval 6492334668; landed gh-pages 6a82893.
+        self.assertIn("53e730e2f59124266c17f367dcda4215cb194abc",
+                      APPROVED_RELEASE_METADATA_BLOBS[path])
+
     def test_pinned_release_workflow_metadata_is_preserved_as_non_m0(self):
         path = ".github/workflows/m1-release-candidate.yml"
         data = b"name: synthetic read-only release acceptance\n"
