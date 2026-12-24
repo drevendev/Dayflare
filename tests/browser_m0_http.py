@@ -804,6 +804,9 @@ def hosted_m1_entry_guard(browser, members, address):
         ("matching-html-foreign-subject-pin", accepted, 200, False, 200, sample_html, "text/html", False),
         ("matching-html-foreign-subject-window", accepted, 200, False, 200, sample_html, "text/html", False),
         ("changed-html", accepted, 200, False, 200, "<html>tampered</html>", "text/html", False),
+        ("directory-route-mismatch", accepted, 200, False, 200, sample_html, "text/html", False),
+        ("manifest-redirect", accepted, 200, False, 200, sample_html, "text/html", False),
+        ("directory-redirect", accepted, 200, False, 200, sample_html, "text/html", False),
         ("missing-html", accepted, 200, False, 404, "Not Found", "text/html", False),
         ("incorrect-mime", accepted, 200, False, 200, sample_html, "text/plain", False),
         ("oversized-html", accepted, 200, False, 200, "", "text/html", True),
@@ -871,10 +874,13 @@ def hosted_m1_entry_guard(browser, members, address):
                 page.evaluate("""payload => {
                     window.__manifestResultSeen = false;
                     window.__assetResultSeen = false;
+                    window.__indexResultSeen = false;
                     window.__abortObserved = null;
                     window.fetch = async (url, opts) => {
                         if (opts.cache !== 'no-store' || !(opts.signal instanceof AbortSignal))
                             throw new Error('Abortable uncached Pages verification required');
+                        if (opts.redirect !== 'error')
+                            throw new Error('Redirects must not be followed during Pages verification');
                         const stalled = kind => new Promise((_, reject) => {
                             opts.signal.addEventListener('abort', () => {
                                 window.__abortObserved = kind;
@@ -884,6 +890,7 @@ def hosted_m1_entry_guard(browser, members, address):
                         if (url === 'm1/release-manifest.json') {
                             window.__manifestResultSeen = true;
                             if (payload.caseName === 'stalled-manifest') return stalled('manifest');
+                            if (payload.caseName === 'manifest-redirect') throw new TypeError('simulated redirect rejection');
                             return {
                                 ok: payload.status === 200,
                                 json: async () => {
@@ -893,7 +900,17 @@ def hosted_m1_entry_guard(browser, members, address):
                             };
                         }
                         if (url === 'm1/index.html') {
+                            // A valid sibling file must not authorize a different directory URL.
+                            window.__indexResultSeen = true;
+                            return new Response(payload.asset, {status: 200,
+                                headers: {'content-type': 'text/html'}});
+                        }
+                        if (url === 'm1/') {
                             window.__assetResultSeen = true;
+                            if (payload.caseName === 'directory-redirect') throw new TypeError('simulated redirect rejection');
+                            if (payload.caseName === 'directory-route-mismatch') return new Response(
+                                '<html>different directory bytes</html>', {status: 200,
+                                headers: {'content-type': 'text/html'}});
                             if (payload.caseName === 'stalled-html') {
                                 const partial = new TextEncoder().encode(payload.asset.slice(0, 24));
                                 const stream = new ReadableStream({start(controller) {
@@ -950,7 +967,7 @@ def hosted_m1_entry_guard(browser, members, address):
                     # A mismatch, 404, oversized response or wrong MIME must
                     # preserve every pinned fallback, not just the hero action.
                     if name in ("changed-html", "missing-html", "incorrect-mime", "oversized-html",
-                                "stalled-html", "late-html"):
+                                "directory-route-mismatch", "directory-redirect", "stalled-html", "late-html"):
                         page.wait_for_function("window.__assetResultSeen === true", timeout=6000)
                     if name in ("stalled-manifest", "stalled-html", "late-html"):
                         expected = {"stalled-manifest": "manifest", "stalled-html": "html",
@@ -965,6 +982,7 @@ def hosted_m1_entry_guard(browser, members, address):
                     assert all(link.get_attribute("href") == pinned for link in links.all()), name
                     assert all(link.locator(".m1-subject-cta").text_content() == "Download pinned HTML ↗"
                                for link in subject_links.all()), name
+                assert not page.evaluate("window.__indexResultSeen"), name
                 assert [
                     (link.get_attribute("data-m1-detail"),
                      link.locator(".m1-subject-edition").text_content(),
