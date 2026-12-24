@@ -56,7 +56,8 @@ jobs:
           # Provisional structural pin: only the final native owner review can approve it.
           M1_PIN = sha256((ROOT / "m1/release-manifest.json").read_bytes()).hexdigest()
           WORKFLOW = ".github/workflows/m1-release-candidate.yml"
-          RAW_LINK = "https://raw.githubusercontent.com/drevendev/Dayflare/gh-pages/m1/index.html"
+          ARCHIVE_LINK = "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html"
+          ARCHIVE_MANIFEST = "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/release-manifest.json"
           
           def sha(data):
               return sha256(data).hexdigest()
@@ -262,7 +263,7 @@ jobs:
                   "ACCEPTED DATED M1 ARCHIVE",
                   "20 selected EN/RU title histories",
                   "700 exact daily observations",
-                  "not a verified hosted service",
+                  "immutable historical archive, not a live feed",
                   "exact observation window",
                   "retrieval timestamp",
                   "dataset and method",
@@ -287,8 +288,9 @@ jobs:
                                 + month + r"\s+\d{4}\b)")
               assert not re.search(calendar_claim, current_text, flags=re.I), (
                   "unverified current-M1 date in root hero; use pinned M1 manifest")
-              assert ('id="latest-atlas" href="' + RAW_LINK + '"') in hero, "broken fallback CTA"
-              assert "blob/gh-pages/m1/release-manifest.json" in hero, "missing M1 evidence link"
+              assert hero.count('id="latest-atlas" href="' + ARCHIVE_LINK + '"') == 1, "broken immutable hero CTA"
+              assert hero.count('href="' + ARCHIVE_MANIFEST + '"') == 1, "missing immutable M1 evidence link"
+              assert "Explore this dated M1 atlas" in hero, "missing dated hero label"
           
           files = {}
           for member in ROOT.rglob("*"):
@@ -335,17 +337,22 @@ jobs:
               return new
           
           must_reject("wrong observation date retaining accepted marker and matching SHA",
-              changed_hero(b"The linked HTML is a downloadable file",
-                  b"observed 25 Sep - 28 Oct 2026 UTC; The linked HTML is a downloadable file"))
+              changed_hero(b"The linked HTML is an immutable historical archive",
+                  b"observed 25 Sep - 28 Oct 2026 UTC; The linked HTML is an immutable historical archive"))
           must_reject("wrong retrieval date retaining accepted marker and matching SHA",
-              changed_hero(b"Save and open the downloaded HTML locally;",
-                  b"retrieved 30 Oct 2026; Save and open the downloaded HTML locally;"))
+              changed_hero(b"Open the atlas directly in your browser;",
+                  b"retrieved 30 Oct 2026; Open the atlas directly in your browser;"))
           must_reject("wrong current M1 intro dates with matching SHA and intact marker",
               changed_hero(b"Inspect complete 35-day counts and source evidence;",
                   b"Latest M1 observed 25 Sep - 28 Oct 2026 UTC; retrieved 30 Oct 2026. "
                   b"Inspect complete 35-day counts and source evidence;"))
+          hero_anchor = ('id="latest-atlas" href="' + ARCHIVE_LINK + '"').encode()
           must_reject("broken CTA even with refreshed digest",
-              changed_hero(RAW_LINK.encode(), b"/missing-m1-atlas.html"))
+              changed_hero(hero_anchor, b'id="latest-atlas" href="/missing-m1-atlas.html"'))
+          must_reject("mutable alias instead of dated hero CTA",
+              changed_hero(hero_anchor, b'id="latest-atlas" href="m1/"'))
+          must_reject("mutable alias manifest instead of dated evidence",
+              changed_hero(('href="' + ARCHIVE_MANIFEST + '"').encode(), b'href="m1/release-manifest.json"'))
           must_reject("changed M1 manifest pin", files, m1_manifest_bytes + b"\n")
           changed_niche = dict(files)
           changed_niche["dayflare-19-2026-11-23-summary.html"] += b"\n"
@@ -912,7 +919,9 @@ jobs:
                           assert page.locator("#latest-atlas").is_visible()
                           assert "ACCEPTED DATED M1 ARCHIVE" in page.locator(".hero-foot").inner_text()
                           href = page.locator("#latest-atlas").get_attribute("href")
-                          assert href == "https://raw.githubusercontent.com/drevendev/Dayflare/gh-pages/m1/index.html"
+                          assert href == "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html"
+                          assert page.locator("#latest-atlas-label").inner_text() == "Explore this dated M1 atlas"
+                          assert page.locator(".hero-foot a[href='m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/release-manifest.json']").count() == 1
                           assert page.locator("#discover").count() == 1
                           nov28_entry = page.locator("#open-additional-nov28")
                           assert nov28_entry.is_visible() and nov28_entry.get_attribute("href") == "dayflare-10-2026-11-28.html"
@@ -937,6 +946,14 @@ jobs:
                           assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
                           assert page.evaluate("document.documentElement.scrollWidth") <= width
                           page.screenshot(path=str(out / f"root-feedback-{'js' if js else 'nojs'}-{width}.png"))
+                          # Exercise the actual static hero link in both browser modes.
+                          page.locator("#latest-atlas").focus()
+                          page.keyboard.press("Enter")
+                          page.wait_for_url(root + "m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html")
+                          page.wait_for_load_state("domcontentloaded")
+                          assert page.locator(".card").count() == 20
+                          assert page.evaluate("document.documentElement.scrollWidth") <= width
+                          page.screenshot(path=str(out / f"root-hero-dated-{'js' if js else 'nojs'}-{width}.png"))
                           if not js:
                               m1 = page.goto(root + "m1/", wait_until="domcontentloaded")
                               assert m1 and m1.status == 200
