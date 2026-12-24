@@ -108,6 +108,12 @@ class M1PagesOverlayTests(unittest.TestCase):
             self.assertEqual((self.dest / "m1/archives" / self.pin / leaf).read_bytes(),
                              (self.dest / "m1" / leaf).read_bytes())
 
+    def test_dec24_exact_reviewed_release_workflow_is_admitted(self):
+        path = ".github/workflows/m1-release-candidate.yml"
+        # #550 native approval 6492334668; landed gh-pages 6a82893.
+        self.assertIn("53e730e2f59124266c17f367dcda4215cb194abc",
+                      APPROVED_RELEASE_METADATA_BLOBS[path])
+
     def test_pinned_release_workflow_metadata_is_preserved_as_non_m0(self):
         path = ".github/workflows/m1-release-candidate.yml"
         data = b"name: synthetic read-only release acceptance\n"
@@ -284,7 +290,7 @@ class M1PagesOverlayTests(unittest.TestCase):
     def test_reviewed_release_workflow_pins_are_bounded(self):
         path = ".github/workflows/m1-release-candidate.yml"
         reviewed = APPROVED_RELEASE_METADATA_BLOBS[path]
-        self.assertEqual(len(reviewed), 27)
+        self.assertEqual(len(reviewed), 28)
         self.assertIn("6fcc4b4b7a916590140058b9737acabe21ed3738", reviewed)
         self.assertIn("68bc227fb8eb3585cc5df301a74610ea57e4e84d", reviewed)
         self.assertIn("f20477903f865c37a1a656b526a1872e0f3f35e3", reviewed)
@@ -612,7 +618,7 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertIn("4aba9ae0d51143ad668057077aa8672d1e087427", approved)
         self.assertIn("eb5a760838090f2a5cf89482a4bc85a400bcde6f", approved)
         self.assertIn("30a4eaa0e50f4343377f15fd4c9ad75f20c7600a", approved)
-        self.assertEqual(len(approved), 27)
+        self.assertEqual(len(approved), 28)
         self.assertIn("6fcc4b4b7a916590140058b9737acabe21ed3738", approved)
         self.assertIn("158404b40c3822e5202cc7b901513b7cd1163976", approved)
         self.assertIn("5c4fbb89640d6d3d226cb5caad3b80152e88917e", approved)
