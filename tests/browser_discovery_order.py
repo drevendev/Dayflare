@@ -73,13 +73,20 @@ with sync_playwright() as playwright:
         assert page.locator('#clear').is_visible()
         page.locator('#clear').click()
         assert page.locator('#cards .card').count()==6
+        assert page.locator('#order').input_value()=='magnitude', 'Reset discovery restores default ordering'
+        assert cards(page)==[r['name'] for r in rows], (width,cards(page))
+        assert not {'o','e','sub','q'} & parse_qs(urlsplit(page.url).query).keys(), page.url
         assert_status_coverage(page)
+        # Ordinary query edits must still preserve an explicitly selected order.
+        page.locator('#order').select_option('source')
+        assert parse_qs(urlsplit(page.url).query)['o']==['source']
         page.locator('#query').fill('nothing-in-six-series')
         assert page.locator('#cards .card').count()==0
         assert_status_coverage(page)
         page.locator('#query').fill('')
         assert_status_coverage(page)
-        assert page.locator('#order').input_value()=='source', 'Clear filters must not unexpectedly change selected order'
+        assert page.locator('#order').input_value()=='source', 'Query edits must not unexpectedly change selected order'
+        assert parse_qs(urlsplit(page.url).query)['o']==['source']
         page.locator('#order').select_option('magnitude')
         assert 'o=' not in page.url, 'Default ordering should have a canonical shorter link'
         # A duplicate or unsupported order never substitutes a different order.
