@@ -586,7 +586,7 @@
     const url=viewUrl(true);
     void copyExactLink(url,'discover-share-state','discover-share-fallback','discover-share-url',()=>viewUrl(true)===url);
   });
-  $('clear').addEventListener('click',()=>{if(!loaded||incompatible)return;$('edition').value='all';$('subject').value='all';$('query').value='';renderCards();share(false);});
+  $('clear').addEventListener('click',()=>{if(!loaded||incompatible)return;$('edition').value='all';$('subject').value='all';$('query').value='';$('order').value='magnitude';renderCards();share(false);});
   $('retry').addEventListener('click',()=>{if(incompatible){
     // Retain the original path for Pages subdirectories and clear all stale
     // version/filter parameters; an absolute URL also works in offline readers.
