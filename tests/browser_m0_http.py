@@ -292,10 +292,28 @@ def visitor(browser, address, width, pictures):
         assert page.locator(".card").count() == 0 and page.locator("#copy").is_disabled()
         page.locator("#retry").click()
         cards(page)
+        default_order = page.locator("#cards .card h3").all_text_contents()
+        assert page.locator("#order").input_value() == "magnitude"
+        page.locator("#order").select_option("volume")
+        page.locator("#edition").select_option("ru.wikipedia.org")
+        page.locator("#subject").select_option("culture/literature")
         page.locator("#query").fill("unavailable-subject")
         assert page.locator("#empty").is_visible() and page.locator(".card").count() == 0
+        assert dict(parse_qsl(urlsplit(page.url).query))["o"] == "volume"
         page.locator("#clear").click()
         cards(page)
+        assert page.locator("#order").input_value() == "magnitude"
+        assert page.locator("#edition").input_value() == "all"
+        assert page.locator("#subject").input_value() == "all"
+        assert page.locator("#query").input_value() == ""
+        assert page.locator("#cards .card h3").all_text_contents() == default_order
+        assert not {"o", "e", "sub", "q"} & dict(parse_qsl(urlsplit(page.url).query)).keys()
+        reset_url = page.url
+        page.reload(wait_until="load", timeout=16000)
+        cards(page)
+        assert page.url == reset_url
+        assert page.locator("#order").input_value() == "magnitude"
+        assert page.locator("#cards .card h3").all_text_contents() == default_order
         no_overflow(page)
         assert not errors, errors
         page.screenshot(path=str(pictures / f"{width}-recovery.png"), full_page=True)
