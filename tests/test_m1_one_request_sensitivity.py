@@ -95,5 +95,42 @@ class OneRequestSensitivityTests(unittest.TestCase):
             diagnostic.build(raw, "unknown")
 
 
+    def test_dec14_panel_pin_and_complete_history(self):
+        # Synthetic transport fixture, not additional Wikimedia observations.
+        self.assertEqual(source.DEC14_PIN,
+                         "297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35")
+        chunks = []
+        for key in sorted(source.DEC14_IDS):
+            chunks.append(f'<h3 id="heading-{key}">Synthetic title</h3>')
+            for i in range(35):
+                day = (source.DEC14_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>{1+i//7}</td></tr>')
+        raw = "".join(chunks).encode()
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            diagnostic.build(raw, "dec14")
+        with patch.object(source, "DEC14_PIN", sha256(raw).hexdigest()):
+            output = diagnostic.build(raw, "dec14")
+            self.assertEqual(output, diagnostic.build(raw, "dec14"))
+            rows = list(csv.DictReader(StringIO(output)))
+            self.assertEqual(len(rows), 220)
+            self.assertEqual({r["title_history_id"] for r in rows}, source.DEC14_IDS)
+            self.assertEqual({r["source"] for r in rows}, {source.DEC14_ROUTE})
+            self.assertEqual({r["observation_start"] for r in rows}, {"2026-11-10"})
+            self.assertEqual({r["observation_end"] for r in rows}, {"2026-12-14"})
+            observed = [r for r in rows if r["scenario"] == "observed"]
+            self.assertEqual(len(observed), 20)
+            self.assertEqual({tuple(r[f"week{i}"] for i in range(1, 6))
+                              for r in observed}, {("7", "14", "21", "28", "35")})
+            self.assertEqual({r["median_delta_numerator"] for r in observed}, {"35"})
+            self.assertEqual({r["median_delta_denominator"] for r in observed}, {"2"})
+            self.assertEqual({r["prior_week_delta_requests"] for r in observed}, {"7"})
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                diagnostic.build(raw)
+        incomplete = "".join(chunks[:-1]).encode()
+        with patch.object(source, "DEC14_PIN", sha256(incomplete).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "incomplete daily table"):
+                diagnostic.build(incomplete, "dec14")
+
+
 if __name__ == "__main__":
     unittest.main()
