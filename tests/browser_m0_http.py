@@ -318,6 +318,35 @@ def visitor(browser, address, width, pictures):
         assert not errors, errors
         page.screenshot(path=str(pictures / f"{width}-recovery.png"), full_page=True)
 
+        # M0 is an English document, but title-only headings follow the
+        # recorded article edition, including after selection and reload.
+        language_tab = context.new_page()
+        language_tab.on("pageerror", lambda e: errors.append(str(e)))
+        language_tab.goto(address, wait_until="load", timeout=16000)
+        cards(language_tab)
+        assert language_tab.locator("html").get_attribute("lang") == "en"
+        headings = language_tab.locator("#cards .card h3")
+        assert headings.count() == 6
+        for card in language_tab.locator("#cards .card").all():
+            edition = card.locator(".tag").inner_text().split(" · ")[0]
+            assert edition in ("EN", "RU")
+            assert card.locator("h3").get_attribute("lang") == edition.lower()
+        for edition, lang in (("ru.wikipedia.org", "ru"), ("en.wikipedia.org", "en")):
+            language_tab.locator("#edition").select_option(edition)
+            card = language_tab.locator("#cards .card").first
+            title = card.locator("h3").inner_text()
+            card.click()
+            detail = language_tab.locator("#detail-title")
+            assert detail.inner_text() == title
+            assert detail.get_attribute("lang") == lang
+            language_tab.reload(wait_until="load", timeout=16000)
+            detail.wait_for(state="visible", timeout=18000)
+            assert detail.inner_text() == title
+            assert detail.get_attribute("lang") == lang
+            no_overflow(language_tab)
+        language_tab.close()
+        assert not errors, errors
+
         # Exercise the real served homepage in its expanded discovery state.
         # The previous overview capture contains only the collapsed summary.
         disclosure = page.locator("#m1-subject-quicklinks")

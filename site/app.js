@@ -255,6 +255,7 @@
     return rows;
   }
   const name = s => s.article.replaceAll('_',' ');
+  const titleLanguage = s => s.edition === 'ru.wikipedia.org' ? 'ru' : 'en';
   const n = x => fmt.format(x);
   function signed(x) {return `${x<0?'−':'+'}${n(Math.abs(x))}`;}
   function percentage(x) {if(x===null) return 'Unavailable (zero baseline)'; const p=Math.abs(x)*100; return `${x<0?'−':'+'}${p<0.05 && p>0?p.toFixed(3):p.toFixed(1)}%`;}
@@ -297,7 +298,8 @@
     $('cards').replaceChildren(); const rows=filtered();$('empty').hidden=rows.length!==0;
     for(const s of rows) {
       const card=element('button','card');card.type='button';card.setAttribute('aria-pressed',String(selected===s.index));
-      card.append(element('span','tag',`${editionName(s)} · ${subjectName(s.subject)}`), element('h3','',name(s)));
+      const heading=element('h3','',name(s));heading.lang=titleLanguage(s);
+      card.append(element('span','tag',`${editionName(s)} · ${subjectName(s.subject)}`), heading);
       const stats=element('div','numbers'); const left=element('div');left.append(element('strong',`delta${s.delta<0?' negative':''}`,percentage(s.relative)),element('div','small',`${signed(s.delta)} vs. baseline`));const right=element('div','small',`${n(s.latest)} views\nlast 7 days`);right.style.whiteSpace='pre-line';stats.append(left,right);card.append(stats);
       card.addEventListener('click',()=>select(s.index,true)); $('cards').append(card);
     }
@@ -344,7 +346,7 @@
   function select(index,writeHistory) {
     const s=series[index];if(!s)return;
     selected=index;compared=compared===index?null:compared;setEnabled(true);
-    $('detail').hidden=false;$('comparison').hidden=false;$('detail-title').textContent=name(s);
+    $('detail').hidden=false;$('comparison').hidden=false;$('detail-title').textContent=name(s);$('detail-title').lang=titleLanguage(s);
     $('detail-info').textContent=`${editionName(s)} · ${subjectName(s.subject)} · 35 complete UTC days · stable identity across snapshots NOT verified`;
     $('detail-summary').replaceChildren(metric(n(s.latest),'8–14 September · pageviews'),metric(n(s.median),'Median of 4 previous weeks'),metric(signed(s.delta),'Absolute weekly change'),metric(percentage(s.relative),'Relative change vs. baseline'));
     chart(s);
