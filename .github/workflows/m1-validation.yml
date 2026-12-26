@@ -187,6 +187,38 @@ jobs:
           persist-credentials: false
           sparse-checkout: m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html
           sparse-checkout-cone-mode: false
+      - name: Replay exact Dec 14 one-request CLI twice (no acquisition)
+        run: |
+          mkdir -p artifacts/m1-dec14-one-request-sensitivity
+          reader=artifacts/pinned-dec14-weekday-reader/m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html
+          output=artifacts/m1-dec14-one-request-sensitivity/one-request-20-2026-12-14.csv
+          printf '%s  %s\n' 297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35 "$reader" | sha256sum --check
+          python -m tools.m1_one_request_sensitivity "$reader" --panel dec14 > "$output"
+          python -m tools.m1_one_request_sensitivity "$reader" --panel dec14 > "$output.repeat"
+          cmp "$output" "$output.repeat"
+          printf '%s  %s\n' 11c6105ebe6bd712e89aaad77a72c797b0d733cb951fc7ea3ac5b5332b0bedae "$output" | sha256sum --check
+          rm "$output.repeat"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          cp "$reader" "$scratch/altered.html"
+          printf '\n' >> "$scratch/altered.html"
+          reject() {
+            local rc=0
+            python -m tools.m1_one_request_sensitivity "$@" > "$scratch/rejected.csv" 2> "$scratch/error.txt" || rc=$?
+            test "$rc" -eq 2
+            test ! -s "$scratch/rejected.csv"
+            grep -F 'ONE_REQUEST_DIAGNOSTIC_REJECTED: accepted HTML SHA-256 mismatch' "$scratch/error.txt"
+          }
+          reject "$reader"
+          reject "$reader" --panel dec06-low-volume
+          reject "$scratch/altered.html" --panel dec14
+      - name: Retain verified Dec 14 one-request CSV candidate (not deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-dec14-one-request-sensitivity-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/m1-dec14-one-request-sensitivity/one-request-20-2026-12-14.csv
+          if-no-files-found: error
+          retention-days: 7
       - name: Replay exact Dec 14 weekday diagnostic and verify native HTTP Chromium
         run: timeout --signal=TERM --kill-after=10s 120s python tests/m1/browser_weekday_reader.py artifacts/pinned-dec14-weekday-reader/m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html --panel dec14
       - name: Retain Dec 14 weekday diagnostic HTML, JSON, CSV, screenshots and receipt (not deployed)
