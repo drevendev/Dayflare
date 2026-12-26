@@ -953,6 +953,42 @@ jobs:
                               "(el) => getComputedStyle(el).outlineStyle") != "none"
                           page.screenshot(path=str(out / f"root-release-{'js' if js else 'nojs'}-{width}.png"),
                                           full_page=False)
+                          if js:
+                              # The maintained root's historical six-card explorer must reset
+                              # discovery ordering as well as filters and its shared URL.
+                              from urllib.parse import parse_qsl, urlsplit
+                              cards = page.locator("#cards .card")
+                              cards.nth(5).wait_for(state="visible", timeout=16000)
+                              assert cards.count() == 6
+                              titles = page.locator("#cards .card h3")
+                              default_order = titles.all_text_contents()
+                              assert page.locator("#order").input_value() == "magnitude"
+                              page.locator("#order").select_option("volume")
+                              page.locator("#edition").select_option("ru.wikipedia.org")
+                              page.locator("#subject").select_option("culture/literature")
+                              page.locator("#query").fill("unavailable-subject")
+                              assert page.locator("#empty").is_visible() and cards.count() == 0
+                              assert dict(parse_qsl(urlsplit(page.url).query))["o"] == "volume"
+                              page.locator("#clear").click()
+                              cards.nth(5).wait_for(state="visible")
+                              assert cards.count() == 6
+                              assert page.locator("#order").input_value() == "magnitude"
+                              assert page.locator("#edition").input_value() == "all"
+                              assert page.locator("#subject").input_value() == "all"
+                              assert page.locator("#query").input_value() == ""
+                              assert titles.all_text_contents() == default_order
+                              params = dict(parse_qsl(urlsplit(page.url).query))
+                              assert not {"o", "e", "sub", "q"} & params.keys()
+                              assert params == {"ds": "d02-20261018-084126", "m": "v0-empirical-35d", "w": "20260811-20260914"}
+                              reset_url = page.url
+                              page.reload(wait_until="load", timeout=16000)
+                              cards.nth(5).wait_for(state="visible", timeout=16000)
+                              assert page.url == reset_url
+                              assert page.locator("#order").input_value() == "magnitude"
+                              assert cards.count() == 6 and titles.all_text_contents() == default_order
+                              assert page.evaluate("document.documentElement.scrollWidth") <= width
+                              page.locator("#clear").scroll_into_view_if_needed()
+                              page.screenshot(path=str(out / f"root-reset-{width}.png"))
                           provenance = page.locator('footer a[href="evidence.html#provenance"]')
                           feedback = page.get_by_role("link", name="Source and feedback on GitHub", exact=True)
                           assert feedback.count() == 1 and feedback.is_visible()
