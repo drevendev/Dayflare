@@ -362,6 +362,22 @@
   const shareHint = () => compared===null
     ? 'Choose a second series to compare equivalent windows. No cross-edition identity equivalence is assumed.'
     : 'Count comparison only. Different pages or editions do not imply matched entities, populations, or causation.';
+  function comparisonTitle(s) {
+    const title=element('span','',name(s));title.lang=titleLanguage(s);return title;
+  }
+  function comparisonCaption(a,b,suffix) {
+    const caption=element('caption');
+    caption.append(comparisonTitle(a),' / ',comparisonTitle(b),suffix);
+    return caption;
+  }
+  function comparisonHeaders(row,label,a,b) {
+    const first=element('th','',label);first.scope='col';row.append(first);
+    for(const s of [a,b]) {
+      const th=element('th');th.scope='col';
+      th.append(comparisonTitle(s),s.edition.startsWith('en')?' (EN)':' (RU)');
+      row.append(th);
+    }
+  }
   function renderCompare() {
     resetShareFallback();
     const host=$('compare-table'), dailyHost=$('compare-daily');
@@ -370,11 +386,9 @@
     if(selected===null||compared===null)return;
     const a=series[selected],b=series[compared];
     const t=element('table');
-    t.append(element('caption','',`${name(a)} / ${name(b)} — matched UTC weeks`));
+    t.append(comparisonCaption(a,b,' — matched UTC weeks'));
     const head=element('thead'),hr=element('tr');
-    for(const v of ['Window',`${name(a)} (${a.edition.startsWith('en')?'EN':'RU'})`,`${name(b)} (${b.edition.startsWith('en')?'EN':'RU'})`]) {
-      const th=element('th','',v);th.scope='col';hr.append(th);
-    }
+    comparisonHeaders(hr,'Window',a,b);
     head.append(hr);t.append(head);
     const body=element('tbody');
     for(let i=0;i<5;i++) {
@@ -392,11 +406,9 @@
     wrap.tabIndex=0;
     wrap.setAttribute('role','region');
     wrap.setAttribute('aria-label','Daily pageviews for both measured Wikipedia series; scroll horizontally if needed');
-    days.append(element('caption','',`${name(a)} / ${name(b)} — 2026-08-11 to 2026-09-14, daily Wikipedia pageviews`));
+    days.append(comparisonCaption(a,b,' — 2026-08-11 to 2026-09-14, daily Wikipedia pageviews'));
     const dayHead=element('thead'),dayRow=element('tr');
-    for(const v of ['UTC date',`${name(a)} (${a.edition.startsWith('en')?'EN':'RU'})`,`${name(b)} (${b.edition.startsWith('en')?'EN':'RU'})`]) {
-      const th=element('th','',v);th.scope='col';dayRow.append(th);
-    }
+    comparisonHeaders(dayRow,'UTC date',a,b);
     dayHead.append(dayRow);days.append(dayHead);
     const dayBody=element('tbody');
     for(let i=0;i<35;i++) {
