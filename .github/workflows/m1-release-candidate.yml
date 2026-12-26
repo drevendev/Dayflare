@@ -989,6 +989,35 @@ jobs:
                               assert page.evaluate("document.documentElement.scrollWidth") <= width
                               page.locator("#clear").scroll_into_view_if_needed()
                               page.screenshot(path=str(out / f"root-reset-{width}.png"))
+                              # Port accepted master #554 to the maintained hosted root.
+                              language_page = browser.new_page(viewport={"width": width, "height": height},
+                                                               reduced_motion="reduce")
+                              language_errors = []
+                              language_page.on("pageerror", lambda e: language_errors.append(str(e)))
+                              language_page.goto(root, wait_until="load", timeout=16000)
+                              language_cards = language_page.locator("#cards .card")
+                              language_cards.nth(5).wait_for(state="visible", timeout=16000)
+                              assert language_cards.count() == 6
+                              assert language_page.locator("html").get_attribute("lang") == "en"
+                              for card in language_cards.all():
+                                  edition = card.locator(".tag").inner_text().split(" · ")[0]
+                                  assert edition in ("EN", "RU")
+                                  assert card.locator("h3").get_attribute("lang") == edition.lower()
+                              for edition, lang in (("ru.wikipedia.org", "ru"), ("en.wikipedia.org", "en")):
+                                  language_page.locator("#edition").select_option(edition)
+                                  card = language_cards.first
+                                  title = card.locator("h3").inner_text()
+                                  card.click()
+                                  detail = language_page.locator("#detail-title")
+                                  assert detail.inner_text() == title and detail.get_attribute("lang") == lang
+                                  language_page.reload(wait_until="load", timeout=16000)
+                                  detail.wait_for(state="visible", timeout=16000)
+                                  assert detail.inner_text() == title and detail.get_attribute("lang") == lang
+                                  assert language_page.evaluate("document.documentElement.scrollWidth") <= width
+                                  detail.scroll_into_view_if_needed()
+                                  language_page.screenshot(path=str(out / f"root-title-language-{lang}-{width}.png"))
+                              assert not language_errors, language_errors
+                              language_page.close()
                           provenance = page.locator('footer a[href="evidence.html#provenance"]')
                           feedback = page.get_by_role("link", name="Source and feedback on GitHub", exact=True)
                           assert feedback.count() == 1 and feedback.is_visible()
