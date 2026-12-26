@@ -366,7 +366,7 @@
       input.select();
     }
   });
-  $('clear').addEventListener('click',()=>{if(!loaded||incompatible)return;$('edition').value='all';$('subject').value='all';$('query').value='';renderCards();share(false);});
+  $('clear').addEventListener('click',()=>{if(!loaded||incompatible)return;$('edition').value='all';$('subject').value='all';$('query').value='';$('order').value='magnitude';renderCards();share(false);});
   $('retry').addEventListener('click',()=>{if(incompatible){
     // Retain the original path for Pages subdirectories and clear all stale
     // version/filter parameters; an absolute URL also works in offline readers.
