@@ -343,7 +343,27 @@ def visitor(browser, address, width, pictures):
             detail.wait_for(state="visible", timeout=18000)
             assert detail.inner_text() == title
             assert detail.get_attribute("lang") == lang
-            no_overflow(language_tab)
+            other_lang = "en" if lang == "ru" else "ru"
+            options = language_tab.locator("#compare-select option")
+            other = next(option for option in options.all()
+                         if option.inner_text().startswith(other_lang.upper() + " · "))
+            other_title = other.inner_text().split(" — ", 1)[1]
+            language_tab.locator("#compare-select").select_option(other.get_attribute("value"))
+            for reload in (False, True):
+                if reload:
+                    language_tab.reload(wait_until="load", timeout=16000)
+                language_tab.locator("#compare-table table").wait_for(timeout=18000)
+                for table_id, rows in (("compare-table", 5), ("compare-daily", 35)):
+                    table = language_tab.locator(f"#{table_id} table")
+                    assert table.locator("tbody tr").count() == rows
+                    for selector in ("caption span", "thead th span"):
+                        names = table.locator(selector)
+                        assert names.count() == 2
+                        assert names.all_text_contents() == [title, other_title]
+                        assert [n.get_attribute("lang") for n in names.all()] == [lang, other_lang]
+                    assert table.locator("thead th").all_text_contents()[1:] == [
+                        f"{title} ({lang.upper()})", f"{other_title} ({other_lang.upper()})"]
+                no_overflow(language_tab)
         language_tab.close()
         assert not errors, errors
 
