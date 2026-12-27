@@ -36,8 +36,11 @@ class DatedDownloadTests(unittest.TestCase):
             self.assertNotIn("/artifacts/" + artifact, readme)
         self.assertIn("dfb41cebe4cf324cb63a32e2d88f0489d2a44600782409c6ba6b2e96bb9b44ba", first)
         self.assertIn("da0126be5e76912092cfd207847bd343df0e9858523f1de44cfd43669cfbb3d5", first)
-        for artifact in ("14935003422", "15090355289"):
-            self.assertIn("/artifacts/" + artifact, first)
+        self.assertNotIn("/artifacts/14935003422", readme)
+        self.assertIn("artifact 14935003422 expired on", first)
+        self.assertIn("issuecomment-8009304626", first)
+        self.assertIn("only if you already saved the original", first)
+        self.assertIn("/artifacts/15090355289", first)
         self.assertIn("python -m tools.m1_30_source_capsule replay", first)
         self.assertIn("python -m tools.m1_niche_replay restore", first)
 
