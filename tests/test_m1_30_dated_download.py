@@ -36,8 +36,18 @@ class DatedDownloadTests(unittest.TestCase):
             self.assertNotIn("/artifacts/" + artifact, readme)
         self.assertIn("dfb41cebe4cf324cb63a32e2d88f0489d2a44600782409c6ba6b2e96bb9b44ba", first)
         self.assertIn("da0126be5e76912092cfd207847bd343df0e9858523f1de44cfd43669cfbb3d5", first)
-        for artifact in ("14935003422", "15090355289"):
-            self.assertIn("/artifacts/" + artifact, first)
+        self.assertNotIn("/artifacts/14935003422", readme)
+        self.assertIn("artifact 14935003422 expired on", first)
+        self.assertIn("issuecomment-8009304626", first)
+        self.assertIn("only if you already saved the original", first)
+        self.assertNotIn("/artifacts/15090355289", readme)
+        self.assertIn("artifact 15090355289) expired on", first)
+        self.assertIn("26 December 2026 at 05:24:58 UTC", first)
+        self.assertIn("https://github.com/drevendev/Dayflare/actions/runs/45761192308", first)
+        self.assertIn("122d1d43246d8d34afcef6b2721cc5aeb805c19458d0a4ef86f898bf6aaf5a45", first)
+        self.assertIn("Use the Git-retained restore command above", first)
+        self.assertLess(first.index("python -m tools.m1_niche_replay restore"),
+                        first.index("artifact 15090355289) expired on"))
         self.assertIn("python -m tools.m1_30_source_capsule replay", first)
         self.assertIn("python -m tools.m1_niche_replay restore", first)
 
