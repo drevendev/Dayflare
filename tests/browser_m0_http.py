@@ -312,7 +312,17 @@ def visitor(browser, address, width, pictures):
         page.locator("#retry").wait_for(timeout=18000)
         assert page.locator("#status.error").is_visible()
         assert page.locator(".card").count() == 0 and page.locator("#copy").is_disabled()
-        page.locator("#retry").click()
+        page.locator("#retry").focus()
+        page.keyboard.press("Enter")
+        cards(page)
+        assert page.evaluate("document.activeElement.id") == "query"
+        assert page.locator("#query").evaluate("el => el.matches(':focus-visible')")
+        assert not page.locator("#retry").is_visible()
+        page.keyboard.type("Chess")
+        assert page.locator("#query").input_value() == "Chess"
+        assert page.locator("#cards .card h3").all_text_contents() == ["Chess"]
+        assert dict(parse_qsl(urlsplit(page.url).query))["q"] == "Chess"
+        page.locator("#query").fill("")
         cards(page)
         default_order = page.locator("#cards .card h3").all_text_contents()
         assert page.locator("#order").input_value() == "magnitude"

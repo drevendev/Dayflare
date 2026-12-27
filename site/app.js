@@ -608,6 +608,7 @@
     // version/filter parameters; an absolute URL also works in offline readers.
     const reset=new URL(location.href);reset.search='';reset.hash='discover';
     history.replaceState({},'',reset.toString());restore();
+    if(!incompatible) $('query').focus();
   }else load();});
   window.addEventListener('popstate',()=>{if(loaded)restore();});
   load();
