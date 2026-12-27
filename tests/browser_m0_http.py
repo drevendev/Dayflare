@@ -859,23 +859,33 @@ def extra_states(browser, address, root, pictures):
         assert urlsplit(detail_url).fragment == "detail"
         assert urlsplit(pair_url).fragment == "comparison"
 
+        page.close()
         transport = {"mode": "fail"}
         held = []
+        failures = []
 
         def intercept_source(route):
             if transport["mode"] == "fail":
+                failures.append(route.request.url)
                 route.fulfill(status=404, body="Synthetic staged retry failure")
             elif transport["mode"] == "hold":
                 held.append(route)
             else:
                 route.continue_()
 
-        page.route("**/" + ARCHIVE, intercept_source)
         for url, heading in ((detail_url, "detail-title"), (pair_url, "compare-title")):
             for move_focus in (False, True):
+                # Each trial needs a new document, not a same-document
+                # fragment navigation that leaves the loaded snapshot intact.
                 transport["mode"] = "fail"
-                page.goto(url, wait_until="load", timeout=16000)
+                failures.clear()
+                assert not held
+                page = context.new_page()
+                page.route("**/" + ARCHIVE, intercept_source)
+                response = page.goto(url, wait_until="load", timeout=16000)
+                assert response and response.status == 200
                 page.locator("#retry").wait_for(state="visible", timeout=18000)
+                assert failures == [address + ARCHIVE], failures
                 assert page.locator("#status.error").is_visible()
                 assert page.locator("#cards .card").count() == 0
                 transport["mode"] = "hold" if move_focus else "pass"
@@ -907,7 +917,8 @@ def extra_states(browser, address, root, pictures):
                     5 if heading == "compare-title" else 0)
                 assert not page.locator("#retry").is_visible()
                 no_overflow(page)
-        page.unroute("**/" + ARCHIVE, intercept_source)
+                page.unroute("**/" + ARCHIVE, intercept_source)
+                page.close()
     finally:
         context.close()
 
