@@ -78,7 +78,7 @@ jobs:
               manifest = parse(files["release-manifest.json"])
               expected = manifest.get("files_sha256")
               assert manifest.get("status") == "UNPUBLISHED_STATIC_RELEASE_CANDIDATE"
-              assert type(expected) is dict and len(expected) == 43
+              assert type(expected) is dict and len(expected) == 44
               actual = set(files) - {"release-manifest.json"}
               assert set(expected) == actual, f"root inventory mismatch: {actual ^ set(expected)}"
               jump_nav = "<nav id=\"atlas-jumps\" aria-label=\"Explore Dayflare sections\"><a href=\"#dec14-atlas-entry\">Latest atlas</a><a href=\"#dec03-atlas-entry\">Earlier editions</a><a href=\"#edition-share-entry\">Compare editions</a><a href=\"#baseline-diagnostic-entry\">Sensitivity &amp; CSV</a></nav>".encode("utf-8")
@@ -229,6 +229,13 @@ jobs:
               assert expected[route] == one_request["sha256"] == sha(files[route])
               assert expected[one_request["source_html"]] == one_request["source_html_sha256"]
               assert files["index.html"].count(b'id="download-one-request-dec1" href="one-request-10-2026-12-01.csv" download') == 1
+              dec14_one = {"source_revision":"6a70e70ba31008c3c959bb6be90afb3b7bf2aed1","diagnostic_version":"one-request-sensitivity-v1","route":"one-request-20-2026-12-14.csv","sha256":"11c6105ebe6bd712e89aaad77a72c797b0d733cb951fc7ea3ac5b5332b0bedae","source_html":"m1/archives/906fc915646ad66eff2c05e46ef01ef2ee29e95d40d72a4d90dc7d5e0c23ce81/index.html","source_html_sha256":"297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35","observation_window_utc":["2026-11-10","2026-12-14"],"title_histories":20,"daily_observations":700,"observed_rows":20,"hypothetical_rows":200,"rows":220,"columns":24,"evidence_run":52024361270,"source_artifact":17942325006}
+              assert manifest["auxiliary_dec14_one_request_csv_export"] == dec14_one
+              route = dec14_one["route"]
+              assert len(files[route]) == 80536
+              assert expected[route] == dec14_one["sha256"] == sha(files[route])
+              assert dec14_one["source_html"] == ARCHIVE_LINK and dec14_one["source_html_sha256"] == "297688ba0c1efc01b08eb1e42ed139a1ca38604eee1671e87a1fb1a11d682b35"
+              assert files["index.html"].count(b'id="download-one-request-dec14" href="one-request-20-2026-12-14.csv" download') == 1
               edition_share = {"route":"edition-share-2026-11-29.html","html_sha256":"8f3b61e38232623bf9f45f95f24eee26cca0c8620a72083bd28cbe24f9f3bd9b","source_revision":"66f1ad1af28cf372d22c2ec8a52d6f6488b61a39","atlas_route":"dayflare-10-2026-11-29.html","source_html_sha256":"825d716ac7711b61c067fc53a9beeeab659fc10d6d0d3e03dd938d4c792a2a9e","diagnostic_version":"edition-share-weekly-v1","observation_window_utc":["2026-10-26","2026-11-29"],"retrieved_utc":"2026-12-03T19:22:50.572361+00:00","title_histories":2,"title_daily_observations":70,"aggregate_daily_observations":70,"source_receipt_sha256":"0c5c8d761613d78103d26e688b439da6f91384cfbee9f2e43e799ed78f9dbf72","report_json_sha256":"5a9806d95c5f9ac6b9138783b6630d78ab390ac3e4568c72e36f1c648349e9a0","evidence_run":47184291221,"source_artifact":15763702503,"browser_artifact":15764558210,"provenance_status":"runtime_reported_transport_not_independently_authenticated"}
               assert manifest["auxiliary_edition_share"] == edition_share
               assert expected[edition_share["route"]] == edition_share["html_sha256"] == sha(files[edition_share["route"]])
@@ -534,6 +541,18 @@ jobs:
           wrong_one = dict(files)
           wrong_one["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("incorrect one-request provenance", wrong_one)
+          corrupt_dec14_one = dict(files)
+          corrupt_dec14_one["one-request-20-2026-12-14.csv"] += b"\n"
+          altered = parse(files["release-manifest.json"])
+          altered["files_sha256"]["one-request-20-2026-12-14.csv"] = sha(corrupt_dec14_one["one-request-20-2026-12-14.csv"])
+          corrupt_dec14_one["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("changed Dec 14 one-request CSV with rehashed inventory", corrupt_dec14_one)
+          must_reject("broken Dec 14 one-request link", changed_hero(b'id="download-one-request-dec14"', b'id="broken-dec14-one-request"'))
+          altered = parse(files["release-manifest.json"])
+          altered["auxiliary_dec14_one_request_csv_export"]["hypothetical_rows"] = 199
+          wrong_dec14_one = dict(files)
+          wrong_dec14_one["release-manifest.json"] = json.dumps(altered).encode("utf-8")
+          must_reject("incorrect Dec 14 one-request provenance", wrong_dec14_one)
           for route in ("weekday-19-2026-11-23.html", "weekday-19-2026-11-23.csv"):
               corrupt_nov23 = dict(files)
               corrupt_nov23[route] += b"\n"
@@ -606,7 +625,7 @@ jobs:
           changed_historical = dict(files)
           changed_historical["release-manifest.json"] = json.dumps(altered).encode("utf-8")
           must_reject("wrong historical-window metadata", changed_historical)
-          print("PASS: 88 fail-closed negative controls including exact dated CSVs, links, metadata, section jumps and historical reader")
+          print("PASS: 91 fail-closed negative controls including exact dated CSVs, links, metadata, section jumps and historical reader")
           print("BRANCH_TEST_ONLY_NOT_APPROVED: native owner review gate runs separately; no Pages HTTP verification")
           PY
       - name: Pre-review strict manifest and 20/700 structure (NOT approval)
@@ -2563,7 +2582,7 @@ jobs:
       - name: Checkout accepted one-request exporter without stored credentials
         uses: actions/checkout@v6
         with:
-          ref: 4a540ef822ef49e50068f3ab712d87486edb9d65
+          ref: 6a70e70ba31008c3c959bb6be90afb3b7bf2aed1
           path: one-request-source
           persist-credentials: false
       - name: Replay exact CSVs and verify root download links in Chromium
@@ -2595,6 +2614,18 @@ jobs:
           assert sum(r["scenario"] == "hypothetical" for r in one_rows) == 100
           assert all(r["source_html_sha256"] == one["source_html_sha256"] for r in one_rows)
           assert len({(r["title_history_id"], r["changed_utc_week"], r["request_adjustment"]) for r in one_rows}) == 110
+          dec14_one = manifest["auxiliary_dec14_one_request_csv_export"]
+          dec14_csv = (root / dec14_one["route"]).read_bytes()
+          rebuilt_dec14 = subprocess.check_output([sys.executable, "-m", "tools.m1_one_request_sensitivity",
+              str(root / dec14_one["source_html"]), "--panel", "dec14"], cwd="one-request-source")
+          assert dec14_csv == rebuilt_dec14 and sha256(dec14_csv).hexdigest() == dec14_one["sha256"]
+          dec14_rows = list(csv.DictReader(StringIO(dec14_csv.decode("utf-8"))))
+          assert len(dec14_rows) == 220 and all(len(r) == 24 for r in dec14_rows)
+          assert len({r["title_history_id"] for r in dec14_rows}) == 20
+          assert sum(r["scenario"] == "observed" for r in dec14_rows) == 20
+          assert sum(r["scenario"] == "hypothetical" for r in dec14_rows) == 200
+          assert all(r["source_html_sha256"] == dec14_one["source_html_sha256"] for r in dec14_rows)
+          assert len({(r["title_history_id"], r["changed_utc_week"], r["request_adjustment"]) for r in dec14_rows}) == 220
           panels = manifest["auxiliary_weekday_csv_exports"]["panels"]
           for panel in panels:
               actual = (root / panel["route"]).read_bytes()
@@ -2649,13 +2680,26 @@ jobs:
                           page.keyboard.press("Enter")
                       assert downloaded.value.suggested_filename == one["route"]
                       assert sha256(downloaded.value.path().read_bytes()).hexdigest() == one["sha256"]
+                      dec14_link = page.locator("#download-one-request-dec14")
+                      expect(dec14_link).to_have_count(1)
+                      expect(dec14_link).to_be_visible()
+                      dec14_link.focus()
+                      page.keyboard.press("Shift+Tab")
+                      page.keyboard.press("Tab")
+                      expect(dec14_link).to_be_focused()
+                      assert dec14_link.evaluate("el => el.matches(':focus-visible')")
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                      with page.expect_download() as downloaded:
+                          page.keyboard.press("Enter")
+                      assert downloaded.value.suggested_filename == dec14_one["route"]
+                      assert sha256(downloaded.value.path().read_bytes()).hexdigest() == dec14_one["sha256"]
                       one_screenshot = out / f"one-request-csv-root-{width}.png"
                       page.locator("#one-request-csv-download").screenshot(path=str(one_screenshot))
                       downloads.scroll_into_view_if_needed()
                       screenshot = out / f"weekday-csv-root-{width}.png"
                       downloads.screenshot(path=str(screenshot))
                       assert not errors, errors
-                      receipt.append({"width":width, "downloads":3, "one_request_downloads":1,
+                      receipt.append({"width":width, "downloads":3, "one_request_downloads":2,
                                        "one_request_screenshot":one_screenshot.name,
                                        "one_request_sha256":sha256(one_screenshot.read_bytes()).hexdigest(),
                                        "screenshot":screenshot.name,
@@ -2667,7 +2711,7 @@ jobs:
               server.server_close()
               thread.join(timeout=5)
           (out / "weekday-csv-release-receipt.json").write_text(json.dumps({"status":"LOCAL_HTTP_NOT_PUBLISHED",
-              "panels":panels,"one_request":one,"receipts":receipt}, indent=2)+"\n", encoding="utf-8")
+              "panels":panels,"one_request":one,"dec14_one_request":dec14_one,"receipts":receipt}, indent=2)+"\n", encoding="utf-8")
           PY
       - name: Verify dated joint-floor reader from root and exact CSV download
         shell: bash
