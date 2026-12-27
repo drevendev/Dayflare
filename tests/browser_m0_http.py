@@ -832,10 +832,21 @@ def extra_states(browser, address, root, pictures):
             assert page.locator("#status.error").is_visible()
             assert page.locator(".card").count() == 0 and page.locator("#edition").is_disabled()
             page.screenshot(path=str(pictures / "390-missing-data.png"), full_page=True)
+            page.locator("#retry").focus()
+            page.keyboard.press("Enter")  # Still missing: retain keyboard access to retry.
+            page.locator("#retry").wait_for(state="visible", timeout=18000)
+            page.wait_for_function("document.activeElement.id === 'retry'")
+            assert page.locator("#retry").evaluate("el => el.matches(':focus-visible')")
+            assert page.locator("#status.error").is_visible()
+            assert page.locator(".card").count() == 0
         finally:
             parked.rename(file)
-        page.locator("#retry").click()
+        page.keyboard.press("Enter")
         cards(page)
+        page.wait_for_function("document.activeElement.id === 'query'")
+        assert page.locator("#query").evaluate("el => el.matches(':focus-visible')")
+        assert not page.locator("#retry").is_visible()
+        no_overflow(page)
     finally:
         context.close()
 
