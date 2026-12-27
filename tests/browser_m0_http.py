@@ -847,6 +847,78 @@ def extra_states(browser, address, root, pictures):
         assert page.locator("#query").evaluate("el => el.matches(':focus-visible')")
         assert not page.locator("#retry").is_visible()
         no_overflow(page)
+
+        # Deep retries must not re-run the initial-navigation focus callback.
+        # Derive exact version-bound URLs from the measured snapshot itself.
+        page.locator("#cards .card").first.click()
+        detail_url = page.url
+        second = page.locator("#compare-select option").nth(1).get_attribute("value")
+        assert second
+        page.locator("#compare-select").select_option(second)
+        pair_url = page.url
+        assert urlsplit(detail_url).fragment == "detail"
+        assert urlsplit(pair_url).fragment == "comparison"
+
+        page.close()
+        transport = {"mode": "fail"}
+        held = []
+        failures = []
+
+        def intercept_source(route):
+            if transport["mode"] == "fail":
+                failures.append(route.request.url)
+                route.fulfill(status=404, body="Synthetic staged retry failure")
+            elif transport["mode"] == "hold":
+                held.append(route)
+            else:
+                route.continue_()
+
+        for url, heading in ((detail_url, "detail-title"), (pair_url, "compare-title")):
+            for move_focus in (False, True):
+                # Each trial needs a new document, not a same-document
+                # fragment navigation that leaves the loaded snapshot intact.
+                transport["mode"] = "fail"
+                failures.clear()
+                assert not held
+                page = context.new_page()
+                page.route("**/" + ARCHIVE, intercept_source)
+                response = page.goto(url, wait_until="load", timeout=16000)
+                assert response and response.status == 200
+                page.locator("#retry").wait_for(state="visible", timeout=18000)
+                assert failures == [address + ARCHIVE], failures
+                assert page.locator("#status.error").is_visible()
+                assert page.locator("#cards .card").count() == 0
+                transport["mode"] = "hold" if move_focus else "pass"
+                page.locator("#retry").focus()
+                page.keyboard.press("Enter")
+                if move_focus:
+                    page.locator("#retry").wait_for(state="hidden")
+                    page.locator("#source-feedback").focus()
+                    assert page.evaluate("document.activeElement.id") == "source-feedback"
+                    # Dispatch the intercepted request, then let it reach the
+                    # unchanged, real staged HTTP fixture.
+                    for _ in range(40):
+                        if held:
+                            break
+                        page.wait_for_timeout(50)
+                    assert len(held) == 1
+                    held.pop().continue_()
+                    transport["mode"] = "pass"
+                cards(page)
+                page.locator("#" + heading).wait_for(state="visible")
+                # The old bug occurs *after* the retry promise settles,
+                # in restore(true)'s next-animation-frame callback.
+                page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                assert page.evaluate("document.activeElement.id") == (
+                    "source-feedback" if move_focus else heading)
+                assert page.url == url
+                assert page.locator("#history tr").count() == 35
+                assert page.locator("#compare-table tbody tr").count() == (
+                    5 if heading == "compare-title" else 0)
+                assert not page.locator("#retry").is_visible()
+                no_overflow(page)
+                page.unroute("**/" + ARCHIVE, intercept_source)
+                page.close()
     finally:
         context.close()
 

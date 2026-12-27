@@ -554,11 +554,11 @@
       });
     }
   }
-  async function load() {
+  async function load(initialNavigation=true) {
     resetShareFallback();
     loaded=false;incompatible=false;series=[];selected=null;compared=null;setEnabled(false);$('cards').replaceChildren();$('empty').hidden=true;$('detail').hidden=true;$('comparison').hidden=true;$('retry').hidden=true;status('Loading and verifying the historical snapshot…');
     try {
-      const raw=await downloadZip();const data=await readZip(raw);series=verifyEvidence(data);loaded=true;restore(true);
+      const raw=await downloadZip();const data=await readZip(raw);series=verifyEvidence(data);loaded=true;restore(initialNavigation);
     }catch(e){status(`${e.message} No measured data is displayed.`,true);$('retry').textContent='Retry loading the retained snapshot';$('retry').hidden=false;setEnabled(false);}
   }
   for(const id of ['edition','subject','query','order'])$(id).addEventListener(id==='query'?'input':'change',()=>{
@@ -605,7 +605,8 @@
   $('clear').addEventListener('click',()=>{if(!loaded||incompatible)return;$('edition').value='all';$('subject').value='all';$('query').value='';$('order').value='magnitude';renderCards();share(false);});
   async function retrySnapshot() {
     const hadFocus=document.activeElement===$('retry');
-    await load();
+    // Retry owns focus restoration; do not schedule the initial deep-link jump.
+    await load(false);
     if(!hadFocus || (document.activeElement!==document.body && document.activeElement!==$('retry')))return;
     if(!$('retry').hidden){$('retry').focus();return;}
     if(loaded&&!incompatible) $(selected===null?'query':compared===null?'detail-title':'compare-title').focus();
