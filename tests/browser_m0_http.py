@@ -261,7 +261,27 @@ def visitor(browser, address, width, pictures):
         no_overflow(page)
         page.screenshot(path=str(pictures / f"{width}-detail.png"), full_page=True)
 
+        assert not page.locator("#compare-table").is_visible()
+        assert not page.locator("#compare-scroll-hint").is_visible()
+        page.locator("#copy").focus()
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.id") != "compare-table"
         page.locator("#compare-select").select_option("5")
+        assert page.locator("#compare-table").is_visible()
+        assert page.locator("#compare-scroll-hint").is_visible()
+        assert page.locator("#compare-table tbody tr").count() == 5
+        page.locator("#copy").focus()
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.id") == "compare-table"
+        assert page.locator("#compare-table").evaluate("el => el.matches(\u0027:focus-visible\u0027)")
+        page.locator("#compare-select").select_option("")
+        assert not page.locator("#compare-table").is_visible()
+        assert not page.locator("#compare-scroll-hint").is_visible()
+        assert page.locator("#compare-table tbody tr").count() == 0
+        assert page.locator("#compare-daily table").count() == 0
+        assert "c" not in dict(parse_qsl(urlsplit(page.url).query))
+        page.locator("#compare-select").select_option("5")
+        assert page.locator("#compare-table").is_visible()
         assert page.locator("#compare-table tbody tr").count() == 5
         shared = page.url
         q = dict(parse_qsl(urlsplit(shared).query))
@@ -283,6 +303,8 @@ def visitor(browser, address, width, pictures):
         page.locator("#comparison").wait_for(timeout=18000)
         assert page.locator("#detail-title").inner_text() == "Chess"
         assert page.locator("#compare-select").input_value() == "5"
+        assert page.locator("#compare-table").is_visible()
+        assert page.locator("#compare-scroll-hint").is_visible()
         assert page.locator("#compare-table tbody tr").count() == 5
         assert page.url == shared
 
