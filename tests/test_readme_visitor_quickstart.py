@@ -65,7 +65,17 @@ class VisitorQuickstartTests(unittest.TestCase):
         self.assertIn("20 October–23 November 2026 UTC", section)
         self.assertIn("dated snapshot", section)
         self.assertIn("not a live data feed", section)
-        self.assertLess(readme.index(OFFLINE), readme.index("**Rebuild without new Wikimedia requests:**"))
+        recovery_headings = (
+            "**Offline rebuild of the same candidate:**",
+            "**Historical browser evidence (expired download):**",
+            "**Historical full-ZIP rebuild (only if you already saved the original):**",
+            "**Rebuild from Git after the Actions archives expire:**",
+        )
+        for heading in recovery_headings:
+            self.assertEqual(readme.count(heading), 1)
+            self.assertLess(readme.index(OFFLINE), readme.index(heading))
+        self.assertLess(readme.index(recovery_headings[0]), readme.index(recovery_headings[1]))
+        self.assertLess(readme.index(recovery_headings[2]), readme.index(recovery_headings[3]))
 
     def test_dec14_immutable_reader_first_with_dated_public_evidence(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
