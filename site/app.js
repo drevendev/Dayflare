@@ -383,7 +383,9 @@
     const host=$('compare-table'), dailyHost=$('compare-daily');
     host.replaceChildren();dailyHost.replaceChildren();
     $('share-state').textContent=shareHint();
-    if(selected===null||compared===null)return;
+    const hasPair=selected!==null&&compared!==null;
+    host.hidden=!hasPair;$('compare-scroll-hint').hidden=!hasPair;
+    if(!hasPair)return;
     const a=series[selected],b=series[compared];
     const t=element('table');
     t.append(comparisonCaption(a,b,' — matched UTC weeks'));
