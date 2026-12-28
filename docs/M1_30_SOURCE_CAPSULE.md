@@ -117,6 +117,26 @@ and the atomic no-replace writer are reused; the previous weekly/daily exporters
 and their bytes are unchanged. No new acquisition, public release or independent
 provider authentication is implied.
 
+### Read the adjacent-week differences visually offline
+
+Build an HTML reader directly from the same verified source (not from an
+unverified CSV). Open the resulting file to search titles, filter by edition
+and weekly direction, expand seven daily bars and inspect exact date pairs
+and sums. The chart scale is title-specific; totals are exact.
+
+```sh
+python -m tools.m1_30_adjacent_view original-dec08.zip adjacent-days.html \
+  --original-zip \
+  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
+```
+
+As above, use a new destination; a pinned text capsule also works with
+`--capsule-sha256 CAPSULE_SHA256` instead of `--original-zip`.
+No external dependencies or network requests are needed. Without JavaScript,
+the native expandable histories and exact tables remain available. This
+historical offline reader is not a Pages deployment or independent browser
+acceptance, and does not infer median attribution or causes.
+
 ### Compare two overlapping dated 30-title source windows
 
 **Recommended for the fixed November/December comparison:** use the
