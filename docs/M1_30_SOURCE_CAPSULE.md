@@ -94,6 +94,29 @@ output; it does not build HTML, contact Wikimedia, overwrite an existing
 destination, or establish independent upstream authentication or publication.
 Omitting `--daily` preserves the existing weekly CSV schema and behavior.
 
+
+### Explain an adjacent-week change by its seven matched UTC dates
+
+Export 210 rows (seven per title history) from the same verified 30-title source.
+Each row gives the previous and latest matched weekday's exact request counts,
+their signed difference and the full adjacent-week step. The seven differences
+sum to the weekly step; **do not sum the repeated weekly-step column**. This is
+an arithmetic decomposition, not attribution of the median change, a causal
+explanation, a forecast or a lifecycle classification. The date pair is explicit
+because the windows need not start on Monday.
+
+```sh
+python -m tools.m1_30_adjacent_days original-dec08.zip adjacent-days.csv \
+  --original-zip \
+  --original-sha256 c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3
+```
+
+Use a new destination; the same independently pinned local capsule works with
+`--capsule-sha256 CAPSULE_SHA256` instead of `--original-zip`. Source verification
+and the atomic no-replace writer are reused; the previous weekly/daily exporters
+and their bytes are unchanged. No new acquisition, public release or independent
+provider authentication is implied.
+
 ### Compare two overlapping dated 30-title source windows
 
 **Recommended for the fixed November/December comparison:** use the
