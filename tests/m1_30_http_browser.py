@@ -649,6 +649,39 @@ def no_javascript(browser, url: str) -> None:
 
 
 
+def assert_adjacent_controls(page, width):
+    """Check individual controls, not just overall document overflow."""
+    rects = page.locator('#controls input, #controls select').evaluate_all(
+        """nodes => nodes.map(n => {
+            const r = n.getBoundingClientRect();
+            const p = n.closest('label').getBoundingClientRect();
+            return [r.left, r.top, r.right, r.bottom, p.left, p.right];
+        })""")
+    assert len(rects) == 3
+    for left, top, right, bottom, parent_left, parent_right in rects:
+        assert parent_left - 0.5 <= left < right <= parent_right + 0.5, (width, rects)
+        assert bottom - top >= 40, (width, rects)
+    # Reserve room for the visible focus outline, even when controls wrap.
+    for i, a in enumerate(rects):
+        for b in rects[i + 1:]:
+            assert max(b[0] - a[2], a[0] - b[2],
+                       b[1] - a[3], a[1] - b[3]) >= 8, (width, rects)
+
+
+def assert_adjacent_headings(card, width):
+    headings = card.locator('thead th')
+    assert headings.all_text_contents() == ['Date pair', 'Prior', 'Latest', 'Change']
+    fits = headings.evaluate_all("""nodes => nodes.map(n => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const rects = [...range.getClientRects()];
+        const box = n.getBoundingClientRect();
+        return rects.length === 1 && rects[0].left >= box.left - 0.5
+            && rects[0].right <= box.right + 0.5;
+    })""")
+    assert all(fits), (width, fits)
+
+
 def adjacent_acceptance(browser, url, rows):
     """Actual Chromium on the source-verified November capsule, not Dec8 or Pages."""
     groups = {}
@@ -697,6 +730,7 @@ def adjacent_acceptance(browser, url, rows):
                 assert [int(t.replace(',', '')) for t in
                         card.locator('tfoot td').all_text_contents()] == sums
             assert_no_horizontal_overflow(page, 'adjacent-overview', width)
+            assert_adjacent_controls(page, width)
             page.screenshot(path=str(pictures / f'{width}-overview.png'))
             page.keyboard.press('Tab')
             assert page.locator('.skip').evaluate('(el) => document.activeElement === el')
@@ -726,6 +760,7 @@ def adjacent_acceptance(browser, url, rows):
             check_visible([])
             assert search.evaluate('(el) => document.activeElement === el')
             search.scroll_into_view_if_needed()
+            assert_adjacent_controls(page, width)
             page.screenshot(path=str(pictures / f'{width}-empty.png'))
             search.fill('')
             check_visible(list(groups))
@@ -746,6 +781,7 @@ def adjacent_acceptance(browser, url, rows):
             assert first.locator('.chart').get_attribute('aria-hidden') == 'true'
             assert summary.evaluate('(el) => document.activeElement === el')
             assert_no_horizontal_overflow(page, 'adjacent-expanded', width)
+            assert_adjacent_headings(first, width)
             first.scroll_into_view_if_needed()
             page.screenshot(path=str(pictures / f'{width}-detail.png'))
             assert not errors, errors
@@ -765,6 +801,7 @@ def adjacent_acceptance(browser, url, rows):
         assert first.evaluate('(el) => el.open')
         assert first.locator('tbody tr:visible').count() == 7
         assert_no_horizontal_overflow(page, 'adjacent-nojs', 390)
+        assert_adjacent_headings(first, 390)
         first.scroll_into_view_if_needed()
         page.screenshot(path=str(pictures / '390-nojs.png'))
     finally:
