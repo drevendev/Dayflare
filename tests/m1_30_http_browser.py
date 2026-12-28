@@ -648,6 +648,148 @@ def no_javascript(browser, url: str) -> None:
         context.close()
 
 
+
+def adjacent_acceptance(browser, url, rows):
+    """Actual Chromium on the source-verified November capsule, not Dec8 or Pages."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(row['project_page_id'], []).append(row)
+    assert len(rows) == 210 and len(groups) == 30
+    expected = {}
+    for key, items in groups.items():
+        assert len(items) == 7
+        delta = sum(int(item['daily_step']) for item in items)
+        assert all(int(item['weekly_step']) == delta for item in items)
+        expected[key] = (key.split('.')[0],
+                         'gain' if delta > 0 else 'loss' if delta < 0 else 'flat')
+    pictures = OUT / 'adjacent'
+    pictures.mkdir(parents=True, exist_ok=True)
+    for width in WIDTHS:
+        context = browser.new_context(viewport={'width': width, 'height': 840},
+                                      reduced_motion='reduce')
+        errors, requests = [], []
+        try:
+            page = context.new_page()
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.on('request', lambda request: requests.append(request.url))
+            response = page.goto(url, wait_until='load', timeout=18000)
+            assert response and response.status == 200
+            assert 'Offline candidate' in page.locator('header').inner_text()
+            cards = page.locator('details[data-key]')
+            assert cards.count() == 30
+            assert cards.evaluate_all('(nodes) => nodes.map(n => n.dataset.key)') == list(groups)
+            # Inspect exact DOM values even in collapsed native disclosures.
+            for card in cards.all():
+                key = card.get_attribute('data-key')
+                edition, direction = expected[key]
+                assert card.get_attribute('data-edition') == edition
+                assert card.get_attribute('data-direction') == direction
+                actual = card.locator('tbody tr').evaluate_all(
+                    '(rs) => rs.map(r => [...r.cells].map(c => c.textContent))')
+                items = groups[key]
+                assert actual == [
+                    [item['previous_date_utc'][5:] + ' → ' + item['latest_date_utc'][5:],
+                     f"{int(item['previous_requests']):,}", f"{int(item['latest_requests']):,}",
+                     f"{int(item['daily_step']):+,}" if int(item['daily_step']) else '0']
+                    for item in items], (width, key, actual)
+                sums = [sum(int(item[k]) for item in items)
+                        for k in ('previous_requests', 'latest_requests', 'daily_step')]
+                assert [int(t.replace(',', '')) for t in
+                        card.locator('tfoot td').all_text_contents()] == sums
+            assert_no_horizontal_overflow(page, 'adjacent-overview', width)
+            page.screenshot(path=str(pictures / f'{width}-overview.png'))
+            page.keyboard.press('Tab')
+            assert page.locator('.skip').evaluate('(el) => document.activeElement === el')
+            page.keyboard.press('Enter')
+            assert urlsplit(page.url).fragment == 'histories'
+            assert page.locator('#histories').evaluate('(el) => document.activeElement === el')
+            search = page.locator('#q')
+            edition_select = page.locator('#edition')
+            direction_select = page.locator('#direction')
+            def check_visible(keys):
+                actual = page.locator('details[data-key]:visible').evaluate_all(
+                    '(nodes) => nodes.map(n => n.dataset.key)')
+                assert actual == keys, (width, actual, keys)
+                assert page.locator('#status').inner_text() == f'{len(keys)} of 30 article histories'
+                assert page.locator('#empty').is_visible() == (not keys)
+                assert_no_horizontal_overflow(page, 'adjacent-filter', width)
+            check_visible(list(groups))
+            for edition in ('en', 'ru'):
+                edition_select.select_option(edition)
+                for direction in ('gain', 'loss', 'flat'):
+                    direction_select.select_option(direction)
+                    check_visible([key for key, pair in expected.items()
+                                   if pair == (edition, direction)])
+            edition_select.select_option('')
+            direction_select.select_option('')
+            search.fill('dayflare-no-match-987654321')
+            check_visible([])
+            assert search.evaluate('(el) => document.activeElement === el')
+            search.scroll_into_view_if_needed()
+            page.screenshot(path=str(pictures / f'{width}-empty.png'))
+            search.fill('')
+            check_visible(list(groups))
+            # Search an actual recorded title without title-based identity joins.
+            key = next(iter(groups))
+            title = groups[key][0]['title']
+            search.fill(title)
+            assert key in page.locator('details[data-key]:visible').evaluate_all(
+                '(nodes) => nodes.map(n => n.dataset.key)')
+            search.fill('')
+            first = cards.first
+            summary = first.locator('summary')
+            summary.focus()
+            summary.press('Enter')
+            assert first.evaluate('(el) => el.open')
+            assert first.locator('.chart .line').count() == 7
+            assert first.locator('table').is_visible()
+            assert first.locator('.chart').get_attribute('aria-hidden') == 'true'
+            assert summary.evaluate('(el) => document.activeElement === el')
+            assert_no_horizontal_overflow(page, 'adjacent-expanded', width)
+            first.scroll_into_view_if_needed()
+            page.screenshot(path=str(pictures / f'{width}-detail.png'))
+            assert not errors, errors
+            assert requests and all(urlsplit(u).hostname == '127.0.0.1' for u in requests)
+        finally:
+            context.close()
+    context = browser.new_context(viewport={'width': 390, 'height': 840},
+                                  java_script_enabled=False)
+    try:
+        page = context.new_page()
+        response = page.goto(url, wait_until='load', timeout=18000)
+        assert response and response.status == 200
+        assert page.locator('#controls').is_hidden()
+        assert page.locator('details[data-key]:visible').count() == 30
+        first = page.locator('details[data-key]').first
+        first.locator('summary').press('Enter')
+        assert first.evaluate('(el) => el.open')
+        assert first.locator('tbody tr:visible').count() == 7
+        assert_no_horizontal_overflow(page, 'adjacent-nojs', 390)
+        first.scroll_into_view_if_needed()
+        page.screenshot(path=str(pictures / '390-nojs.png'))
+    finally:
+        context.close()
+    expected_images = {f'{w}-{state}.png' for w in WIDTHS
+                       for state in ('overview', 'empty', 'detail')} | {'390-nojs.png'}
+    assert {p.name for p in pictures.glob('*.png')} == expected_images
+    print(json.dumps({'status': 'ADJACENT_LOCAL_HTTP_PASS_UNPUBLISHED',
+                      'cohort': 'retained November capsule', 'pairs': len(rows),
+                      'histories': len(groups), 'screenshots': len(expected_images),
+                      'widths': WIDTHS}, sort_keys=True))
+
+
+def build_adjacent_fixture(destination):
+    from tools.m1_30_adjacent_view import export as export_view
+    from tools.m1_30_adjacent_days import export as export_csv
+    capsule = ROOT / 'evidence/m1-30-20261124-source.xz.b64'
+    capsule_pin = '10d7fa4ed4b7c2bdab98d3c7d4c64a70d12b27aa15df5d4fd67f16194b93c543'
+    original_pin = '1721869d687dd5f1b08b9ba9dcd963f8477299151f7f1c5f24090222c14fc305'
+    export_view(capsule, destination / 'adjacent.html', original_pin, capsule_pin=capsule_pin)
+    csv_bytes = export_csv(capsule, destination.parent / 'adjacent.csv',
+                           original_pin, capsule_pin=capsule_pin)
+    return list(csv.DictReader(StringIO(csv_bytes.decode('utf-8'))))
+
+
 def main() -> None:
     _, candidate = read_candidate()
     html = render(candidate)
@@ -657,6 +799,7 @@ def main() -> None:
         site = Path(tmp) / 'Dayflare'
         site.mkdir()
         (site / 'reader.html').write_bytes(html)
+        adjacent_rows = build_adjacent_fixture(site)
         with server(Path(tmp)) as root:
             with sync_playwright() as playwright:
                 browser = launch_chromium(playwright)
@@ -665,6 +808,7 @@ def main() -> None:
                         visitor(browser, root + 'reader.html', width,
                                 candidate['dataset_id'], candidate['method_version'])
                     no_javascript(browser, root + 'reader.html')
+                    adjacent_acceptance(browser, root + 'adjacent.html', adjacent_rows)
                 finally:
                     browser.close()
     images = sorted(OUT.glob('*.png'))
