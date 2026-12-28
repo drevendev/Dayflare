@@ -14,6 +14,9 @@ on:
       - tools/m1_30_floor_reader.py
       - tools/m1_30_joint_weekday.py
       - tests/m1/browser_30_floor_reader.py
+      - tools/m1_30_adjacent_days.py
+      - tools/m1_30_adjacent_view.py
+      - tests/m1_30_http_browser.py
   workflow_dispatch:
     inputs:
       artifact_id:
@@ -308,5 +311,31 @@ jobs:
           path: |
             artifacts/weekday-reader/index.html
             artifacts/weekday-browser/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Replay exact Dec8 adjacent-day CSV and reader through canonical CLI
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/adjacent-dec08 artifacts/adjacent-dec08-repeat
+          pin=$(cat artifacts/original.sha256)
+          for dir in artifacts/adjacent-dec08 artifacts/adjacent-dec08-repeat; do
+            python -m tools.m1_30_adjacent_days artifacts/original.zip "$dir/adjacent.csv" --original-zip --original-sha256 "$pin"
+            python -m tools.m1_30_adjacent_view artifacts/original.zip "$dir/index.html" --original-zip --original-sha256 "$pin"
+          done
+          cmp artifacts/adjacent-dec08/adjacent.csv artifacts/adjacent-dec08-repeat/adjacent.csv
+          cmp artifacts/adjacent-dec08/index.html artifacts/adjacent-dec08-repeat/index.html
+          printf '%s  %s\n' fcaf0ca5812f49e27666992d688432dcabc7023e728bed999d56f8aa40abc937 artifacts/adjacent-dec08/adjacent.csv | sha256sum --check
+          printf '%s  %s\n' 8bc60e5bb03d3ab2a18bf48948296a3e8c24d705392bac0683cfde35b4e38c8e artifacts/adjacent-dec08/index.html | sha256sum --check
+          python tests/m1_30_http_browser.py --dec08-adjacent artifacts/adjacent-dec08/index.html artifacts/adjacent-dec08/adjacent.csv artifacts/adjacent-dec08-browser
+          printf '%s  artifacts/original.zip\n' "$pin" | sha256sum --check
+      - name: Retain Dec8 adjacent-day reader and native browser evidence (not published)
+        if: ${{ success() && (github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-adjacent-dec08-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/adjacent-dec08/
+            artifacts/adjacent-dec08-browser/
           if-no-files-found: error
           retention-days: 14
