@@ -70,15 +70,38 @@ with sync_playwright() as playwright:
         assert page.locator('#share-url').input_value() == ''
         assert 'Clipboard unavailable' not in page.locator('#share-state').inner_text(), (width, 'orphaned fallback advice')
 
-        # Case 5: pending rejection after a version mismatch must not restore UI.
-        page.locator('#copy').click()
+        # Case 5: current detail rejection reveals the exact manual-copy link
+        # without pulling focus back from a control the visitor chose meanwhile.
+        page.locator('#copy').focus()
+        page.keyboard.press('Enter')
         page.wait_for_function('copyRequests.length===5')
+        page.locator('#source-feedback').focus()
+        assert page.evaluate('document.activeElement.id') == 'source-feedback'
+        page.evaluate("copyRequests[4].reject(new Error('current delayed detail rejection'))")
+        page.wait_for_function("!document.querySelector('#share-fallback').hidden")
+        assert page.locator('#share-url').input_value() == page.evaluate('copyRequests[4].url')
+        assert page.evaluate('document.activeElement.id') == 'source-feedback', width
+
+        # Case 6: the filtered overview follows the same focus-ownership rule.
+        page.locator('#copy-discover').focus()
+        page.keyboard.press('Enter')
+        page.wait_for_function('copyRequests.length===6')
+        page.locator('#query').focus()
+        assert page.evaluate('document.activeElement.id') == 'query'
+        page.evaluate("copyRequests[5].reject(new Error('current delayed overview rejection'))")
+        page.wait_for_function("!document.querySelector('#discover-share-fallback').hidden")
+        assert page.locator('#discover-share-url').input_value() == page.evaluate('copyRequests[5].url')
+        assert page.evaluate('document.activeElement.id') == 'query', width
+
+        # Case 7: pending rejection after a version mismatch must not restore UI.
+        page.locator('#copy').click()
+        page.wait_for_function('copyRequests.length===7')
         page.evaluate("""() => {
           const url = new URL(location.href);
           url.searchParams.set('m', 'wrong-method');
           history.pushState({}, '', url.toString());
           dispatchEvent(new PopStateEvent('popstate'));
-          copyRequests[4].reject(new Error('late clipboard rejection'));
+          copyRequests[6].reject(new Error('late clipboard rejection'));
         }""")
         page.wait_for_timeout(70)
         assert page.locator('#copy').is_disabled()
@@ -88,6 +111,6 @@ with sync_playwright() as playwright:
         assert page.locator('#status.error').is_visible()
         assert not errors, (width, errors)
         assert not page.evaluate('document.documentElement.scrollWidth > innerWidth'), width
-        print(f'PASS {width}px: stale clipboard success/failure, overlapping copy, filters and incompatible links')
+        print(f'PASS {width}px: stale clipboard success/failure, overlapping copy, preserved focus, filters and incompatible links')
         page.close()
     browser.close()
