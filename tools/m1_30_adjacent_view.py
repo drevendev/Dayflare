@@ -15,7 +15,7 @@ def signed(n):
     return f'{n:+,}' if n else '0'
 
 
-def render_html(candidate, receipt):
+def render_html(candidate, receipt, *, historical_edition=False):
     """Use the same validated dates, identity and counts as the accepted CSV."""
     render_csv(candidate, receipt)  # Reject invalid input with the canonical exporter.
     cards = []
@@ -38,16 +38,27 @@ def render_html(candidate, receipt):
         cards.append(f'''<details id="{escape(key.replace(':','-'), quote=True)}" data-key="{escape(key, quote=True)}" data-search="{search}" data-edition="{escape(edition, quote=True)}" data-direction="{direction}"><summary>{escape(title)} · {signed(delta)}<span class="meta">{escape(edition.upper())} · {escape(subject)} · {old:,} → {new:,} requests</span></summary><div class="chart" aria-hidden="true">{''.join(chart)}</div><p>Title-specific scale: ±{scale:,} requests. Seven matched days sum to {signed(delta)}.</p><table><caption>Matched UTC dates (MM-DD)</caption><thead><tr><th scope="col">Date pair</th><th scope="col">Prior</th><th scope="col">Latest</th><th scope="col">Change</th></tr></thead><tbody>{''.join(table)}</tbody><tfoot><tr><th scope="row">Total</th><td>{old:,}</td><td>{new:,}</td><td>{signed(delta)}</td></tr></tfoot></table><p>Source identity: {escape(key)} · response SHA-256: <code>{escape(source['body_sha256'])}</code></p></details>''')
     days = candidate['series'][0]['daily']
     dates = f"{days[21]['date']}–{days[27]['date']} vs {days[28]['date']}–{days[34]['date']} UTC"
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dayflare · Daily contributions</title><style>{CSS}</style><body><a class="skip" href="#histories">Skip to article histories</a><main><header><p>Dayflare / Offline candidate · not published</p><h1>What changed during the week?</h1><p>{escape(dates)}. Open an article to see how its seven matched days contribute to the weekly difference.</p><p>30 selected EN/RU title histories · 210 exact day pairs · retrieved {escape(receipt['retrieved_at'])}. Title-scoped requests, not unique people, a representative ranking, median attribution or causes.</p></header><section id="controls" class="controls" hidden aria-label="Filter article histories"><label>Search<input id="q" type="search"></label><label>Edition<select id="edition"><option value="">All editions</option><option value="en">English</option><option value="ru">Russian</option></select></label><label>Weekly change<select id="direction"><option value="">All changes</option><option value="gain">Increase</option><option value="loss">Decrease</option><option value="flat">Unchanged</option></select></label></section><h2 id="histories" tabindex="-1">Article histories</h2><p id="status" role="status">30 article histories</p><p id="empty" hidden>No matching histories. Change or clear the filters.</p>{''.join(cards)}<footer><h2>Evidence and limitations</h2><p>Wikimedia Analytics API: daily, all-access/user. Upstream transport is runtime-reported, not independently authenticated. Dataset: {escape(candidate['dataset_id'])}; method: {escape(candidate['method_version'])}; candidate SHA-256: <code>{escape(receipt['candidate_sha256'])}</code>.</p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></footer></main><script>{JS}</script></body></html>'''.encode('utf-8')
+    html = f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dayflare · Daily contributions</title><style>{CSS}</style><body><a class="skip" href="#histories">Skip to article histories</a><main><header><p>Dayflare / Offline candidate · not published</p><h1>What changed during the week?</h1><p>{escape(dates)}. Open an article to see how its seven matched days contribute to the weekly difference.</p><p>30 selected EN/RU title histories · 210 exact day pairs · retrieved {escape(receipt['retrieved_at'])}. Title-scoped requests, not unique people, a representative ranking, median attribution or causes.</p></header><section id="controls" class="controls" hidden aria-label="Filter article histories"><label>Search<input id="q" type="search"></label><label>Edition<select id="edition"><option value="">All editions</option><option value="en">English</option><option value="ru">Russian</option></select></label><label>Weekly change<select id="direction"><option value="">All changes</option><option value="gain">Increase</option><option value="loss">Decrease</option><option value="flat">Unchanged</option></select></label></section><h2 id="histories" tabindex="-1">Article histories</h2><p id="status" role="status">30 article histories</p><p id="empty" hidden>No matching histories. Change or clear the filters.</p>{''.join(cards)}<footer><h2>Evidence and limitations</h2><p>Wikimedia Analytics API: daily, all-access/user. Upstream transport is runtime-reported, not independently authenticated. Dataset: {escape(candidate['dataset_id'])}; method: {escape(candidate['method_version'])}; candidate SHA-256: <code>{escape(receipt['candidate_sha256'])}</code>.</p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></footer></main><script>{JS}</script></body></html>'''.encode('utf-8')
+    if not historical_edition:
+        return html
+    # Keep historical offline outputs byte-for-byte; only the dated web variant
+    # gets the native sibling CSV link and non-live publication copy.
+    old = b'Dayflare / Offline candidate \xc2\xb7 not published'
+    new = b'Dayflare / Historical snapshot \xc2\xb7 not a live feed'
+    link = (f'<p><a id="adjacent-csv" href="adjacent-days-30-{escape(days[34]["date"], quote=True)}.csv" '
+            'download>Download the 210 matched day pairs (CSV)</a></p>').encode('utf-8')
+    if html.count(old) != 1 or html.count(b'</header>') != 1:
+        raise ValueError('unexpected adjacent reader publication copy')
+    return html.replace(old, new).replace(b'</header>', link + b'</header>')
 
 
-def export(source, destination, original_pin, *, capsule_pin=None):
+def export(source, destination, original_pin, *, capsule_pin=None, historical_edition=False):
     from .m1_30_source_capsule import extract_source_members, unpack, _write_new_capsule
     from .m1_30_signal_csv import _load_verified_members
 
     members = (extract_source_members(source, original_pin) if capsule_pin is None
                else unpack(source, capsule_pin, original_pin))
-    result = render_html(*_load_verified_members(members))
+    result = render_html(*_load_verified_members(members), historical_edition=historical_edition)
     _write_new_capsule(destination, result)
     return result
 
@@ -60,8 +71,10 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--original-zip', action='store_true')
     mode.add_argument('--capsule-sha256')
+    parser.add_argument('--historical-edition', action='store_true', help='dated web candidate, not deployment')
     args = parser.parse_args(argv)
-    export(args.source, args.destination, args.original_sha256, capsule_pin=args.capsule_sha256)
+    export(args.source, args.destination, args.original_sha256, capsule_pin=args.capsule_sha256,
+           historical_edition=args.historical_edition)
 
 
 if __name__ == '__main__':
