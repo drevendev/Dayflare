@@ -254,3 +254,71 @@ class AtomicCsvTests(unittest.TestCase):
                     _write_new_csv(target, b'our bytes')
             self.assertEqual(target.read_bytes(), b'other writer')
             self.assertEqual(list(root.iterdir()), [target])
+
+
+class AdjacentDayTests(unittest.TestCase):
+    def test_retained_source_and_exact_seven_day_steps(self):
+        from tools.m1_30_adjacent_days import export as adjacent_export, main as adjacent_main, HEADER
+        members = unpack(CAPSULE, CAPSULE_PIN, ORIGINAL_PIN)
+        candidate = json.loads(members['candidate.json'])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / 'adjacent.csv'
+            payload = adjacent_export(CAPSULE, first, ORIGINAL_PIN, capsule_pin=CAPSULE_PIN)
+            self.assertEqual(payload, first.read_bytes())
+            self.assertEqual(payload, adjacent_export(CAPSULE, root / 'again.csv',
+                                                     ORIGINAL_PIN, capsule_pin=CAPSULE_PIN))
+            records = csv.DictReader(StringIO(payload.decode('utf-8')))
+            self.assertEqual(tuple(records.fieldnames), HEADER)
+            rows = list(records)
+            self.assertEqual(len(rows), 210)
+            for i, series in enumerate(candidate['series']):
+                group = rows[i * 7:i * 7 + 7]
+                previous, latest = series['daily'][21:28], series['daily'][28:35]
+                self.assertEqual([x['previous_date_utc'] for x in group], [x['date'] for x in previous])
+                self.assertEqual([x['latest_date_utc'] for x in group], [x['date'] for x in latest])
+                self.assertEqual([int(x['previous_requests']) for x in group], [x['views'] for x in previous])
+                self.assertEqual([int(x['latest_requests']) for x in group], [x['views'] for x in latest])
+                steps = [b['views'] - a['views'] for a, b in zip(previous, latest, strict=True)]
+                self.assertEqual([int(x['daily_step']) for x in group], steps)
+                self.assertEqual({int(x['weekly_step']) for x in group}, {sum(steps)})
+                self.assertEqual({x['project_page_id'] for x in group},
+                                 {f"{series['project']}:{series['page_id']}"})
+            # Reconstructed test transport of retained members, not original ZIP.
+            original = root / 'test.zip'
+            with ZipFile(original, 'w', ZIP_DEFLATED) as z:
+                for name, value in sorted(members.items()):
+                    z.writestr('m1-30-source/' + name, value)
+            direct = root / 'direct.csv'
+            adjacent_main([str(original), str(direct), '--original-zip',
+                           '--original-sha256', digest(original.read_bytes())])
+            self.assertEqual(payload, direct.read_bytes())
+            with self.assertRaises(FileExistsError):
+                adjacent_export(CAPSULE, first, ORIGINAL_PIN, capsule_pin=CAPSULE_PIN)
+            self.assertEqual(payload, first.read_bytes())
+            rejected = root / 'rejected.csv'
+            with self.assertRaises(ValueError):
+                adjacent_export(CAPSULE, rejected, ORIGINAL_PIN, capsule_pin='0' * 64)
+            self.assertFalse(rejected.exists())
+
+    def test_rejects_incomplete_or_invalid_observations(self):
+        from copy import deepcopy
+        from tools.m1_30_adjacent_days import render
+        members = unpack(CAPSULE, CAPSULE_PIN, ORIGINAL_PIN)
+        candidate = json.loads(members['candidate.json'])
+        receipt = json.loads(members['source-receipt.json'])
+        for value in (True, -1, None):
+            bad = deepcopy(candidate)
+            bad['series'][0]['daily'][21]['views'] = value
+            with self.assertRaises(ValueError):
+                render(bad, receipt)
+        bad = deepcopy(candidate)
+        bad['series'][0]['daily'].pop()
+        with self.assertRaises(ValueError):
+            render(bad, receipt)
+        bad = deepcopy(candidate)
+        bad['series'][1] = bad['series'][0]
+        with self.assertRaises(ValueError):
+            render(bad, receipt)
+        with self.assertRaises(ValueError):
+            render(candidate, {**receipt, 'provenance_status': 'synthetic_injected_not_upstream_evidence'})
