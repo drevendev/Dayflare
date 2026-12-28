@@ -322,3 +322,82 @@ class AdjacentDayTests(unittest.TestCase):
             render(bad, receipt)
         with self.assertRaises(ValueError):
             render(candidate, {**receipt, 'provenance_status': 'synthetic_injected_not_upstream_evidence'})
+
+
+class AdjacentReaderTests(unittest.TestCase):
+    def test_exact_capsule_reader_and_no_overwrite(self):
+        from html.parser import HTMLParser
+        from tools.m1_30_adjacent_view import export as export_view
+        from tools.m1_30_adjacent_days import render as render_csv
+
+        class Reader(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.keys, self.pairs, self.totals = [], [], []
+                self.section = None
+                self.in_td = False
+                self.cells = []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == 'details':
+                    self.keys.append(attrs['data-key'])
+                if tag in ('tbody', 'tfoot'):
+                    self.section = tag
+                if tag == 'td' and self.section:
+                    self.in_td = True
+                    self.cells.append('')
+            def handle_data(self, data):
+                if self.in_td:
+                    self.cells[-1] += data
+            def handle_endtag(self, tag):
+                if tag == 'td':
+                    self.in_td = False
+                if tag == 'tr' and self.section:
+                    values = tuple(int(v.replace(',', '')) for v in self.cells)
+                    (self.pairs if self.section == 'tbody' else self.totals).append(values)
+                    self.cells = []
+                if tag in ('tbody', 'tfoot'):
+                    self.section = None
+
+        members = unpack(CAPSULE, CAPSULE_PIN, ORIGINAL_PIN)
+        candidate = json.loads(members['candidate.json'])
+        receipt = json.loads(members['source-receipt.json'])
+        rows = list(csv.DictReader(StringIO(render_csv(candidate, receipt).decode())))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / 'reader.html'
+            result = export_view(CAPSULE, target, ORIGINAL_PIN, capsule_pin=CAPSULE_PIN)
+            self.assertEqual(result, target.read_bytes())
+            self.assertEqual(result, export_view(CAPSULE, root / 'again.html',
+                                                 ORIGINAL_PIN, capsule_pin=CAPSULE_PIN))
+            reader = Reader()
+            reader.feed(result.decode())
+            self.assertEqual(reader.keys, list(dict.fromkeys(r['project_page_id'] for r in rows)))
+            self.assertEqual(len(reader.keys), 30)
+            self.assertEqual(reader.pairs, [tuple(int(r[k]) for k in
+                             ('previous_requests', 'latest_requests', 'daily_step')) for r in rows])
+            self.assertEqual(reader.totals, [tuple(sum(p[j] for p in reader.pairs[i:i+7])
+                             for j in range(3)) for i in range(0, 210, 7)])
+            self.assertIn(b'Offline candidate', result)
+            self.assertIn(b'id="controls" class="controls" hidden', result)
+            self.assertIn(b'id="histories" tabindex="-1"', result)
+            self.assertIn(b'role="status"', result)
+            with self.assertRaises(FileExistsError):
+                export_view(CAPSULE, target, ORIGINAL_PIN, capsule_pin=CAPSULE_PIN)
+            self.assertEqual(target.read_bytes(), result)
+            with self.assertRaises(ValueError):
+                export_view(CAPSULE, root / 'invalid.html', ORIGINAL_PIN, capsule_pin='0'*64)
+            self.assertFalse((root / 'invalid.html').exists())
+
+    def test_invalid_and_escaped_input(self):
+        from tools.m1_30_adjacent_view import render_html
+        members = unpack(CAPSULE, CAPSULE_PIN, ORIGINAL_PIN)
+        candidate = json.loads(members['candidate.json'])
+        receipt = json.loads(members['source-receipt.json'])
+        candidate['series'][0]['title'] = '<b>test & escape</b>'
+        result = render_html(candidate, receipt)
+        self.assertIn(b'&lt;b&gt;test &amp; escape&lt;/b&gt;', result)
+        self.assertNotIn(b'<b>test & escape</b>', result)
+        candidate['series'][0]['daily'][21]['views'] = True
+        with self.assertRaises(ValueError):
+            render_html(candidate, receipt)
