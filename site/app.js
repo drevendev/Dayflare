@@ -572,7 +572,8 @@
   $('compare-select').addEventListener('change',e=>{if(!loaded||incompatible)return;compared=e.target.value===''?null:Number(e.target.value);renderCompare();share(true);});
   // Use the same clipboard race guard for discovery and detail links. A
   // subsequent filter, navigation or copy request invalidates prior feedback.
-  async function copyExactLink(url, stateId, fallbackId, fieldId, current) {
+  async function copyExactLink(url, stateId, fallbackId, fieldId, current, triggerId) {
+    const trigger=$(triggerId), focusAtRequest=document.activeElement;
     resetShareFallback();
     const requestEpoch=shareEpoch;
     const stillCurrent=()=>requestEpoch===shareEpoch&&loaded&&!incompatible&&current();
@@ -588,19 +589,23 @@
       input.value=url;
       $(fallbackId).hidden=false;
       $(stateId).textContent='Clipboard unavailable. Select and copy the exact link below.';
-      input.focus();
-      input.select();
+      // A late rejection must not steal focus from another control.
+      if((focusAtRequest===trigger || focusAtRequest===document.body) &&
+          document.activeElement===focusAtRequest) {
+        input.focus();
+        input.select();
+      }
     }
   }
   $('copy').addEventListener('click',()=>{
     if(!loaded||incompatible||selected===null)return;
     const url=viewUrl();
-    void copyExactLink(url,'share-state','share-fallback','share-url',()=>selected!==null&&viewUrl()===url);
+    void copyExactLink(url,'share-state','share-fallback','share-url',()=>selected!==null&&viewUrl()===url,'copy');
   });
   $('copy-discover').addEventListener('click',()=>{
     if(!loaded||incompatible)return;
     const url=viewUrl(true);
-    void copyExactLink(url,'discover-share-state','discover-share-fallback','discover-share-url',()=>viewUrl(true)===url);
+    void copyExactLink(url,'discover-share-state','discover-share-fallback','discover-share-url',()=>viewUrl(true)===url,'copy-discover');
   });
   $('clear').addEventListener('click',()=>{if(!loaded||incompatible)return;$('edition').value='all';$('subject').value='all';$('query').value='';$('order').value='magnitude';renderCards();share(false);});
   async function retrySnapshot() {
