@@ -685,7 +685,8 @@ def assert_adjacent_headings(card, width):
 
 
 def adjacent_acceptance(browser, url, rows, *, cohort='retained November capsule',
-                        expected_html_sha256=None):
+                        expected_html_sha256=None, historical_edition=False,
+                        expected_csv_sha256=None):
     """Actual local HTTP Chromium on the supplied verified cohort, not Pages."""
     groups = {}
     for row in rows:
@@ -712,7 +713,12 @@ def adjacent_acceptance(browser, url, rows, *, cohort='retained November capsule
             assert response and response.status == 200
             if expected_html_sha256 is not None:
                 assert sha256(response.body()).hexdigest() == expected_html_sha256
-            assert 'Offline candidate' in page.locator('header').inner_text()
+            header = page.locator('header').inner_text()
+            assert ('Historical snapshot' if historical_edition else 'Offline candidate') in header
+            if historical_edition:
+                assert 'not a live feed' in header and 'Offline candidate' not in header
+            else:
+                assert page.locator('#adjacent-csv').count() == 0
             cards = page.locator('details[data-key]')
             assert cards.count() == 30
             assert cards.evaluate_all('(nodes) => nodes.map(n => n.dataset.key)') == list(groups)
@@ -742,6 +748,8 @@ def adjacent_acceptance(browser, url, rows, *, cohort='retained November capsule
             page.keyboard.press('Enter')
             assert urlsplit(page.url).fragment == 'histories'
             assert page.locator('#histories').evaluate('(el) => document.activeElement === el')
+            if historical_edition:
+                assert_adjacent_download(page, expected_csv_sha256)
             search = page.locator('#q')
             edition_select = page.locator('#edition')
             direction_select = page.locator('#direction')
@@ -811,6 +819,8 @@ def adjacent_acceptance(browser, url, rows, *, cohort='retained November capsule
         assert_adjacent_headings(first, 390)
         first.scroll_into_view_if_needed()
         page.screenshot(path=str(pictures / '390-nojs.png'))
+        if historical_edition:
+            assert_adjacent_download(page, expected_csv_sha256)
     finally:
         context.close()
     expected_images = {f'{w}-{state}.png' for w in WIDTHS
@@ -820,6 +830,21 @@ def adjacent_acceptance(browser, url, rows, *, cohort='retained November capsule
                       'cohort': cohort, 'html_sha256': expected_html_sha256, 'pairs': len(rows),
                       'histories': len(groups), 'screenshots': len(expected_images),
                       'widths': WIDTHS}, sort_keys=True))
+
+
+def assert_adjacent_download(page, expected_csv_sha256):
+    link = page.locator('#adjacent-csv')
+    assert expected_csv_sha256 and link.is_visible()
+    filename = 'adjacent-days-30-2026-12-08.csv'
+    assert link.get_attribute('href') == filename
+    assert link.get_attribute('download') is not None
+    link.focus()
+    assert link.evaluate('(el) => document.activeElement === el')
+    with page.expect_download() as pending:
+        page.keyboard.press('Enter')
+    download = pending.value
+    assert download.suggested_filename == filename
+    assert sha256(download.path().read_bytes()).hexdigest() == expected_csv_sha256
 
 
 def build_adjacent_fixture(destination):
@@ -834,12 +859,14 @@ def build_adjacent_fixture(destination):
     return list(csv.DictReader(StringIO(csv_bytes.decode('utf-8'))))
 
 
-def dec08_adjacent_main(html_path, csv_path, output):
+def dec08_adjacent_main(html_path, csv_path, output, *, historical_edition=False):
     """Check the separately pinned Dec8 CLI outputs, never a substitute fixture."""
     global OUT
     html = html_path.read_bytes()
     csv_bytes = csv_path.read_bytes()
     html_pin = '8bc60e5bb03d3ab2a18bf48948296a3e8c24d705392bac0683cfde35b4e38c8e'
+    if historical_edition:
+        html_pin = '4dc09094d9151a0ec2b03b4ce9725d1aec0eeef1c73414a7d1aa99945e5be187'
     csv_pin = 'fcaf0ca5812f49e27666992d688432dcabc7023e728bed999d56f8aa40abc937'
     assert sha256(html).hexdigest() == html_pin
     assert sha256(csv_bytes).hexdigest() == csv_pin
@@ -854,18 +881,23 @@ def dec08_adjacent_main(html_path, csv_path, output):
         site = Path(tmp) / 'Dayflare'
         site.mkdir()
         (site / 'adjacent.html').write_bytes(html)
+        if historical_edition:
+            (site / 'adjacent-days-30-2026-12-08.csv').write_bytes(csv_bytes)
         with server(Path(tmp)) as root:
             with sync_playwright() as playwright:
                 browser = launch_chromium(playwright)
                 try:
                     adjacent_acceptance(browser, root + 'adjacent.html', rows,
                                         cohort='Dec8 original archive',
-                                        expected_html_sha256=html_pin)
+                                        expected_html_sha256=html_pin,
+                                        historical_edition=historical_edition,
+                                        expected_csv_sha256=csv_pin)
                 finally:
                     browser.close()
     pictures = sorted((output / 'adjacent').glob('*.png'))
     assert len(pictures) == 10
-    receipt = {'status': 'DEC08_ADJACENT_LOCAL_HTTP_PASS_UNPUBLISHED',
+    receipt = {'status': 'DEC08_ADJACENT_HOSTED_CANDIDATE_LOCAL_HTTP_PASS_UNPUBLISHED'
+                         if historical_edition else 'DEC08_ADJACENT_LOCAL_HTTP_PASS_UNPUBLISHED',
                'html_sha256': html_pin, 'csv_sha256': csv_pin,
                'histories': 30, 'pairs': len(rows), 'widths': WIDTHS,
                'screenshots': {p.name: sha256(p.read_bytes()).hexdigest()
@@ -911,8 +943,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dec08-adjacent', nargs=3, type=Path,
                         metavar=('HTML', 'CSV', 'OUTPUT'))
+    parser.add_argument('--historical-edition', action='store_true')
     args = parser.parse_args()
     if args.dec08_adjacent is None:
+        if args.historical_edition:
+            parser.error('--historical-edition requires --dec08-adjacent')
         main()
     else:
-        dec08_adjacent_main(*args.dec08_adjacent)
+        dec08_adjacent_main(*args.dec08_adjacent, historical_edition=args.historical_edition)

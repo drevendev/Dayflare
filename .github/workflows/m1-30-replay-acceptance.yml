@@ -339,3 +339,27 @@ jobs:
             artifacts/adjacent-dec08-browser/
           if-no-files-found: error
           retention-days: 14
+      - name: Replay dated hosted adjacent-day candidate and keyboard CSV download
+        if: ${{ github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/adjacent-hosted
+          pin=$(cat artifacts/original.sha256)
+          python -m tools.m1_30_adjacent_view artifacts/original.zip artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.html --original-zip --original-sha256 "$pin" --historical-edition
+          python -m tools.m1_30_adjacent_view artifacts/original.zip artifacts/adjacent-hosted-repeat.html --original-zip --original-sha256 "$pin" --historical-edition
+          cmp artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.html artifacts/adjacent-hosted-repeat.html
+          cp artifacts/adjacent-dec08/adjacent.csv artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.csv
+          printf '%s  %s\n' 4dc09094d9151a0ec2b03b4ce9725d1aec0eeef1c73414a7d1aa99945e5be187 artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.html | sha256sum --check
+          printf '%s  %s\n' fcaf0ca5812f49e27666992d688432dcabc7023e728bed999d56f8aa40abc937 artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.csv | sha256sum --check
+          python tests/m1_30_http_browser.py --dec08-adjacent artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.html artifacts/adjacent-hosted/adjacent-days-30-2026-12-08.csv artifacts/adjacent-hosted-browser --historical-edition
+          printf '%s  artifacts/original.zip\n' "$pin" | sha256sum --check
+      - name: Retain dated hosted adjacent-day candidate (not published)
+        if: ${{ success() && (github.event_name == 'pull_request' || inputs.expected_sha256 == 'c2987debc6b81e61b4cbddb37c7d670b9e2e38eaf183e51d5d05e316f80d64e3') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-30-adjacent-hosted-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            artifacts/adjacent-hosted/
+            artifacts/adjacent-hosted-browser/
+          if-no-files-found: error
+          retention-days: 14
