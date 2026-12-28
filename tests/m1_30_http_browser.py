@@ -5,7 +5,9 @@ deployment, or an external Wikimedia request.
 """
 from __future__ import annotations
 
+import argparse
 import csv
+from hashlib import sha256
 from fractions import Fraction
 from io import StringIO
 import json
@@ -682,8 +684,9 @@ def assert_adjacent_headings(card, width):
     assert all(fits), (width, fits)
 
 
-def adjacent_acceptance(browser, url, rows):
-    """Actual Chromium on the source-verified November capsule, not Dec8 or Pages."""
+def adjacent_acceptance(browser, url, rows, *, cohort='retained November capsule',
+                        expected_html_sha256=None):
+    """Actual local HTTP Chromium on the supplied verified cohort, not Pages."""
     groups = {}
     for row in rows:
         groups.setdefault(row['project_page_id'], []).append(row)
@@ -707,6 +710,8 @@ def adjacent_acceptance(browser, url, rows):
             page.on('request', lambda request: requests.append(request.url))
             response = page.goto(url, wait_until='load', timeout=18000)
             assert response and response.status == 200
+            if expected_html_sha256 is not None:
+                assert sha256(response.body()).hexdigest() == expected_html_sha256
             assert 'Offline candidate' in page.locator('header').inner_text()
             cards = page.locator('details[data-key]')
             assert cards.count() == 30
@@ -794,6 +799,8 @@ def adjacent_acceptance(browser, url, rows):
         page = context.new_page()
         response = page.goto(url, wait_until='load', timeout=18000)
         assert response and response.status == 200
+        if expected_html_sha256 is not None:
+            assert sha256(response.body()).hexdigest() == expected_html_sha256
         assert page.locator('#controls').is_hidden()
         assert page.locator('details[data-key]:visible').count() == 30
         first = page.locator('details[data-key]').first
@@ -810,7 +817,7 @@ def adjacent_acceptance(browser, url, rows):
                        for state in ('overview', 'empty', 'detail')} | {'390-nojs.png'}
     assert {p.name for p in pictures.glob('*.png')} == expected_images
     print(json.dumps({'status': 'ADJACENT_LOCAL_HTTP_PASS_UNPUBLISHED',
-                      'cohort': 'retained November capsule', 'pairs': len(rows),
+                      'cohort': cohort, 'html_sha256': expected_html_sha256, 'pairs': len(rows),
                       'histories': len(groups), 'screenshots': len(expected_images),
                       'widths': WIDTHS}, sort_keys=True))
 
@@ -825,6 +832,47 @@ def build_adjacent_fixture(destination):
     csv_bytes = export_csv(capsule, destination.parent / 'adjacent.csv',
                            original_pin, capsule_pin=capsule_pin)
     return list(csv.DictReader(StringIO(csv_bytes.decode('utf-8'))))
+
+
+def dec08_adjacent_main(html_path, csv_path, output):
+    """Check the separately pinned Dec8 CLI outputs, never a substitute fixture."""
+    global OUT
+    html = html_path.read_bytes()
+    csv_bytes = csv_path.read_bytes()
+    html_pin = '8bc60e5bb03d3ab2a18bf48948296a3e8c24d705392bac0683cfde35b4e38c8e'
+    csv_pin = 'fcaf0ca5812f49e27666992d688432dcabc7023e728bed999d56f8aa40abc937'
+    assert sha256(html).hexdigest() == html_pin
+    assert sha256(csv_bytes).hexdigest() == csv_pin
+    rows = list(csv.DictReader(StringIO(csv_bytes.decode('utf-8'))))
+    assert {row['previous_date_utc'] for row in rows} == {
+        f'2026-11-{day:02d}' for day in range(25, 31)} | {'2026-12-01'}
+    assert {row['latest_date_utc'] for row in rows} == {
+        f'2026-12-{day:02d}' for day in range(2, 9)}
+    output.mkdir(parents=True, exist_ok=False)
+    OUT = output
+    with tempfile.TemporaryDirectory(prefix='dayflare-dec08-adjacent-') as tmp:
+        site = Path(tmp) / 'Dayflare'
+        site.mkdir()
+        (site / 'adjacent.html').write_bytes(html)
+        with server(Path(tmp)) as root:
+            with sync_playwright() as playwright:
+                browser = launch_chromium(playwright)
+                try:
+                    adjacent_acceptance(browser, root + 'adjacent.html', rows,
+                                        cohort='Dec8 original archive',
+                                        expected_html_sha256=html_pin)
+                finally:
+                    browser.close()
+    pictures = sorted((output / 'adjacent').glob('*.png'))
+    assert len(pictures) == 10
+    receipt = {'status': 'DEC08_ADJACENT_LOCAL_HTTP_PASS_UNPUBLISHED',
+               'html_sha256': html_pin, 'csv_sha256': csv_pin,
+               'histories': 30, 'pairs': len(rows), 'widths': WIDTHS,
+               'screenshots': {p.name: sha256(p.read_bytes()).hexdigest()
+                               for p in pictures}}
+    (output / 'receipt.json').write_text(json.dumps(receipt, sort_keys=True) + '\n',
+                                         encoding='utf-8')
+    print(json.dumps(receipt, sort_keys=True))
 
 
 def main() -> None:
@@ -860,4 +908,11 @@ def main() -> None:
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dec08-adjacent', nargs=3, type=Path,
+                        metavar=('HTML', 'CSV', 'OUTPUT'))
+    args = parser.parse_args()
+    if args.dec08_adjacent is None:
+        main()
+    else:
+        dec08_adjacent_main(*args.dec08_adjacent)
