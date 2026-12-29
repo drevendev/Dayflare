@@ -28,6 +28,15 @@ class OneRequestViewTests(unittest.TestCase):
         self.assertNotIn('<Example>', html)
         self.assertEqual(html, self.render([10, 12, 14, 16, 30]))
 
+    def test_source_disclosure_precedes_cards(self):
+        html = self.render([10, 12, 14, 16, 30])
+        disclosure = '<p class="source-summary">Local diagnostic — not a public release. Source reader: <code>artifact &amp; evidence</code>.</p>'
+        self.assertIn(disclosure, html)
+        self.assertLess(html.index(disclosure), html.index('<details '))
+        self.assertIn('<h2>Provenance</h2>', html)
+        self.assertIn('<code>' + 'a'*64 + '</code>', html)
+        self.assertNotIn('<script', html)
+
     def test_zero_excludes_negative_counts(self):
         html = self.render([0]*5)
         self.assertIn('5 hypothetical variants', html)

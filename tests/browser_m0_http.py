@@ -38,6 +38,8 @@ IMAGES |= {"390-curated.png", "1280-curated.png", "390-curated-detail.png", "128
            "390-curated-compare.png", "1280-curated-compare.png"}
 
 IMAGES |= {f"{w}-one-request-synthetic.png" for w in WIDTHS}
+IMAGES |= {f"{w}-one-request-{state}.png" for w in WIDTHS
+           for state in ("source", "table")}
 
 
 def stage(members, root):
@@ -124,6 +126,13 @@ def one_request_view(browser, address, width, pictures):
         assert "25 hypothetical variants" in intro
         assert "Median direction changes: 2/3" in intro
         assert "Prior-week direction changes: 2/3" in intro
+        disclosure = page.locator("main > .source-summary")
+        assert disclosure.inner_text() == "Local diagnostic — not a public release. Source reader: SYNTHETIC TEST FIXTURE — not Wikimedia observations."
+        assert disclosure.evaluate("el => el.previousElementSibling === el.parentElement.querySelector('p') && el.nextElementSibling.tagName === 'P'")
+        bounds = disclosure.bounding_box()
+        assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820
+        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+        page.screenshot(path=str(pictures / f"{width}-one-request-source.png"))
         cards = page.locator("main > details")
         assert cards.count() == 3
         no_overflow(page)
@@ -144,6 +153,15 @@ def one_request_view(browser, address, width, pictures):
             if i == 0:
                 assert card.locator("tbody tr").first.locator("td").all_text_contents() == ["+17", "+14"]
                 page.screenshot(path=str(pictures / f"{width}-one-request-synthetic.png"))
+                table = card.locator("table")
+                table.evaluate("el => el.scrollIntoView({block: 'start'})")
+                for target in (table.locator("caption"), table.locator("thead"), table.locator("tbody tr").first):
+                    bounds = target.bounding_box()
+                    assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820
+                    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+                assert summary.evaluate("el => document.activeElement === el")
+                no_overflow(page)
+                page.screenshot(path=str(pictures / f"{width}-one-request-table.png"))
             elif i == 1:
                 assert card.locator(".status").inner_text() == "Median direction changes; prior-week direction changes"
             else:
