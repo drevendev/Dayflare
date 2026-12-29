@@ -37,6 +37,8 @@ IMAGES |= {"390-curated.png", "1280-curated.png", "390-curated-detail.png", "128
            "390-curated-filtered.png", "1280-curated-filtered.png",
            "390-curated-compare.png", "1280-curated-compare.png"}
 
+IMAGES |= {f"{w}-one-request-synthetic.png" for w in WIDTHS}
+
 
 def stage(members, root):
     root.mkdir(parents=True, exist_ok=True)
@@ -84,6 +86,75 @@ def cards(page):
 
 def no_overflow(page):
     assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+
+
+# Synthetic renderer regression only; not a measured dataset or Pages release.
+def one_request_fixture():
+    from tools.m1_one_request_sensitivity import measure, scenarios
+    from tools.m1_one_request_view import render_html
+
+    return render_html({
+        "source": "SYNTHETIC TEST FIXTURE — not Wikimedia observations",
+        "source_html_sha256": "0" * 64,
+        "observation_start": "2026-11-21",
+        "observation_end": "2026-12-25",
+        "rows": [
+            {"id": "detail-en-wikipedia-1", "title": "Synthetic stable & long title " * 4,
+             "weeks": [10, 12, 14, 16, 30]},
+            {"id": "detail-ru-wikipedia-2", "title": "Синтетический пример — равные недели",
+             "weeks": [10] * 5},
+            {"id": "detail-ru-wikipedia-3", "title": "Синтетический нулевой пример",
+             "weeks": [0] * 5},
+        ],
+    }, measure, scenarios).encode("utf-8")
+
+
+def one_request_view(browser, address, width, pictures):
+    context = browser.new_context(viewport={"width": width, "height": 820},
+                                  java_script_enabled=False, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        response = page.goto(address + "synthetic-one-request.html", wait_until="load", timeout=16000)
+        assert response and response.status == 200
+        assert page.locator("main h1").inner_text() == "Would one request change the direction?"
+        assert "SYNTHETIC TEST FIXTURE" in page.locator("main").inner_text()
+        intro = page.locator("main > p").first.inner_text()
+        assert "25 hypothetical variants" in intro
+        assert "Median direction changes: 2/3" in intro
+        assert "Prior-week direction changes: 2/3" in intro
+        cards = page.locator("main > details")
+        assert cards.count() == 3
+        no_overflow(page)
+        for i, count in enumerate((11, 11, 6)):
+            card = cards.nth(i)
+            summary = card.locator("summary")
+            assert card.get_attribute("open") is None
+            assert not card.locator("table").is_visible()
+            page.keyboard.press("Tab")
+            assert summary.evaluate("el => document.activeElement === el")
+            assert summary.evaluate("el => getComputedStyle(el).outlineStyle !== 'none' && parseFloat(getComputedStyle(el).outlineWidth) >= 2")
+            assert summary.bounding_box()["height"] >= 44
+            page.keyboard.press("Enter")
+            assert card.get_attribute("open") is not None
+            assert card.locator("table").is_visible()
+            assert card.locator("tbody tr").count() == count
+            no_overflow(page)
+            if i == 0:
+                assert card.locator("tbody tr").first.locator("td").all_text_contents() == ["+17", "+14"]
+                page.screenshot(path=str(pictures / f"{width}-one-request-synthetic.png"))
+            elif i == 1:
+                assert card.locator(".status").inner_text() == "Median direction changes; prior-week direction changes"
+            else:
+                assert all(": -1" not in s for s in card.locator("tbody th").all_text_contents())
+            page.keyboard.press("Space")
+            assert card.get_attribute("open") is None
+            assert not card.locator("table").is_visible()
+            no_overflow(page)
+        assert requests and all(urlsplit(url).hostname == "127.0.0.1" for url in requests)
+    finally:
+        context.close()
 
 
 def visitor(browser, address, width, pictures):
@@ -1272,7 +1343,11 @@ def main():
         with tempfile.TemporaryDirectory(prefix="dayflare-http-") as tmp:
             root = Path(tmp)
             stage(members, root / "Dayflare")
+            synthetic = one_request_fixture()
+            stage({"synthetic-one-request.html": synthetic}, root / "Dayflare")
             with server(root) as address:
+                with urlopen(address + "synthetic-one-request.html", timeout=5) as response:
+                    assert response.status == 200 and response.read() == synthetic
                 for name in ("index.html", "app.js", "styles.css", ARCHIVE,
                              "evidence.html", "release-manifest.json",
                              "m1-cross-subject-20261025.html",
@@ -1287,6 +1362,7 @@ def main():
                         hosted_m1_entry_guard(browser, members, address)
                         for width in WIDTHS:
                             visitor(browser, address, width, pictures)
+                            one_request_view(browser, address, width, pictures)
                         for width in (390, 1280):
                             identity_view(browser, address, width, pictures)
                             cross_subject_view(browser, address, width, pictures)
