@@ -5,6 +5,8 @@ Use --panel dec06-low-volume for the accepted Dec 6 visitor artifact's
 edition/index.html. Its source is an Actions artifact (sign-in may be required),
 not a claim that the edition is published. Use --panel dec14 for the immutable
 December 14 public 20-title reader (10 November–14 December UTC).
+Use --panel dec25 for the staged December 25 reader (21 November–25
+December UTC); the source is an Actions artifact, not a published route.
 The default remains Dec 1.
 Only the original row is observed. Each other row changes one complete UTC
 weekly total by one request, without assigning it to a particular day. A
@@ -71,7 +73,7 @@ def render_csv(report):
 
 
 def build(raw, panel="dec1-signal"):
-    if panel not in ("dec1-signal", "dec06-low-volume", "dec14"):
+    if panel not in ("dec1-signal", "dec06-low-volume", "dec14", "dec25"):
         raise ValueError("unknown one-request panel")
     from . import m1_quiet_sensitivity as source
     # Reuse the exact accepted HTML SHA, dates, title IDs and complete-history gate.
@@ -81,7 +83,7 @@ def build(raw, panel="dec1-signal"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
-    parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume", "dec14"),
+    parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume", "dec14", "dec25"),
                         default="dec1-signal")
     args = parser.parse_args()
     try:
