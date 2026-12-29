@@ -72,12 +72,16 @@ def render_csv(report):
     return output.getvalue()
 
 
-def build(raw, panel="dec1-signal"):
+def build(raw, panel="dec1-signal", *, html=False):
     if panel not in ("dec1-signal", "dec06-low-volume", "dec14", "dec25"):
         raise ValueError("unknown one-request panel")
     from . import m1_quiet_sensitivity as source
     # Reuse the exact accepted HTML SHA, dates, title IDs and complete-history gate.
-    return render_csv(source.build(raw, panel))
+    report = source.build(raw, panel)
+    if html:
+        from .m1_one_request_view import render_html
+        return render_html(report, measure, scenarios)
+    return render_csv(report)
 
 
 def main():
@@ -85,9 +89,10 @@ def main():
     parser.add_argument("reader", type=Path)
     parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume", "dec14", "dec25"),
                         default="dec1-signal")
+    parser.add_argument("--html", action="store_true", help="Render a static reader instead of CSV")
     args = parser.parse_args()
     try:
-        result = build(args.reader.read_bytes(), args.panel)
+        result = build(args.reader.read_bytes(), args.panel, html=args.html)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"ONE_REQUEST_DIAGNOSTIC_REJECTED: {exc}\n")
     sys.stdout.buffer.write(result.encode("utf-8"))
