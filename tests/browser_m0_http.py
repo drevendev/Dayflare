@@ -154,11 +154,13 @@ def one_request_view(browser, address, width, pictures):
                 assert card.locator("tbody tr").first.locator("td").all_text_contents() == ["+17", "+14"]
                 page.screenshot(path=str(pictures / f"{width}-one-request-synthetic.png"))
                 table = card.locator("table")
-                table.evaluate("el => el.scrollIntoView({block: 'start'})")
-                for target in (table.locator("caption"), table.locator("thead"), table.locator("tbody tr").first):
+                caption = table.locator("caption")
+                caption.evaluate("el => window.scrollBy(0, Math.floor(el.getBoundingClientRect().top) - 16)")
+                for name, target in (("caption", caption), ("header", table.locator("thead")),
+                                     ("observed row", table.locator("tbody tr").first)):
                     bounds = target.bounding_box()
-                    assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820
-                    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+                    assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820, (width, name, bounds)
+                    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, (width, name, bounds)
                 assert summary.evaluate("el => document.activeElement === el")
                 no_overflow(page)
                 page.screenshot(path=str(pictures / f"{width}-one-request-table.png"))
