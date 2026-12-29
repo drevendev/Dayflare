@@ -390,3 +390,50 @@ threshold, forecast, cause, or estimate of unique people. No new provider
 requests, published report, or change to the original atlas are implied. The
 matched-weekday quiet decision export remains Dec 8 only; this Dec 14 increment
 evaluates the original complete seven-day weeks.
+
+
+## Weekday sensitivity for the 25 December staged 20-title atlas
+
+This separately dated reader covers 21 November–25 December 2026 UTC: 700
+daily title-scoped request counts across 20 selected EN/RU histories. The
+reader was accepted in staging, not published. See the [staged acceptance
+receipt](https://github.com/drevendev/Dayflare/issues/12#issuecomment-8163183614)
+and [merged diagnostic #571](https://github.com/drevendev/Dayflare/pull/571).
+
+Download the [original staged overlay ZIP](https://github.com/drevendev/Dayflare/actions/runs/52357296076/artifacts/18074669196)
+as `dec25-overlay.zip` (GitHub sign-in required; provider lists expiry
+27 January 2027 at 18:24:51 UTC, checked 29 December 2026). If it is unavailable,
+use only a previously retained copy matching the digest below; do not
+substitute a newer reader or an earlier public atlas. From the repository root
+at the [accepted source revision](https://github.com/drevendev/Dayflare/tree/0b7394d43d6823d777a2d6624c8da0cc0f68a0f6),
+with Python 3.12+, unzip and sha256sum, choose a fresh output directory and
+unused filenames. Verify the ZIP and extract only the exact dated HTML member:
+
+```sh
+set -e
+set -C
+printf '%s  %s\n' c964f02f2ba50f9b290bdcfd8dfa5c32904a2324b02389c93b0371011867a83e dec25-overlay.zip | sha256sum --check
+unzip -p dec25-overlay.zip m1-pages-stage/m1/archives/b9ec01d5cfa4f3a470796019f774b0466293277919d025f218544a7ad30e6e5b/index.html > dec25-atlas.html
+printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
+python -m tools.m1_weekday_sensitivity dec25-atlas.html --panel dec25 --html > dec25-weekday.html
+python -m tools.m1_weekday_sensitivity dec25-atlas.html --panel dec25 --csv > dec25-weekday.csv
+printf '%s  %s\n' \
+  dd8abd25cd67b2c81375177eca14acb9be8afd8854a8a3c6b7c44deb76d00221 dec25-weekday.html \
+  3ed28c8fe0a8607f67c2cc20e7e402003e20fcb9c685fa36f7f05a5cf4a688d8 dec25-weekday.csv | sha256sum --check
+```
+
+Open the verified HTML locally. The index leads to sensitive histories; the
+exact tables show the original seven-day comparison and seven matched
+six-day omissions. The CSV contains 160 data rows (20 observed scenarios,
+140 hypothetical omissions). Median-change direction is sensitive for
+English Football and Cinema (2/20); preceding-week direction is sensitive
+for those two and English Black hole (3/20). For Football, the observed
+median change is −51 requests and preceding-week change +13; the hypothetical
+six-day deltas range from −304 to +229.5 and −341 to +259 respectively.
+The source link identifies the staged artifact, not a hosted topic URL.
+
+The output hashes above were reproduced from the exact retained 341,333-byte
+reader and the merged exporter. They identify local output, not a published
+diagnostic. No new Wikimedia requests, unique-reader estimates, causal
+explanations, forecasts, or lifecycle labels are implied. Compare six-day
+totals only with six-day totals; zero is a distinct direction.
