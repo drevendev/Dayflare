@@ -232,28 +232,34 @@ def render_csv(report):
     return output.getvalue()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reader', type=Path)
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument('--html', action='store_true')
     formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as UTF-8 CSV')
     parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche', 'dec08', 'dec14', 'dec25'), default='nov28')
-    args = parser.parse_args()
+    parser.add_argument('--output', type=Path,
+                        help='Write complete UTF-8 bytes to a new file without replacement')
+    args = parser.parse_args(argv)
     try:
         result = extract(args.reader.read_bytes(), args.panel)
+        # Preserve the existing UTF-8 HTML/CSV bytes and ASCII JSON serialization.
+        output = (render_csv(result) if args.csv else render(result) + '\n'
+                  if args.html else json.dumps(result, ensure_ascii=True, indent=2) + '\n')
+        if args.output is not None:
+            from .m1_30_signal_csv import _write_new_csv
+            _write_new_csv(args.output, output.encode('utf-8'))
+        elif args.csv or args.html:
+            if hasattr(sys.stdout, 'buffer'):
+                sys.stdout.buffer.write(output.encode('utf-8'))
+            else:
+                sys.stdout.write(output)
+        else:
+            # Keep JSON's legacy text-stream behavior.
+            sys.stdout.write(output)
     except (OSError, ValueError) as exc:
         parser.exit(2, f'WEEKDAY_DIAGNOSTIC_REJECTED: {exc}\n')
-    if args.csv or args.html:
-        # Both exports are UTF-8 interchange files, independent of the console
-        # locale. Preserve the existing HTML CLI's final extra newline.
-        output = render_csv(result) if args.csv else render(result) + '\n'
-        if hasattr(sys.stdout, 'buffer'):
-            sys.stdout.buffer.write(output.encode('utf-8'))
-        else:
-            sys.stdout.write(output)
-    else:
-        print(json.dumps(result, ensure_ascii=True, indent=2), end='\n')
 
 
 if __name__ == '__main__':
