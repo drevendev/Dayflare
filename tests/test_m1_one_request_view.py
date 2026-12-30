@@ -28,6 +28,18 @@ class OneRequestViewTests(unittest.TestCase):
         self.assertNotIn('<Example>', html)
         self.assertEqual(html, self.render([10, 12, 14, 16, 30]))
 
+    def test_title_language_is_scoped_to_escaped_title(self):
+        report = self.report([10, 12, 14, 16, 30])
+        report["rows"].append(dict(id="detail-ru-wikipedia-2",
+                                   title="Шахматы & <игра>", weeks=[10]*5))
+        html = render_html(report, measure, scenarios)
+        self.assertIn('<html lang="en">', html)
+        self.assertIn('<summary><span lang="en">&lt;Example&gt;</span> (EN)<span class="metrics">', html)
+        self.assertIn('<summary><span lang="ru">Шахматы &amp; &lt;игра&gt;</span> (RU)<span class="metrics">', html)
+        self.assertEqual(html.count('lang="ru"'), 1)
+        self.assertEqual(html.count('lang="en"'), 2)
+        self.assertNotIn('<игра>', html)
+
     def test_source_disclosure_precedes_cards(self):
         html = self.render([10, 12, 14, 16, 30])
         disclosure = '<p class="source-summary">Local diagnostic — not a public release. Source reader: <code>artifact &amp; evidence</code>.</p>'

@@ -23,7 +23,8 @@ def render_html(report, measure, scenarios):
         for week, adjustment, m in cases:
             name = f'Week {week}: {adjustment:+d}' if week else 'Observed'
             detail.append(f'<tr><th scope="row">{name}</th><td>{signed(m[1])}</td><td>{signed(m[3])}</td></tr>')
-        label = f"{escape(row['title'])} ({escape(row['id'].split('-')[1].upper())})"
+        edition = escape(row['id'].split('-')[1], quote=True)
+        label = f'<span lang="{edition}">{escape(row["title"])}</span> ({edition.upper()})'
         status = 'Median direction changes' if median_switch else 'Median direction unchanged'
         status += '; prior-week direction changes' if step_switch else '; prior-week direction unchanged'
         ranges = []

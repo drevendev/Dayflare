@@ -141,6 +141,11 @@ def one_request_view(browser, address, width, pictures):
         for i, count in enumerate((11, 11, 6)):
             card = cards.nth(i)
             summary = card.locator("summary")
+            title = summary.locator(":scope > span[lang]")
+            assert title.count() == 1
+            assert title.get_attribute("lang") == ("en" if i == 0 else "ru")
+            assert summary.locator(".metrics").evaluate("el => el.closest('[lang]').lang") == "en"
+            assert summary.locator(".status").evaluate("el => el.closest('[lang]').lang") == "en"
             assert card.get_attribute("open") is None
             assert not card.locator("table").is_visible()
             page.keyboard.press("Tab")
@@ -217,7 +222,7 @@ def one_request_dec25_fixture():
         "observation_start": "2026-11-21", "observation_end": "2026-12-25",
         "rows": rows,
     }, measure, scenarios).encode("utf-8")
-    assert hashlib.sha256(payload).hexdigest() == "3283ed829d0b77a66dd2cd05711880c13c726643ebcbc98523c56227eb078b94"
+    assert hashlib.sha256(payload).hexdigest() == "dedbab3b74e47136d1c84c607dfee0bf9b3672395bb8becb1bab25c5678e3340"
     return payload
 
 
@@ -250,6 +255,11 @@ def one_request_dec25_view(browser, address, width, pictures, payload):
         for i in range(20):
             card = cards.nth(i)
             summary = card.locator("summary")
+            title = summary.locator(":scope > span[lang]")
+            assert title.count() == 1
+            assert title.get_attribute("lang") == card.get_attribute("id").split("-")[1]
+            assert summary.locator(".metrics").evaluate("el => el.closest('[lang]').lang") == "en"
+            assert summary.locator(".status").evaluate("el => el.closest('[lang]').lang") == "en"
             assert card.get_attribute("open") is None
             page.keyboard.press("Tab")
             assert summary.evaluate("el => document.activeElement === el")
