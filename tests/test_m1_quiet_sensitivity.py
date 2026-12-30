@@ -598,5 +598,110 @@ class QuietSensitivityTests(unittest.TestCase):
                 quiet.build(incomplete, "dec14")
 
 
+    def test_dec25_quiet_full_week_staged_panel(self):
+        # Observed weekly totals from the retained one-request CSV (SHA-256
+        # 5ee0b1f7be9cae7b6d37615d9b4a583b739cd3e8984288d35868d6035cedee4d).
+        # Daily allocation here is synthetic: this tests the CLI and arithmetic,
+        # not retrieval or reproduction of the original staged HTML bytes.
+        totals = {
+            "en-155311": [12389,12675,14269,13767,14347],
+            "en-18839": [12989,16342,16971,25372,14018],
+            "en-23713433": [6223,5001,5336,4638,4083],
+            "en-23976719": [7188,7132,7000,7004,7017],
+            "en-25202": [12556,13746,13588,11474,9544],
+            "en-3921": [13718,15598,14323,14872,12506],
+            "en-4650": [28440,30237,31087,24743,25250],
+            "en-5134": [21510,29103,41155,55823,37592],
+            "en-5363": [14138,16384,16368,15932,11075],
+            "en-5973": [698,633,481,515,572],
+            "ru-10646": [4067,4771,5710,5346,4283],
+            "ru-1200": [956,987,1058,976,873],
+            "ru-30265": [3825,4184,3938,3918,3011],
+            "ru-463": [1291,1583,1456,1321,1053],
+            "ru-4665": [1530,1407,1716,2199,1274],
+            "ru-50260": [990,986,937,921,779],
+            "ru-6269": [3269,3777,3708,3281,3008],
+            "ru-7638": [1812,1546,1496,1428,1238],
+            "ru-7963": [3552,3545,3751,3369,2289],
+            "ru-8474": [5841,6987,6799,6013,4649],
+        }
+        expected = {"detail-" + key.replace("-", "-wikipedia-"): w
+                    for key, w in totals.items()}
+        self.assertEqual(set(expected), source.DEC25_IDS)
+        self.assertEqual(source.DEC25_PIN,
+                         "bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507")
+
+        def fixture(weekly):
+            chunks = []
+            for key, weeks in sorted(weekly.items()):
+                chunks.append(f'<h3 id="heading-{key}">Synthetic {key}</h3>')
+                for i, n in enumerate(n for w in weeks for n in [w] + [0]*6):
+                    day = (source.DEC25_START + timedelta(days=i)).isoformat()
+                    chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>{n}</td></tr>')
+            return "".join(chunks).encode("utf-8")
+
+        raw = fixture(expected)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            quiet.build(raw, "dec25")
+        with patch.object(source, "DEC25_PIN", sha256(raw).hexdigest()):
+            report = quiet.build(raw, "dec25")
+            self.assertEqual((report["observation_start"], report["observation_end"]),
+                             ("2026-11-21", "2026-12-25"))
+            self.assertEqual((report["title_histories"], report["daily_observations"]), (20, 700))
+            self.assertEqual({r["id"]: r["weeks"] for r in report["rows"]}, expected)
+            self.assertTrue(all(p["eligible"] == 20 and p["quiet"] == 0 and not p["matches"]
+                                for p in report["profiles"]))
+            html = quiet.render(report)
+            self.assertEqual(html, quiet.render(report))
+            self.assertIn("0 of 20 selected title histories matched", html)
+            self.assertIn("No profile passed the quiet gate and then failed recovery.", html)
+            self.assertIn(source.DEC25_MEMBER, html)
+            self.assertIn('href="' + source.DEC25_SOURCE + '"', html)
+            self.assertNotIn(source.DEC25_SOURCE + "#", html)
+            self.assertIn("This edition is not asserted to be published.", html)
+            explained = quiet.render_explained_csv(report)
+            self.assertEqual(explained, quiet.render_explained_csv(report))
+            records = list(csv.DictReader(StringIO(explained)))
+            self.assertEqual(len(records), 240)
+            self.assertEqual(len({(r["local_title_id"], r["floor_each_earlier_week"],
+                                   r["quiet_max_fraction"], r["recovery_min_fraction"])
+                                  for r in records}), 240)
+            self.assertTrue(all(r["matched"] == "0" and r["source"] == source.DEC25_SOURCE
+                                and "quiet_ceiling" in r["failed_constraints"] for r in records))
+            for args, result in (([], json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                                 (["--html"], html + "\n"), (["--explained-csv"], explained)):
+                with patch("sys.argv", ["quiet", "reader.html", "--panel", "dec25", *args]), \
+                     patch.object(quiet.Path, "read_bytes", return_value=raw), \
+                     patch("sys.stdout", StringIO()) as output:
+                    quiet.main()
+                    self.assertEqual(output.getvalue(), result)
+            with self.assertRaisesRegex(ValueError, "requires the dec08 panel"):
+                quiet.render_weekday_explained_csv(raw, "dec25")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                quiet.build(raw, "dec14")
+        incomplete = raw[:raw.rfind(b'<tr id="day-')]
+        with patch.object(source, "DEC25_PIN", sha256(incomplete).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "incomplete daily table"):
+                quiet.build(incomplete, "dec25")
+
+        # Separate synthetic positive and strict-increase failure controls.
+        positive = "detail-en-wikipedia-3921"
+        failure = "detail-ru-wikipedia-1200"
+        changed = {**expected, positive: [100,100,30,30,100],
+                   failure: [100,100,75,75,75]}
+        control = fixture(changed)
+        with patch.object(source, "DEC25_PIN", sha256(control).hexdigest()):
+            report = quiet.build(control, "dec25")
+            html = quiet.render(report)
+            self.assertIn("1 of 20 selected title histories matched", html)
+            self.assertIn("1 title histories · 4 title/profile scenarios", html)
+            self.assertEqual(html.count('id="quiet-'+positive+'" tabindex="-1"'), 1)
+            self.assertEqual(html.count('id="quiet-'+failure+'" tabindex="-1"'), 1)
+            self.assertEqual(html.count('href="#quiet-'+positive+'"'), 8)
+            self.assertEqual(html.count('href="#quiet-'+failure+'"'), 4)
+            self.assertIn("Strict increase: 0 requests", html)
+            self.assertNotIn(source.DEC25_SOURCE + "#", html)
+
+
 if __name__ == "__main__":
     unittest.main()
