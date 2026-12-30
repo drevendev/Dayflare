@@ -444,18 +444,22 @@ totals only with six-day totals; zero is a distinct direction.
 Use the exact `dec25-atlas.html` obtained and checked in the preceding
 [staged weekday quickstart](#weekday-sensitivity-for-the-25-december-staged-20-title-atlas).
 It is the same 700 daily counts for 21 November–25 December 2026 UTC, not a
-second observation. From the repository root at the
-[accepted accessible-renderer revision](https://github.com/drevendev/Dayflare/tree/c6e84c6f72c27a75603979cba5585567fe5d7ba8),
+second observation. From the current repository root (the renderer bytes are unchanged from the
+[accepted accessible-renderer revision](https://github.com/drevendev/Dayflare/tree/c6e84c6f72c27a75603979cba5585567fe5d7ba8)),
 use Python 3.12+ and place the checked reader in the working directory.
 Choose unused output filenames. The default exporter mode is CSV;
-`--html` adds a readable, no-JavaScript report.
+`--html` adds a readable, no-JavaScript report. Use `--output` to write
+complete bytes to a new file atomically without replacing an existing path.
+A rejected input or failed write leaves no partial final output. The destination
+filesystem must support same-directory hard links. Without `--output`, the
+existing stdout interface remains available.
 
 ```sh
 set -e
 set -C
 printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
-python -m tools.m1_one_request_sensitivity dec25-atlas.html --panel dec25 --html > dec25-one-request.html
-python -m tools.m1_one_request_sensitivity dec25-atlas.html --panel dec25 > dec25-one-request.csv
+python -m tools.m1_one_request_sensitivity dec25-atlas.html --panel dec25 --html --output dec25-one-request.html
+python -m tools.m1_one_request_sensitivity dec25-atlas.html --panel dec25 --output dec25-one-request.csv
 printf '%s  %s\n' \
   dedbab3b74e47136d1c84c607dfee0bf9b3672395bb8becb1bab25c5678e3340 dec25-one-request.html \
   5ee0b1f7be9cae7b6d37615d9b4a583b739cd3e8984288d35868d6035cedee4d dec25-one-request.csv | sha256sum --check

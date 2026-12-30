@@ -84,18 +84,24 @@ def build(raw, panel="dec1-signal", *, html=False):
     return render_csv(report)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
     parser.add_argument("--panel", choices=("dec1-signal", "dec06-low-volume", "dec14", "dec25"),
                         default="dec1-signal")
     parser.add_argument("--html", action="store_true", help="Render a static reader instead of CSV")
-    args = parser.parse_args()
+    parser.add_argument("--output", type=Path,
+                        help="Write complete bytes to a new file without replacement")
+    args = parser.parse_args(argv)
     try:
-        result = build(args.reader.read_bytes(), args.panel, html=args.html)
+        result = build(args.reader.read_bytes(), args.panel, html=args.html).encode("utf-8")
+        if args.output is not None:
+            from .m1_30_signal_csv import _write_new_csv
+            _write_new_csv(args.output, result)
+        else:
+            sys.stdout.buffer.write(result)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"ONE_REQUEST_DIAGNOSTIC_REJECTED: {exc}\n")
-    sys.stdout.buffer.write(result.encode("utf-8"))
 
 
 if __name__ == "__main__":

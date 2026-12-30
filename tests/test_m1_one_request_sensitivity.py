@@ -4,7 +4,10 @@ from datetime import timedelta
 from hashlib import sha256
 from unittest.mock import patch
 from fractions import Fraction
-from io import StringIO
+from io import BytesIO, StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
 from tools import m1_one_request_sensitivity as diagnostic
@@ -184,6 +187,51 @@ class OneRequestSensitivityTests(unittest.TestCase):
         with patch.object(source, "DEC25_PIN", sha256(duplicate).hexdigest()):
             with self.assertRaisesRegex(ValueError, "unexpected daily date or order"):
                 diagnostic.build(duplicate, "dec25")
+
+
+
+class OneRequestOutputTests(unittest.TestCase):
+    def test_atomic_file_output_and_stdout_parity(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reader = root / 'reader.html'
+            reader.write_bytes(b'pinned input')
+            for flags, payload in (([], 'CSV,Тест\n'), (['--html'], '<p>Тест</p>\n')):
+                with self.subTest(flags=flags), patch.object(diagnostic, 'build', return_value=payload) as build:
+                    out = root / ('report.html' if flags else 'report.csv')
+                    stdout = SimpleNamespace(buffer=BytesIO())
+                    with patch.object(diagnostic.sys, 'stdout', stdout):
+                        diagnostic.main([str(reader), '--panel', 'dec25', *flags])
+                        diagnostic.main([str(reader), '--panel', 'dec25', *flags, '--output', str(out)])
+                    self.assertEqual(stdout.buffer.getvalue(), payload.encode('utf-8'))
+                    self.assertEqual(out.read_bytes(), stdout.buffer.getvalue())
+                    build.assert_called_with(b'pinned input', 'dec25', html=bool(flags))
+                    self.assertEqual(list(root.glob('.dayflare-weekly-*')), [])
+
+    def test_rejected_input_and_output_leave_no_partial_file(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reader = root / 'reader.html'
+            reader.write_bytes(b'wrong input')
+            out = root / 'report.csv'
+            args = [str(reader), '--output', str(out)]
+            with patch.object(diagnostic, 'build', side_effect=ValueError('SHA-256 mismatch')), patch.object(diagnostic.sys, 'stderr', StringIO()):
+                with self.assertRaises(SystemExit) as exc:
+                    diagnostic.main(args)
+                self.assertEqual(exc.exception.code, 2)
+            self.assertFalse(out.exists())
+            with patch.object(diagnostic, 'build', return_value='complete\n'), patch.object(diagnostic.sys, 'stderr', StringIO()):
+                with patch('tools.m1_30_signal_csv.os.link', side_effect=OSError('link failed')):
+                    with self.assertRaises(SystemExit) as exc:
+                        diagnostic.main(args)
+                    self.assertEqual(exc.exception.code, 2)
+                self.assertFalse(out.exists())
+                out.write_bytes(b'keep me')
+                with self.assertRaises(SystemExit) as exc:
+                    diagnostic.main(args)
+                self.assertEqual(exc.exception.code, 2)
+                self.assertEqual(out.read_bytes(), b'keep me')
+            self.assertEqual(list(root.glob('.dayflare-weekly-*')), [])
 
 
 if __name__ == "__main__":
