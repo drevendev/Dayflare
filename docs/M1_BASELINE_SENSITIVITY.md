@@ -437,3 +437,53 @@ reader and the merged exporter. They identify local output, not a published
 diagnostic. No new Wikimedia requests, unique-reader estimates, causal
 explanations, forecasts, or lifecycle labels are implied. Compare six-day
 totals only with six-day totals; zero is a distinct direction.
+
+
+## One-request sensitivity for the 25 December staged 20-title atlas
+
+Use the exact `dec25-atlas.html` obtained and checked in the preceding
+[staged weekday quickstart](#weekday-sensitivity-for-the-25-december-staged-20-title-atlas).
+It is the same 700 daily counts for 21 November–25 December 2026 UTC, not a
+second observation. From the repository root at the
+[accepted accessible-renderer revision](https://github.com/drevendev/Dayflare/tree/c6e84c6f72c27a75603979cba5585567fe5d7ba8),
+use Python 3.12+ and place the checked reader in the working directory.
+Choose unused output filenames. The default exporter mode is CSV;
+`--html` adds a readable, no-JavaScript report.
+
+```sh
+set -e
+set -C
+printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
+python -m tools.m1_one_request_sensitivity dec25-atlas.html --panel dec25 --html > dec25-one-request.html
+python -m tools.m1_one_request_sensitivity dec25-atlas.html --panel dec25 > dec25-one-request.csv
+printf '%s  %s\n' \
+  dedbab3b74e47136d1c84c607dfee0bf9b3672395bb8becb1bab25c5678e3340 dec25-one-request.html \
+  5ee0b1f7be9cae7b6d37615d9b4a583b739cd3e8984288d35868d6035cedee4d dec25-one-request.csv | sha256sum --check
+```
+
+Open the verified HTML locally. Use Tab to reach a title and Enter or Space
+to expand its exact scenario table. The report shows observed differences,
+minimum and maximum differences and whether the direction changes for each
+comparator. The CSV has 220 data rows: 20 observed and 200 hypothetical
+single-week adjustments. Each variant adds or subtracts one request from
+exactly one of the five weekly totals; it is not assigned to a specific day.
+The CSV preserves exact rational values and distinguishes a zero baseline
+from an available relative lift.
+
+**Worked example — Football (EN):** the observed weekly totals are
+7,188 / 7,132 / 7,000 / 7,004 / 7,017. The four-prior-week median is 7,068,
+so the latest-week median delta is −51 and the prior-week delta is +13.
+Under one-request perturbations the ranges are −52 to −50 and +12 to +14
+respectively. Neither direction switches. Across the 20 selected histories,
+neither comparator changes direction. This does not contradict the preceding
+matched-weekday diagnostic: omitting a whole weekday changes five weekly
+totals and tests a different hypothetical scenario.
+
+The reference HTML digest is from the
+[real-reader browser acceptance of #577](https://github.com/drevendev/Dayflare/pull/577#issuecomment-8208491532);
+the CSV digest is from the [retained replay of #572](https://github.com/drevendev/Dayflare/pull/572).
+A checksum mismatch is not accepted reproduction. The input is a staged
+Actions artifact, requiring sign-in and subject to expiry as described above;
+neither output is asserted to be hosted. These are arithmetic stress tests,
+not additional observations, an uncertainty interval, a validated lifecycle
+threshold, a forecast, causation or a count of unique readers.
