@@ -37,6 +37,12 @@ IMAGES |= {"390-curated.png", "1280-curated.png", "390-curated-detail.png", "128
            "390-curated-filtered.png", "1280-curated-filtered.png",
            "390-curated-compare.png", "1280-curated-compare.png"}
 
+IMAGES |= {f"{w}-one-request-synthetic.png" for w in WIDTHS}
+IMAGES |= {f"{w}-one-request-{state}.png" for w in WIDTHS
+           for state in ("source", "table")}
+IMAGES |= {f"{w}-one-request-dec25-{state}.png" for w in WIDTHS
+           for state in ("source", "en", "ru")}
+
 
 def stage(members, root):
     root.mkdir(parents=True, exist_ok=True)
@@ -84,6 +90,197 @@ def cards(page):
 
 def no_overflow(page):
     assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+
+
+# Synthetic renderer regression only; not a measured dataset or Pages release.
+def one_request_fixture():
+    from tools.m1_one_request_sensitivity import measure, scenarios
+    from tools.m1_one_request_view import render_html
+
+    return render_html({
+        "source": "SYNTHETIC TEST FIXTURE — not Wikimedia observations",
+        "source_html_sha256": "0" * 64,
+        "observation_start": "2026-11-21",
+        "observation_end": "2026-12-25",
+        "rows": [
+            {"id": "detail-en-wikipedia-1", "title": "Synthetic stable & long title " * 4,
+             "weeks": [10, 12, 14, 16, 30]},
+            {"id": "detail-ru-wikipedia-2", "title": "Синтетический пример — равные недели",
+             "weeks": [10] * 5},
+            {"id": "detail-ru-wikipedia-3", "title": "Синтетический нулевой пример",
+             "weeks": [0] * 5},
+        ],
+    }, measure, scenarios).encode("utf-8")
+
+
+def one_request_view(browser, address, width, pictures):
+    context = browser.new_context(viewport={"width": width, "height": 820},
+                                  java_script_enabled=False, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        response = page.goto(address + "synthetic-one-request.html", wait_until="load", timeout=16000)
+        assert response and response.status == 200
+        assert page.locator("main h1").inner_text() == "Would one request change the direction?"
+        assert "SYNTHETIC TEST FIXTURE" in page.locator("main").inner_text()
+        intro = page.locator("main > p").first.inner_text()
+        assert "25 hypothetical variants" in intro
+        assert "Median direction changes: 2/3" in intro
+        assert "Prior-week direction changes: 2/3" in intro
+        disclosure = page.locator("main > .source-summary")
+        assert disclosure.inner_text() == "Local diagnostic — not a public release. Source reader: SYNTHETIC TEST FIXTURE — not Wikimedia observations."
+        assert disclosure.evaluate("el => el.previousElementSibling === el.parentElement.querySelector('p') && el.nextElementSibling.tagName === 'P'")
+        bounds = disclosure.bounding_box()
+        assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820
+        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+        page.screenshot(path=str(pictures / f"{width}-one-request-source.png"))
+        cards = page.locator("main > details")
+        assert cards.count() == 3
+        no_overflow(page)
+        for i, count in enumerate((11, 11, 6)):
+            card = cards.nth(i)
+            summary = card.locator("summary")
+            assert card.get_attribute("open") is None
+            assert not card.locator("table").is_visible()
+            page.keyboard.press("Tab")
+            assert summary.evaluate("el => document.activeElement === el")
+            assert summary.evaluate("el => getComputedStyle(el).outlineStyle !== 'none' && parseFloat(getComputedStyle(el).outlineWidth) >= 2")
+            assert summary.bounding_box()["height"] >= 44
+            page.keyboard.press("Enter")
+            assert card.get_attribute("open") is not None
+            assert card.locator("table").is_visible()
+            assert card.locator("tbody tr").count() == count
+            no_overflow(page)
+            if i == 0:
+                assert card.locator("tbody tr").first.locator("td").all_text_contents() == ["+17", "+14"]
+                page.screenshot(path=str(pictures / f"{width}-one-request-synthetic.png"))
+                table = card.locator("table")
+                caption = table.locator("caption")
+                caption.evaluate("el => window.scrollBy(0, Math.floor(el.getBoundingClientRect().top) - 16)")
+                for name, target in (("caption", caption), ("header", table.locator("thead")),
+                                     ("observed row", table.locator("tbody tr").first)):
+                    bounds = target.bounding_box()
+                    assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820, (width, name, bounds)
+                    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, (width, name, bounds)
+                assert summary.evaluate("el => document.activeElement === el")
+                no_overflow(page)
+                page.screenshot(path=str(pictures / f"{width}-one-request-table.png"))
+            elif i == 1:
+                assert card.locator(".status").inner_text() == "Median direction changes; prior-week direction changes"
+            else:
+                assert all(": -1" not in s for s in card.locator("tbody th").all_text_contents())
+            page.keyboard.press("Space")
+            assert card.get_attribute("open") is None
+            assert not card.locator("table").is_visible()
+            no_overflow(page)
+        assert requests and all(urlsplit(url).hostname == "127.0.0.1" for url in requests)
+    finally:
+        context.close()
+
+
+# Frozen consumer-output regression from independently replayed Dec25 daily
+# source (PR #574 comment 8200229356). These 100 weekly sums are not a second
+# source of truth; the exact previously checked rendered bytes are the gate.
+def one_request_dec25_fixture():
+    from tools.m1_one_request_sensitivity import measure, scenarios
+    from tools.m1_one_request_view import render_html
+    from tools.m1_weekday_sensitivity import DEC25_PIN, DEC25_SOURCE, DEC25_IDS
+
+    weekly = (
+        ("en", 155311, "War and Peace", [12389,12675,14269,13767,14347]),
+        ("en", 18839, "Music", [12989,16342,16971,25372,14018]),
+        ("en", 23713433, "Novel", [6223,5001,5336,4638,4083]),
+        ("en", 23976719, "Football", [7188,7132,7000,7004,7017]),
+        ("en", 25202, "Quantum mechanics", [12556,13746,13588,11474,9544]),
+        ("en", 3921, "Basketball", [13718,15598,14323,14872,12506]),
+        ("en", 4650, "Black hole", [28440,30237,31087,24743,25250]),
+        ("en", 5134, "Chess", [21510,29103,41155,55823,37592]),
+        ("en", 5363, "Video game", [14138,16384,16368,15932,11075]),
+        ("en", 5973, "Cinema", [698,633,481,515,572]),
+        ("ru", 10646, "Шахматы", [4067,4771,5710,5346,4283]),
+        ("ru", 1200, "Кинематограф", [956,987,1058,976,873]),
+        ("ru", 30265, "Баскетбол", [3825,4184,3938,3918,3011]),
+        ("ru", 463, "Музыка", [1291,1583,1456,1321,1053]),
+        ("ru", 4665, "Квантовая механика", [1530,1407,1716,2199,1274]),
+        ("ru", 50260, "Роман", [990,986,937,921,779]),
+        ("ru", 6269, "Война и мир", [3269,3777,3708,3281,3008]),
+        ("ru", 7638, "Компьютерная игра", [1812,1546,1496,1428,1238]),
+        ("ru", 7963, "Футбол", [3552,3545,3751,3369,2289]),
+        ("ru", 8474, "Чёрная дыра", [5841,6987,6799,6013,4649]),
+    )
+    rows = [{"id": f"detail-{edition}-wikipedia-{number}", "title": title,
+             "weeks": counts} for edition, number, title, counts in weekly]
+    assert len(rows) == 20 and {row["id"] for row in rows} == DEC25_IDS
+    payload = render_html({
+        "source": DEC25_SOURCE, "source_html_sha256": DEC25_PIN,
+        "observation_start": "2026-11-21", "observation_end": "2026-12-25",
+        "rows": rows,
+    }, measure, scenarios).encode("utf-8")
+    assert hashlib.sha256(payload).hexdigest() == "3283ed829d0b77a66dd2cd05711880c13c726643ebcbc98523c56227eb078b94"
+    return payload
+
+
+def one_request_dec25_view(browser, address, width, pictures, payload):
+    context = browser.new_context(viewport={"width": width, "height": 820},
+                                  java_script_enabled=False, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        response = page.goto(address + "dec25-one-request.html", wait_until="load", timeout=16000)
+        assert response and response.status == 200 and response.body() == payload
+        intro = page.locator("main > p").first.inner_text()
+        assert "2026-11-21–2026-12-25 UTC" in intro
+        assert "20 selected title histories; 200 hypothetical variants" in intro
+        assert "Median direction changes: 0/20" in intro
+        assert "Prior-week direction changes: 0/20" in intro
+        disclosure = page.locator("main > .source-summary")
+        assert "Local diagnostic — not a public release" in disclosure.inner_text()
+        assert "18074669196" in disclosure.inner_text()
+        bounds = disclosure.bounding_box()
+        assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820
+        no_overflow(page)
+        page.screenshot(path=str(pictures / f"{width}-one-request-dec25-source.png"))
+        cards = page.locator("main > details")
+        assert cards.count() == 20
+        assert len(set(cards.evaluate_all("els => els.map(el => el.id)"))) == 20
+        expected = {"detail-en-wikipedia-155311": ["+1126", "+580"],
+                    "detail-ru-wikipedia-10646": ["-1551/2", "-1063"]}
+        for i in range(20):
+            card = cards.nth(i)
+            summary = card.locator("summary")
+            assert card.get_attribute("open") is None
+            page.keyboard.press("Tab")
+            assert summary.evaluate("el => document.activeElement === el")
+            assert summary.evaluate("el => getComputedStyle(el).outlineStyle !== 'none' && parseFloat(getComputedStyle(el).outlineWidth) >= 2")
+            assert summary.bounding_box()["height"] >= 44
+            page.keyboard.press("Enter")
+            assert card.get_attribute("open") is not None
+            assert card.locator(".status").inner_text() == "Median direction unchanged; prior-week direction unchanged"
+            table = card.locator("table")
+            assert table.is_visible() and table.locator("tbody tr").count() == 11
+            assert table.locator("tbody th").all_text_contents() == ["Observed"] + [
+                f"Week {week}: {adjustment:+d}" for week in range(1, 6) for adjustment in (-1, 1)]
+            no_overflow(page)
+            key = card.get_attribute("id")
+            if key in expected:
+                assert table.locator("tbody tr").first.locator("td").all_text_contents() == expected[key]
+                caption = table.locator("caption")
+                caption.evaluate("el => window.scrollBy(0, Math.floor(el.getBoundingClientRect().top) - 16)")
+                for name, target in (("caption", caption), ("header", table.locator("thead")),
+                                     ("observed row", table.locator("tbody tr").first)):
+                    bounds = target.bounding_box()
+                    assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 820, (width, key, name, bounds)
+                    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, (width, key, name, bounds)
+                assert summary.evaluate("el => document.activeElement === el")
+                page.screenshot(path=str(pictures / f"{width}-one-request-dec25-{key.split('-')[1]}.png"))
+            page.keyboard.press("Space")
+            assert card.get_attribute("open") is None and not table.is_visible()
+            no_overflow(page)
+        assert requests and all(urlsplit(url).hostname == "127.0.0.1" for url in requests)
+    finally:
+        context.close()
 
 
 def visitor(browser, address, width, pictures):
@@ -1272,7 +1469,13 @@ def main():
         with tempfile.TemporaryDirectory(prefix="dayflare-http-") as tmp:
             root = Path(tmp)
             stage(members, root / "Dayflare")
+            synthetic = one_request_fixture()
+            dec25 = one_request_dec25_fixture()
+            stage({"synthetic-one-request.html": synthetic,
+                   "dec25-one-request.html": dec25}, root / "Dayflare")
             with server(root) as address:
+                with urlopen(address + "synthetic-one-request.html", timeout=5) as response:
+                    assert response.status == 200 and response.read() == synthetic
                 for name in ("index.html", "app.js", "styles.css", ARCHIVE,
                              "evidence.html", "release-manifest.json",
                              "m1-cross-subject-20261025.html",
@@ -1287,6 +1490,8 @@ def main():
                         hosted_m1_entry_guard(browser, members, address)
                         for width in WIDTHS:
                             visitor(browser, address, width, pictures)
+                            one_request_view(browser, address, width, pictures)
+                            one_request_dec25_view(browser, address, width, pictures, dec25)
                         for width in (390, 1280):
                             identity_view(browser, address, width, pictures)
                             cross_subject_view(browser, address, width, pictures)

@@ -153,6 +153,10 @@ class OneRequestSensitivityTests(unittest.TestCase):
             self.assertEqual({r["title_history_id"] for r in rows}, source.DEC25_IDS)
             self.assertEqual(len({(r["title_history_id"], r["changed_utc_week"],
                                    r["request_adjustment"]) for r in rows}), 220)
+            reader = diagnostic.build(raw, "dec25", html=True)
+            self.assertEqual(reader.count("<details "), 20)
+            self.assertIn("200 hypothetical variants", reader)
+            self.assertEqual(output, diagnostic.build(raw, "dec25"))
             self.assertEqual({r["source"] for r in rows}, {source.DEC25_SOURCE})
             self.assertEqual({r["source_html_sha256"] for r in rows}, {sha256(raw).hexdigest()})
             self.assertEqual({r["observation_start"] for r in rows}, {"2026-11-21"})
