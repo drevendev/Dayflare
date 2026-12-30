@@ -272,3 +272,55 @@ class WeekdayTests(unittest.TestCase):
         wrong_id = raw.replace(b'detail-en-wikipedia-5134', b'detail-en-wikipedia-999999')
         with patch.object(source, 'DEC25_PIN', sha256(wrong_id).hexdigest()), self.assertRaises(ValueError):
             source.extract(wrong_id, 'dec25')
+
+    def test_dec25_atomic_output_real_rendering(self):
+        import json
+        from io import StringIO
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools import m1_weekday_sensitivity as source
+        raw = ''.join(
+            f'<h3 id="heading-{key}">Synthetic — Тест</h3>' + ''.join(
+                f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>{10 if i == 34 else 1}</td></tr>'
+                for i in range(35)
+                for d in ((source.DEC25_START + timedelta(days=i)).isoformat(),))
+            for key in sorted(source.DEC25_IDS)).encode('utf-8')
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reader = root / 'reader.html'
+            reader.write_bytes(raw)
+            with patch.object(source, 'DEC25_PIN', sha256(raw).hexdigest()):
+                report = source.extract(raw, 'dec25')
+                cases = (
+                    ([], json.dumps(report, ensure_ascii=True, indent=2) + '\n'),
+                    (['--html'], source.render(report) + '\n'),
+                    (['--csv'], source.render_csv(report)),
+                )
+                for i, (flags, expected) in enumerate(cases):
+                    with self.subTest(flags=flags):
+                        args = [str(reader), '--panel', 'dec25', *flags]
+                        destination = root / f'report-{i}'
+                        with patch('sys.stdout', StringIO()) as stdout:
+                            source.main(args)
+                            self.assertEqual(stdout.getvalue(), expected)
+                        with patch('sys.stdout', StringIO()) as stdout:
+                            source.main([*args, '--output', str(destination)])
+                            self.assertEqual(stdout.getvalue(), '')
+                        self.assertEqual(destination.read_bytes(), expected.encode('utf-8'))
+                        with self.assertRaises(SystemExit) as failure:
+                            source.main([*args, '--output', str(destination)])
+                        self.assertEqual(failure.exception.code, 2)
+                        self.assertEqual(destination.read_bytes(), expected.encode('utf-8'))
+                failed = root / 'failed.csv'
+                with patch('tools.m1_30_signal_csv.os.link', side_effect=OSError('link failed')):
+                    with self.assertRaises(SystemExit) as failure:
+                        source.main([str(reader), '--panel', 'dec25', '--csv', '--output', str(failed)])
+                self.assertEqual(failure.exception.code, 2)
+                self.assertFalse(failed.exists())
+                self.assertFalse(list(root.glob('.dayflare-weekly-*')))
+            rejected = root / 'rejected.html'
+            with self.assertRaises(SystemExit) as failure:
+                source.main([str(reader), '--panel', 'dec25', '--html', '--output', str(rejected)])
+            self.assertEqual(failure.exception.code, 2)
+            self.assertFalse(rejected.exists())
+            self.assertFalse(list(root.glob('.dayflare-weekly-*')))

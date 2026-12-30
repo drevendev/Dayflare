@@ -404,10 +404,14 @@ Download the [original staged overlay ZIP](https://github.com/drevendev/Dayflare
 as `dec25-overlay.zip` (GitHub sign-in required; provider lists expiry
 27 January 2027 at 18:24:51 UTC, checked 29 December 2026). If it is unavailable,
 use only a previously retained copy matching the digest below; do not
-substitute a newer reader or an earlier public atlas. From the repository root
-at the [accepted source revision](https://github.com/drevendev/Dayflare/tree/0b7394d43d6823d777a2d6624c8da0cc0f68a0f6),
-with Python 3.12+, unzip and sha256sum, choose a fresh output directory and
-unused filenames. Verify the ZIP and extract only the exact dated HTML member:
+substitute a newer reader or an earlier public atlas. From the current repository
+root (the [accepted method revision](https://github.com/drevendev/Dayflare/tree/0b7394d43d6823d777a2d6624c8da0cc0f68a0f6)
+remains the calculation and renderer baseline), with Python 3.12+, unzip and
+sha256sum, choose a fresh output directory and unused filenames. The optional
+`--output` writes complete UTF-8 bytes atomically without replacing an existing
+file; the filesystem must support same-directory hard links. The original
+stdout interface remains available. Verify the ZIP and extract only the exact
+dated HTML member:
 
 ```sh
 set -e
@@ -415,8 +419,8 @@ set -C
 printf '%s  %s\n' c964f02f2ba50f9b290bdcfd8dfa5c32904a2324b02389c93b0371011867a83e dec25-overlay.zip | sha256sum --check
 unzip -p dec25-overlay.zip m1-pages-stage/m1/archives/b9ec01d5cfa4f3a470796019f774b0466293277919d025f218544a7ad30e6e5b/index.html > dec25-atlas.html
 printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
-python -m tools.m1_weekday_sensitivity dec25-atlas.html --panel dec25 --html > dec25-weekday.html
-python -m tools.m1_weekday_sensitivity dec25-atlas.html --panel dec25 --csv > dec25-weekday.csv
+python -m tools.m1_weekday_sensitivity dec25-atlas.html --panel dec25 --html --output dec25-weekday.html
+python -m tools.m1_weekday_sensitivity dec25-atlas.html --panel dec25 --csv --output dec25-weekday.csv
 printf '%s  %s\n' \
   dd8abd25cd67b2c81375177eca14acb9be8afd8854a8a3c6b7c44deb76d00221 dec25-weekday.html \
   3ed28c8fe0a8607f67c2cc20e7e402003e20fcb9c685fa36f7f05a5cf4a688d8 dec25-weekday.csv | sha256sum --check
