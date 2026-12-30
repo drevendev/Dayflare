@@ -348,7 +348,7 @@ def render_weekday_switch_html(csv_text, titles):
             f'<p>Source HTML SHA-256: <code>{e(first["source_html_sha256"])}</code></p></main></html>')
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reader", type=Path)
     output_format = parser.add_mutually_exclusive_group()
@@ -360,7 +360,9 @@ def main():
     output_format.add_argument("--weekday-html", action="store_true",
                                help="show Dec 8 changed quiet/recovery decisions in standalone HTML")
     parser.add_argument("--panel", choices=("dec1-signal", "dec03", "dec06-low-volume", "nov23-niche", "dec08", "dec14", "dec25"), default="dec1-signal")
-    args = parser.parse_args()
+    parser.add_argument("--output", type=Path,
+                        help="Write complete UTF-8 bytes to a new file without replacement")
+    args = parser.parse_args(argv)
     try:
         raw = args.reader.read_bytes()
         if args.weekday_explained_csv or args.weekday_html:
@@ -370,19 +372,19 @@ def main():
                 output = render_weekday_switch_html(output, titles) + "\n"
         else:
             report = build(raw, args.panel)
+            if args.explained_csv:
+                output = render_explained_csv(report)
+            else:
+                output = (render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2)) + "\n"
+        if args.output is not None:
+            from .m1_30_signal_csv import _write_new_csv
+            _write_new_csv(args.output, output.encode("utf-8"))
+        elif hasattr(sys.stdout, "buffer"):
+            sys.stdout.buffer.write(output.encode("utf-8"))
+        else:
+            sys.stdout.write(output)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"QUIET_DIAGNOSTIC_REJECTED: {exc}\n")
-    if args.weekday_explained_csv or args.weekday_html:
-        pass  # fully rendered and validated above before any stdout write
-    elif args.explained_csv:
-        output = render_explained_csv(report)
-    else:
-        output = (render(report) if args.html else json.dumps(report, ensure_ascii=False, indent=2)) + "\n"
-    # HTML and JSON are UTF-8 interchange files, not console-local text.
-    if hasattr(sys.stdout, "buffer"):
-        sys.stdout.buffer.write(output.encode("utf-8"))
-    else:
-        sys.stdout.write(output)
 
 
 if __name__ == "__main__":
