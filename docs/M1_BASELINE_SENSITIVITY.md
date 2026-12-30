@@ -491,3 +491,31 @@ Actions artifact, requiring sign-in and subject to expiry as described above;
 neither output is asserted to be hosted. These are arithmetic stress tests,
 not additional observations, an uncertainty interval, a validated lifecycle
 threshold, a forecast, causation or a count of unique readers.
+
+
+## Quiet/recovery sensitivity for the 25 December staged 20-title atlas
+
+Use the same checked `dec25-atlas.html` from the staged weekday quickstart
+above (SHA-256 `bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507`).
+Use fresh output filenames and the current repository root:
+
+```sh
+set -e
+set -C
+printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
+python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --html > dec25-quiet.html
+python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --explained-csv > dec25-quiet-explained.csv
+```
+
+Open the HTML locally for the activity, quiet and recovery gates, exact
+weekly counts and source-archive member. The CSV contains 240 title/profile
+decisions with signed exact margins. Independent arithmetic on the 20 observed
+weekly histories in the [retained one-request replay](https://github.com/drevendev/Dayflare/pull/579#issuecomment-8217773220)
+found that all 20 reach both activity floors; no title passes the quiet gate
+under any of the twelve profiles. This is a calculation on the retained
+weekly projection, not a new verification of the original reader bytes.
+
+The selected historical window (21 November–25 December UTC) is staged,
+not a hosted reader. No lifecycle thresholds are validated or frozen, and
+no new observations are implied. Matched weekday quiet/recovery export
+remains limited to the Dec 8 panel.
