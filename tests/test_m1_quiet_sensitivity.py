@@ -5,6 +5,8 @@ from io import BytesIO, StringIO, TextIOWrapper
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 from tools import m1_weekday_sensitivity as source
 from tools import m1_quiet_sensitivity as quiet
@@ -701,6 +703,72 @@ class QuietSensitivityTests(unittest.TestCase):
             self.assertEqual(html.count('href="#quiet-'+failure+'"'), 4)
             self.assertIn("Strict increase: 0 requests", html)
             self.assertNotIn(source.DEC25_SOURCE + "#", html)
+
+
+
+class QuietOutputTests(unittest.TestCase):
+    def test_all_modes_atomic_output_and_stdout_parity(self):
+        report = {"rows": [{"id": "detail-ru-wikipedia-1200", "title": "Тест"}]}
+        cases = (
+            ([], "dec25", json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+            (["--html"], "dec25", "<p>Тест</p>\n"),
+            (["--explained-csv"], "dec25", "CSV,Тест\n"),
+            (["--weekday-explained-csv"], "dec08", "Weekday,Тест\n"),
+            (["--weekday-html"], "dec08", "<p>День</p>\n"),
+        )
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reader = root / "reader.html"
+            reader.write_bytes(b"pinned reader")
+            with patch.object(quiet, "build", return_value=report), \
+                 patch.object(quiet, "render", return_value="<p>Тест</p>"), \
+                 patch.object(quiet, "render_explained_csv", return_value="CSV,Тест\n"), \
+                 patch.object(quiet, "render_weekday_explained_csv", return_value="Weekday,Тест\n"), \
+                 patch.object(quiet, "render_weekday_switch_html", return_value="<p>День</p>"):
+                for index, (flags, panel, payload) in enumerate(cases):
+                    with self.subTest(flags=flags):
+                        out = root / f"report-{index}"
+                        args = [str(reader), "--panel", panel, *flags]
+                        stdout = SimpleNamespace(buffer=BytesIO())
+                        with patch.object(quiet.sys, "stdout", stdout):
+                            quiet.main(args)
+                            quiet.main([*args, "--output", str(out)])
+                        self.assertEqual(stdout.buffer.getvalue(), payload.encode("utf-8"))
+                        self.assertEqual(out.read_bytes(), stdout.buffer.getvalue())
+                        self.assertEqual(list(root.glob(".dayflare-weekly-*")), [])
+
+    def test_output_rejection_preserves_destination_and_cleans_temp(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reader = root / "reader.html"
+            reader.write_bytes(b"wrong reader")
+            out = root / "report.html"
+            args = [str(reader), "--html", "--output", str(out)]
+            with patch.object(quiet.sys, "stderr", StringIO()):
+                # Real source validation rejects unpinned bytes.
+                with self.assertRaises(SystemExit) as exc:
+                    quiet.main(args)
+                self.assertEqual(exc.exception.code, 2)
+                self.assertFalse(out.exists())
+                with patch.object(quiet, "build", return_value={}), \
+                     patch.object(quiet, "render", side_effect=ValueError("render rejected")):
+                    with self.assertRaises(SystemExit) as exc:
+                        quiet.main(args)
+                    self.assertEqual(exc.exception.code, 2)
+                self.assertFalse(out.exists())
+                with patch.object(quiet, "build", return_value={}), \
+                     patch.object(quiet, "render", return_value="<p>Complete</p>"):
+                    with patch("tools.m1_30_signal_csv.os.link", side_effect=OSError("link failed")):
+                        with self.assertRaises(SystemExit) as exc:
+                            quiet.main(args)
+                        self.assertEqual(exc.exception.code, 2)
+                    self.assertFalse(out.exists())
+                    out.write_bytes(b"keep me")
+                    with self.assertRaises(SystemExit) as exc:
+                        quiet.main(args)
+                    self.assertEqual(exc.exception.code, 2)
+                    self.assertEqual(out.read_bytes(), b"keep me")
+            self.assertEqual(list(root.glob(".dayflare-weekly-*")), [])
 
 
 if __name__ == "__main__":

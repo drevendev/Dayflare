@@ -497,14 +497,19 @@ threshold, a forecast, causation or a count of unique readers.
 
 Use the same checked `dec25-atlas.html` from the staged weekday quickstart
 above (SHA-256 `bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507`).
-Use fresh output filenames and the current repository root:
+Use fresh output filenames and the current repository root. The optional
+`--output` flag writes complete UTF-8 bytes to a new file atomically, never
+replacing an existing path. A rejected input or failed write leaves no partial
+final output. The destination filesystem must support same-directory hard
+links. Without the flag the original stdout interface remains available.
 
 ```sh
 set -e
 set -C
 printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
-python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --html > dec25-quiet.html
-python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --explained-csv > dec25-quiet-explained.csv
+python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --html --output dec25-quiet.html
+python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --explained-csv --output dec25-quiet-explained.csv
+python -m tools.m1_quiet_sensitivity dec25-atlas.html --panel dec25 --output dec25-quiet.json
 ```
 
 Open the HTML locally for the activity, quiet and recovery gates, exact
