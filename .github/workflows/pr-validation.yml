@@ -81,3 +81,20 @@ jobs:
           path: artifacts/dayflare-30-20261117-partial.zip
           if-no-files-found: error
           retention-days: 14
+
+  joint-weekday-windows:
+    name: Joint weekday CSV regression (Windows Python 3.13)
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact proposed revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, resolved 2026-10-18
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5, resolved 2026-10-18
+        with:
+          python-version: '3.13'
+      - name: Run joint weekday CSV regressions
+        run: python -m unittest discover -s tests -p 'test_m1_30_joint_weekday.py' -v
