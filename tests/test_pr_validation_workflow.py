@@ -28,15 +28,16 @@ class OfflineWorkflowTests(unittest.TestCase):
     def test_exact_head_and_reviewed_action_pins(self):
         self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", self.text)
         actions = re.findall(r"uses: (actions/[a-z-]+)@([0-9a-f]{40})", self.text)
-        self.assertEqual(len(actions), 5)
-        self.assertEqual({name for name, _ in actions},
-                         {"actions/checkout", "actions/setup-python", "actions/upload-artifact"})
-        pins = dict(actions)
-        self.assertEqual(pins["actions/upload-artifact"],
-                         "ea165f8d65b6e75b540449e92b4886f43607fa02")
-        self.assertEqual(len(re.findall(r"(?m)^\s+uses:", self.text)), 5)
-        # All three distinct read-only artifacts use the same reviewed pin.
-        self.assertEqual(sum(name == "actions/upload-artifact" for name, _ in actions), 3)
+        # Check every occurrence; a dict would hide a mismatched duplicate pin.
+        self.assertCountEqual(actions, [
+            ("actions/checkout", "11d5960a326750d5838078e36cf38b85af677262"),
+            ("actions/setup-python", "a26af69be951a213d495a4c3e4e4022e16d87065"),
+        ] * 2 + [
+            ("actions/upload-artifact", "ea165f8d65b6e75b540449e92b4886f43607fa02"),
+        ] * 3)
+        self.assertEqual(len(re.findall(r"(?m)^\s+uses:", self.text)), 7)
+        self.assertEqual(self.text.count("ref: ${{ github.event.pull_request.head.sha || github.sha }}"), 2)
+        self.assertEqual(self.text.count("persist-credentials: false"), 2)
         self.assertIn("python -m tools.m1_20_local_atlas artifacts/m1-20-20261118-local", self.text)
         self.assertIn("name: m1-20-20261118-local-${{ github.event.pull_request.head.sha || github.sha }}", self.text)
         self.assertIn("path: artifacts/m1-20-20261118-local/", self.text)
@@ -53,6 +54,22 @@ class OfflineWorkflowTests(unittest.TestCase):
         self.assertIn("python -m tools.m1_30_portable_bundle --output", self.text)
         self.assertIn("if-no-files-found: error", self.text)
         self.assertIn("retention-days: 14", self.text)
+
+    def test_windows_joint_weekday_job_contract(self):
+        windows = self.text.split("\n  joint-weekday-windows:\n", 1)[1]
+        windows = re.split(r"(?m)^  [a-zA-Z0-9_-]+:\s*$", windows, maxsplit=1)[0]
+        for required in (
+            "runs-on: windows-2025", "timeout-minutes: 5",
+            "ref: ${{ github.event.pull_request.head.sha || github.sha }}",
+            "persist-credentials: false", "python-version: '3.13'",
+            "python -m unittest discover -s tests -p 'test_m1_30_joint_weekday.py' -v",
+        ):
+            self.assertIn(required, windows)
+        self.assertCountEqual(re.findall(r"uses: (actions/[a-z-]+)@([0-9a-f]{40})", windows), [
+            ("actions/checkout", "11d5960a326750d5838078e36cf38b85af677262"),
+            ("actions/setup-python", "a26af69be951a213d495a4c3e4e4022e16d87065"),
+        ])
+        self.assertNotRegex(windows, r"(?m)^\s+(?:if|permissions|continue-on-error):")
 
     def test_bounded_matrix_runs_all_tests_and_compilation(self):
         self.assertIn("timeout-minutes: 5", self.text)
