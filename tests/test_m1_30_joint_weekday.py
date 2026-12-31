@@ -148,6 +148,43 @@ class JointWeekdayTests(unittest.TestCase):
                 joint.render_csv(raw, absolute_floor=-1)
 
 
+    def test_csv_embedded_lf_and_record_terminators(self):
+        rows = fixture()
+        for row in rows:
+            if row['project_page_id'] == 'en.wikipedia:1':
+                row.update(title='Synthetic, "quoted"', subject='culture\nsynthetic')
+        raw = encode(rows)
+        pin = hashlib.sha256(raw).hexdigest()
+        with patch.object(joint, 'PIN', pin):
+            for floor in (0, 1, 2):
+                with self.subTest(floor=floor):
+                    result = json.loads(joint.render(raw, absolute_floor=floor))
+                    blob = joint.render_csv(raw, absolute_floor=floor)
+                    self.assertEqual(blob, joint.render_csv(raw, absolute_floor=floor))
+                    def parse(payload):
+                        return list(csv.DictReader(io.StringIO(payload.decode('utf-8'), newline='')))
+                    data = parse(blob)
+                    self.assertEqual(len(data), 30)
+                    self.assertEqual([r['project_page_id'] for r in data],
+                                     sorted({r['project_page_id'] for r in rows}))
+                    self.assertEqual(blob.count(b'\r\n'), 31)
+                    self.assertEqual(blob.count(b'\n'), 32)
+                    self.assertIn(b'"Synthetic, ""quoted"""', blob)
+                    self.assertIn(b'"culture\nsynthetic"', blob)
+                    for row, entry in zip(data, result['entries'], strict=True):
+                        for key in ('project_page_id', 'title', 'subject', 'category'):
+                            self.assertEqual(row[key], entry[key])
+                        for key in ('method', 'source_csv_sha256', 'earlier_end', 'later_end', 'overlap_days', 'limits'):
+                            self.assertEqual(row[key], str(result[key]))
+                        self.assertEqual(row['absolute_floor_requests'], str(floor))
+                        self.assertEqual(row['qualifying_scenario_count'], str(len(entry['joint_scenarios'])))
+                        self.assertEqual([int(row[k]) for k in ('full', *joint.DAYS[1:])],
+                                         [int(k in entry['joint_scenarios']) for k in joint.DAYS])
+                    self.assertTrue(blob.endswith(b'\r\n'))
+                    changed = blob[:-2] + b'\n'
+                    self.assertEqual(parse(changed), data)
+                    self.assertNotEqual(hashlib.sha256(changed).digest(), hashlib.sha256(blob).digest())
+
     def test_floor_sweep_parity_and_bounds(self):
         rows = fixture()
         for row in rows:
