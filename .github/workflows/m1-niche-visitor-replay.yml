@@ -689,3 +689,60 @@ jobs:
             artifacts/additional-dec03/Dayflare/browser/
           if-no-files-found: error
           retention-days: 30
+
+  portable-csv:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Replay exact retained CSV without checkout newline conversion
+        shell: python
+        run: |
+          import csv
+          import hashlib
+          import io
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+
+          pin = "7099eeb63b7db35411f349a332b852f1371b8d1b44f6f6e164fed903dea8a79d"
+          reference = subprocess.check_output([
+              "git", "cat-file", "blob",
+              "HEAD:downloads/dayflare-19-2026-11-23-weekly-signals.csv",
+          ])
+          digest = lambda raw: hashlib.sha256(raw).hexdigest()
+          assert digest(reference) == pin, "committed reference digest mismatch"
+          with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+              outputs = [Path(tmp) / name for name in ("first.csv", "second.csv")]
+              for output in outputs:
+                  subprocess.check_call([sys.executable, "-m", "tools.m1_niche_signal_csv", str(output)])
+                  raw = output.read_bytes()
+                  assert digest(raw) == pin and raw == reference, "export byte mismatch"
+              assert outputs[0].read_bytes() == outputs[1].read_bytes()
+              parse = lambda raw: list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline="")))
+              rows = parse(reference)
+              assert len(rows) == len({row["project_page_id"] for row in rows}) == 19
+              changed = Path(tmp) / "lf-negative.csv"
+              changed.write_bytes(reference.replace(b"\r\n", b"\n"))
+              assert parse(changed.read_bytes()) == rows, "negative control must preserve parsed rows"
+              assert digest(changed.read_bytes()) != pin, "newline mutation must fail the digest"
+          print("PASS: two exact exports, 19 distinct identities, LF mutation rejected by digest")
+      - name: Existing retained-source arithmetic and tamper checks
+        shell: python
+        run: |
+          import subprocess
+          import sys
+          subprocess.check_call([sys.executable, "-m", "unittest", "discover", "-s", "tests",
+                                 "-p", "test_m1_niche_signal_csv.py", "-v"])
