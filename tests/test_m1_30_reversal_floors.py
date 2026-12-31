@@ -44,6 +44,61 @@ class ReversalFloorTests(unittest.TestCase):
                 self.assertEqual(int(s[m + '_zero_transitions']), sum(d['metric'] == m and d['status'] == 'zero_transition' for d in selected))
 
 
+    def test_undefined_relative_counts_reconcile_with_detail(self):
+        rows = [
+            ('en.wikipedia:1', 'en.wikipedia', 'A, "B"',
+             {'median': (-1, 1, 2, 0), 'previous_week': (0, 1, 1, 0)}),
+            ('ru.wikipedia:2', 'ru.wikipedia', 'Synthetic control',
+             dict.fromkeys(METRICS, (-1, 1, 2, 2))),
+        ]
+
+        def read(raw):
+            return list(csv.DictReader(StringIO(raw.decode('utf-8'), newline='')))
+
+        def reconcile(detail, summary):
+            self.assertEqual(len(detail), len(FLOORS) * 4)
+            self.assertEqual(len(summary), len(FLOORS) * 3)
+            for s in summary:
+                selected = [d for d in detail
+                            if all(d[k] == s[k] for k in ('absolute_floor', 'relative_percent_floor'))
+                            and (s['edition'] == 'all' or d['edition'] == s['edition'])]
+                for metric in METRICS:
+                    self.assertEqual(int(s[metric + '_undefined_relative']),
+                                     sum(d['metric'] == metric and d['status'] == 'undefined_relative'
+                                         for d in selected))
+
+        # Exercise each summary column with a nonzero count, not just zeros.
+        for undefined, transition in (METRICS, METRICS[::-1]):
+            with self.subTest(undefined_metric=undefined):
+                sample = [(identity, edition, title,
+                           {undefined: metrics['median'], transition: metrics['previous_week']})
+                          for identity, edition, title, metrics in rows]
+                detail = read(render(sample, detail=True))
+                summary = read(render(sample))
+                reconcile(detail, summary)
+                for d in detail:
+                    if d['project_page_id'] == 'en.wikipedia:1':
+                        self.assertEqual(d['title'], 'A, "B"')
+                by_detail = {(d['absolute_floor'], d['relative_percent_floor'],
+                              d['edition'], d['metric']): d['status'] for d in detail}
+                self.assertEqual(by_detail['0', '1', 'en.wikipedia', undefined], 'undefined_relative')
+                self.assertEqual(by_detail['0', '1', 'en.wikipedia', transition], 'zero_transition')
+                self.assertEqual(by_detail['0', '0', 'en.wikipedia', undefined], 'opposite')
+                by_summary = {(s['absolute_floor'], s['relative_percent_floor'], s['edition']): s
+                              for s in summary}
+                column = undefined + '_undefined_relative'
+                for edition, count in (('all', '1'), ('en.wikipedia', '1'), ('ru.wikipedia', '0')):
+                    self.assertEqual(by_summary['0', '1', edition][column], count)
+                    self.assertEqual(by_summary['0', '0', edition][column], '0')
+                # Simulate dropping the nonzero count during summary serialization.
+                altered = [dict(s) for s in summary]
+                victim = next(s for s in altered if (s['absolute_floor'], s['relative_percent_floor'],
+                                                       s['edition']) == ('0', '1', 'en.wikipedia'))
+                victim[column] = '0'
+                with self.assertRaises(AssertionError):
+                    reconcile(detail, altered)
+
+
     def test_comparison_quickstart_links_and_scope(self):
         root = Path(__file__).resolve().parents[1]
         readme = (root / "README.md").read_text(encoding="utf-8")
