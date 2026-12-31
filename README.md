@@ -37,6 +37,35 @@ No installation or download required. The 19-title atlas covers 665 daily reques
 Save the HTML file and open it in a browser, or save the CSV and import it as UTF-8. If a raw link shows source text, use Save link as. These links are offline copies; the hosted 19-title reader above is a separate access route to the same dated bytes. The selected cohorts and their observation windows differ: do not combine them as one ranking.
 
 
+### Export the staged 25 December daily data (not published)
+
+For spreadsheet analysis of all 20 selected EN/RU title histories (700 daily
+request counts, 21 November–25 December 2026 UTC), use the exact staged reader
+`dec25-atlas.html` from the [checked overlay extraction instructions](docs/M1_BASELINE_SENSITIVITY.md#weekday-sensitivity-for-the-25-december-staged-20-title-atlas).
+The original overlay requires GitHub sign-in; its listed expiry is
+27 January 2027 at 18:24:51 UTC (checked 31 December 2026). A separately
+retained copy is usable only if the reader digest matches. This is not a
+public Pages download.
+
+From the repository root with Python 3.12+, `sha256sum`, and an unused CSV
+destination on a filesystem supporting same-directory hard links:
+
+```sh
+set -e
+printf '%s  %s\n' bb0fec9cc9501b956f30bd0209ce2852b0c64068e6f09436ebae180dc4c82507 dec25-atlas.html | sha256sum --check
+python -m tools.m1_dec25_reader_csv dec25-atlas.html dec25-daily.csv
+printf '%s  %s\n' a859e688fcac625790ec3edc4140aaa6e25f855e00784c5bf1d498bdf4ff7b58 dec25-daily.csv | sha256sum --check
+```
+
+Import the CSV as UTF-8 (700 data rows, 14 columns). Filter by `edition`,
+`selected_page_id` and `utc_date`; sum `requests` over the same dates.
+For example, 19–25 December UTC: Chess (EN, 5134) has 37,592 requests and
+Шахматы (RU, 10646) has 4,283. These are separate title-scoped request
+histories, not unique readers or proven historical identity equivalence.
+The exporter refuses a changed reader or existing destination. No browser,
+new Wikimedia requests, or upstream authentication is required or implied.
+See the [accepted exporter #589](https://github.com/drevendev/Dayflare/pull/589).
+
 ### Newer 30-title historical candidate (8 December 2026) — not published
 
 The wider historical candidate contains 30 selected EN/RU title histories and 1,050 daily request counts, 4 November–8 December 2026 UTC (retrieved 11 December 22:22:29 UTC). It is not a Pages release; the older public and offline editions above remain unchanged. Rebuild the exact accepted reader using the source ZIP below while it remains available, rather than looking for the expired browser candidate ZIP.
