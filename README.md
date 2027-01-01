@@ -27,6 +27,9 @@ No installation or download required. The 19-title atlas covers 665 daily reques
 
 ## Offline archives and CSV
 
+**Local Dec 29 change evidence (unpublished):** extract the exact staged reader from [Actions artifact 18380972011](https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011) (sign-in may be required), member `m1-pages-stage/m1/archives/ca55732d89b684b91d6e0a4f07fcdc33e15a907e2522bc246ba4fc4d0dfd960f/index.html`. Run `python -m tools.m1_dec29_change_evidence reader.html evidence.html` to generate a new offline HTML file. The report combines observed median/previous-week directions, matched-weekday and ±1 request sensitivity, and seven exact day-pair contributions per history. It uses the existing pinned-reader validators; no network or new measurement. No flag is not a guarantee of robustness; the report is not a public release.
+
+
 - **[30-title atlas (HTML)](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-30-2026-11-21.html)** — broad selection, 18 October–21 November 2026 UTC. [Details and verification](#try-the-expanded-atlas--30-measured-histories-21-nov-2026).
 - **[19-title atlas (HTML, filters and direction summary)](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-19-2026-11-23-summary.html)** — separate niche selection, 20 October–23 November 2026 UTC; discover opposite weekly changes and see counts for the visible selection. [Details and verification](#explore-a-separate-niche-atlas--19-measured-histories-23-nov-2026).
 - **[19-title weekly signals (CSV)](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-19-2026-11-23-weekly-signals.csv)** — analyze the same niche observations in a spreadsheet; no Python required.
