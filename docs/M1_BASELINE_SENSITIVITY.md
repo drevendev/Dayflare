@@ -528,3 +528,46 @@ The selected historical window (21 November–25 December UTC) is staged,
 not a hosted reader. No lifecycle thresholds are validated or frozen, and
 no new observations are implied. Matched weekday quiet/recovery export
 remains limited to the Dec 8 panel.
+
+
+## Weekday sensitivity for the 29 December staged 20-title atlas
+
+The separate staged reader covers 25 November–29 December 2026 UTC: 700
+daily title-scoped request counts across 20 selected EN/RU histories. See
+the [staged acceptance receipt](https://github.com/drevendev/Dayflare/issues/12#issuecomment-8274787032).
+This is not a published Pages reader. Obtain the
+[original overlay](https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011)
+(GitHub sign-in required, listed expiry 31 January 2027 at 04:21:06 UTC,
+checked 1 January 2027), or an exact retained copy. Use unused output
+filenames, Python 3.12+, unzip and sha256sum from the repository root.
+The output filesystem must support same-directory hard links.
+
+```sh
+set -e
+set -C
+printf '%s  %s\n' 201d43362050256d588f4e5dcc793256f56fac6ba242fdcf5730e1a8a8281640 dec29-overlay.zip | sha256sum --check
+unzip -p dec29-overlay.zip m1-pages-stage/m1/archives/ca55732d89b684b91d6e0a4f07fcdc33e15a907e2522bc246ba4fc4d0dfd960f/index.html > dec29-atlas.html
+printf '%s  %s\n' 517c930f3f548975a50a51262cef37a29a89cd2c87a1087340f324b0a4ca2b0d dec29-atlas.html | sha256sum --check
+python -m tools.m1_weekday_sensitivity dec29-atlas.html --panel dec29 --html --output dec29-weekday.html
+python -m tools.m1_weekday_sensitivity dec29-atlas.html --panel dec29 --csv --output dec29-weekday.csv
+printf '%s  %s\n' 829a69f951f5f08d8d0b4e8434f2aad0984e13dbc32abc3c7fcd3e48ee6763e8 dec29-weekday.csv | sha256sum --check
+```
+
+The independent 1 January arithmetic reference reconciled all 700 reader
+table values against the staged daily CSV and calculated 160 scenarios
+(20 observed, 140 hypothetical). Its CSV digest is the reference above;
+the integrated CLI must reproduce it before acceptance. Median-change
+direction is sensitive for EN Cinema and RU Cinema (2/20); preceding-week
+direction is sensitive for EN Black hole, RU Cinema and RU Black hole (3/20).
+RU Cinema's observed five weekly totals are 943 / 1,061 / 1,006 / 916 / 974.
+Its latest-week deltas are −0.5 against the four-week median and +58 against
+the preceding week. Omitting Monday from all five weeks gives −120.5 and
+−82, respectively; the latter changes direction. The diagnostic index and
+tables retain the exact UTC weekday and both comparison bases.
+
+Compare six-day totals only with six-day totals. Zero is a separate
+direction. This is a hypothetical sensitivity check within a selected
+historical panel, not additional data, a causal explanation, independent
+samples, a confidence interval, a validated lifecycle label or a forecast.
+The report links to its staged artifact, not an asserted public topic URL.
+No new provider requests or modification of earlier panels is required.
