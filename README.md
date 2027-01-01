@@ -66,6 +66,18 @@ The exporter refuses a changed reader or existing destination. No browser,
 new Wikimedia requests, or upstream authentication is required or implied.
 See the [accepted exporter #589](https://github.com/drevendev/Dayflare/pull/589).
 
+For a smaller spreadsheet, select stable edition/page IDs and an inclusive UTC date range:
+
+```sh
+python -m tools.m1_dec25_reader_csv dec25-atlas.html chess-week.csv \
+  --series en.wikipedia:5134 --series ru.wikipedia:10646 \
+  --start 2026-12-19 --end 2026-12-25
+```
+
+This produces 14 rows with the same 14 fields and full-reader provenance.
+The original observation-window fields remain unchanged; `utc_date` identifies
+selected days. Omitting all options preserves the full export.
+
 ### Newer 30-title historical candidate (8 December 2026) — not published
 
 The wider historical candidate contains 30 selected EN/RU title histories and 1,050 daily request counts, 4 November–8 December 2026 UTC (retrieved 11 December 22:22:29 UTC). It is not a Pages release; the older public and offline editions above remain unchanged. Rebuild the exact accepted reader using the source ZIP below while it remains available, rather than looking for the expired browser candidate ZIP.

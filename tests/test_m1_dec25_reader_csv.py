@@ -78,6 +78,58 @@ class ReaderCSVTests(unittest.TestCase):
             self.assertEqual(rows[0]['title'], 'A & Б')
             self.assertEqual(rows[0]['requests'], '0')
 
+    def test_subset_preserves_rows_metadata_order_and_default(self):
+        raw = fixture().encode('utf-8')
+        with patch.object(m, 'PIN', m.sha256(raw).hexdigest()):
+            full = m.render(raw)
+            chosen = [('ru.wikipedia', 10646), ('en.wikipedia', 5134)]
+            first = m.END - timedelta(days=6)
+            sub = m.render(raw, series=chosen, start=first, end=m.END)
+            def rows(data):
+                return list(csv.reader(StringIO(data.decode('utf-8'), newline='')))
+            base = rows(full)
+            expected = [base[0]] + [r for r in base[1:] if (r[0], int(r[1])) in chosen
+                                      and first.isoformat() <= r[4] <= m.END.isoformat()]
+            self.assertEqual(rows(sub), expected)
+            self.assertEqual(len(expected), 15)
+            self.assertEqual(m.render(raw, series=sorted(m.IDS), start=m.START, end=m.END), full)
+            self.assertEqual(m.render(raw, series=chosen[::-1], start=first), sub)
+
+    def test_invalid_selection_and_unselected_corruption(self):
+        raw = fixture().encode('utf-8')
+        with patch.object(m, 'PIN', m.sha256(raw).hexdigest()):
+            for opts in ({'series': []}, {'series': [('en.wikipedia', 1)]},
+                         {'series': [('en.wikipedia', 5134)] * 2},
+                         {'start': m.START - timedelta(days=1)},
+                         {'end': m.END + timedelta(days=1)},
+                         {'start': m.END, 'end': m.START}):
+                with self.subTest(opts=opts), self.assertRaises(ValueError):
+                    m.render(raw, **opts)
+        damaged = raw.replace(b'<td>0</td>', b'<td>00</td>', 1)
+        with patch.object(m, 'PIN', m.sha256(damaged).hexdigest()):
+            with self.assertRaises(ValueError):
+                m.render(damaged, series=[('ru.wikipedia', 10646)])
+
+    def test_cli_subset_and_no_overwrite(self):
+        from contextlib import redirect_stdout, redirect_stderr
+        raw = fixture().encode('utf-8')
+        with tempfile.TemporaryDirectory() as d, patch.object(m, 'PIN', m.sha256(raw).hexdigest()):
+            source, out = Path(d)/'source.html', Path(d)/'out.csv'
+            source.write_bytes(raw)
+            args = [str(source), str(out), '--series', 'en.wikipedia:5134',
+                    '--start', '2026-12-25', '--end', '2026-12-25']
+            with redirect_stdout(StringIO()) as stdout:
+                self.assertEqual(m.main(args), 0)
+            self.assertIn('1 reader-only daily rows', stdout.getvalue())
+            saved = out.read_bytes()
+            self.assertEqual(saved.count(b'\r\n'), 2)
+            for bad in (args, args[:2] + ['--series', 'en.wikipedia:1'],
+                        args[:2] + ['--start', '20261225']):
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
+                    m.main(bad)
+                self.assertEqual(exc.exception.code, 2)
+                self.assertEqual(out.read_bytes(), saved)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -52,19 +52,51 @@ def _rows(text):
                    'pinned_unpublished_reader_only_not_upstream_verified')
 
 
-def render(raw):
+def _selection(series, start, end):
+    start, end = start or START, end or END
+    if not START <= start <= end <= END:
+        raise ValueError('UTC selection must be within the complete observation window')
+    if series is None:
+        return IDS, start, end
+    chosen = set(series)
+    if not chosen or len(chosen) != len(series) or not chosen <= IDS:
+        raise ValueError('unknown, empty or duplicate series selection')
+    return chosen, start, end
+
+
+def _series(value):
+    match = re.fullmatch(r'(en|ru)\.wikipedia:([1-9][0-9]*)', value)
+    if not match:
+        raise argparse.ArgumentTypeError('expected edition:page_id, e.g. en.wikipedia:5134')
+    return match[1] + '.wikipedia', int(match[2])
+
+
+def _utc_date(value):
+    try:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() == value:
+            return parsed
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError('expected YYYY-MM-DD UTC date')
+
+
+def render(raw, *, series=None, start=None, end=None):
     if sha256(raw).hexdigest() != PIN:
         raise ValueError('Dec25 reader SHA-256 mismatch')
     out = StringIO(newline='')
     writer = csv.writer(out, lineterminator='\r\n')
     writer.writerow(FIELDS)
-    writer.writerows(_rows(raw.decode('utf-8')))
+    chosen, first, last = _selection(series, start, end)
+    rows = list(_rows(raw.decode('utf-8')))
+    writer.writerows(row for row in rows if row[:2] in chosen
+                     and first.isoformat() <= row[4] <= last.isoformat())
     return out.getvalue().encode('utf-8')
 
 
-def export(source, destination):
+def export(source, destination, *, series=None, start=None, end=None):
     source, destination = Path(source), Path(destination)
-    data = render(source.read_bytes())
+    data = render(source.read_bytes(), series=series, start=start, end=end)
     tmp = tempfile.NamedTemporaryFile(dir=destination.parent, delete=False)
     path = Path(tmp.name)
     try:
@@ -81,12 +113,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reader', type=Path)
     parser.add_argument('csv', type=Path)
+    parser.add_argument('--series', action='append', type=_series,
+                        help='repeat edition:page_id to select specific histories')
+    parser.add_argument('--start', type=_utc_date, help='inclusive UTC start')
+    parser.add_argument('--end', type=_utc_date, help='inclusive UTC end')
     args = parser.parse_args(argv)
     try:
-        digest = export(args.reader, args.csv)
+        chosen, first, last = _selection(args.series, args.start, args.end)
+        digest = export(args.reader, args.csv, series=args.series,
+                        start=args.start, end=args.end)
     except (ValueError, OSError) as exc:
         parser.exit(2, f'READER_CSV_REJECTED: {exc}\n')
-    print(f'700 reader-only daily rows; SHA-256 {digest}')
+    print(f'{len(chosen) * ((last - first).days + 1)} reader-only daily rows; SHA-256 {digest}')
     return 0
 
 
