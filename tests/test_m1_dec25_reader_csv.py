@@ -131,7 +131,6 @@ class ReaderCSVTests(unittest.TestCase):
                 self.assertEqual(out.read_bytes(), saved)
 
 
-
     def test_dec29_exact_profile_and_explicit_selection(self):
         raw = fixture(m.DEC29_START).encode('utf-8')
         pin = m.sha256(raw).hexdigest()
