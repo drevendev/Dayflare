@@ -49,6 +49,16 @@ def signed(value):
     return ('+' if value > 0 else '') + str(value)
 
 
+def overview(rows, label):
+    parts = ['<table class="overview"><caption>All selected histories — flagged first</caption><thead><tr><th scope="col">History / flags</th><th scope="col">Latest week</th><th scope="col">Δ median</th><th scope="col">Δ previous</th></tr></thead><tbody>']
+    for row in rows:
+        count = len(row['flags'])
+        flag_text = f'{count} flag' + ('s' if count != 1 else '') if count else 'No flags in tested cases'
+        parts.append(f'<tr><th scope="row"><a href="#{row["id"]}">{label(row)}</a><small>{flag_text}</small></th><td>{row["weeks"][-1]:,}</td><td>{signed(row["median"])}</td><td>{signed(row["step"])}</td></tr>')
+    parts.append('</tbody></table>')
+    return ''.join(parts)
+
+
 CSS = """*{box-sizing:border-box}body{margin:0;background:#f4f3ef;color:#202b36;font:16px/1.5 system-ui,sans-serif}
 main{max-width:65rem;margin:auto;padding:1rem}header{border-top:5px solid #155a76}
 h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1}a{color:#155a76}a:focus-visible,summary:focus-visible{outline:3px solid #155a76;outline-offset:3px}
@@ -56,6 +66,7 @@ nav a{display:inline-block;padding:.65rem .3rem;min-height:44px}details{backgrou
 summary{font-weight:650;cursor:pointer;min-height:44px;padding:.5rem;overflow-wrap:anywhere}
 table{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.35rem .2rem;border-bottom:1px solid #ccd3d5;overflow-wrap:anywhere}
 caption{text-align:left;font-weight:bold;margin:.6rem 0}.bar{height:.5rem;background:#dce7ea}.bar span{display:block;height:100%;background:#155a76}
+.overview th:first-child{width:40%}.overview td{vertical-align:top}.overview th a{display:block;min-height:44px;padding:.4rem 0}.overview small{display:block;font-weight:400}.overview td{font-variant-numeric:tabular-nums}
 code{overflow-wrap:anywhere}.flags{color:#79421f;font-weight:600}footer{margin-top:2rem}@media(max-width:400px){table{font-size:.82rem}}"""
 
 
@@ -65,13 +76,11 @@ def render(rows):
         return f'<span lang="{row["lang"]}">{escape(row["title"])}</span> · {row["lang"].upper()}'
     def day(i):
         return (daily.DEC29_START + timedelta(days=i)).isoformat()
-    links = ''.join(f'<li><a href="#{row["id"]}">{label(row)}</a></li>' for row in flagged)
-    listing = '<ul>' + links + '</ul>' if links else '<p>No diagnostic flags in these tests.</p>'
     parts = ['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dayflare | Change evidence</title><style>', CSS,
              '</style></head><body><main><header><p>Dayflare · unpublished offline diagnostic</p><h1>Which changes deserve a closer look?</h1>',
              '<p>25 November–29 December 2026 UTC · 20 selected EN/RU title histories · 700 daily request counts.</p>',
              '<p>Historical data, not a live feed. Requests are not unique readers, causes or importance. Hypothetical cases are not forecasts or confidence intervals.</p></header>',
-             f'<nav aria-label="Flagged histories"><h2 id="evidence-index">{len(flagged)} of {len(rows)} histories have diagnostic flags</h2>{listing}</nav>',
+             f'<section aria-labelledby="evidence-index"><h2 id="evidence-index">{len(flagged)} of {len(rows)} histories have diagnostic flags</h2><p>Select a history, then expand its detail if needed. Δ values are requests, not percentages.</p>{overview(rows, label)}</section>',
              '<p>Flags mark opposite observed directions or a sign/tie change in a tested scenario. No flag does not establish general robustness. Median and previous-week comparisons are distinct.</p><h2>All histories</h2>']
     for row in rows:
         v, w = row['values'], row['weeks']
@@ -91,7 +100,7 @@ def render(rows):
         for i in range(7):
             parts.append(f'<tr><th scope="row">{day(21+i)} / {day(28+i)}</th><td>{v[21+i]:,}</td><td>{v[28+i]:,}</td><td>{signed(v[28+i]-v[21+i])}</td></tr>')
         parts.append(f'</tbody><tfoot><tr><th scope="row">Sum</th><td>{w[3]:,}</td><td>{w[4]:,}</td><td>{signed(row["step"])}</td></tr></tfoot></table>')
-        parts.append('<p>Matched days decompose the adjacent-week change only, not the median change or its cause.</p><p><a href="#evidence-index">Back to flagged histories</a></p></details>')
+        parts.append('<p>Matched days decompose the adjacent-week change only, not the median change or its cause.</p><p><a href="#evidence-index">Back to history overview</a></p></details>')
     parts.append(f'<footer><h2>Provenance</h2><p>Method: v0-empirical-35d; matched-weekday-omission-v1; one-request-sensitivity-v1. Source: pinned staged HTML, origin not independently authenticated. <a href="{weekday.DEC29_SOURCE}">Original Actions artifact</a> (sign-in may be required). Member: <code>{weekday.DEC29_MEMBER}</code>. SHA-256 <code>{daily.DEC29_PIN}</code>.</p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></footer></main></body></html>\n')
     return ''.join(parts)
 
