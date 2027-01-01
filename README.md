@@ -93,6 +93,24 @@ printf '%s  %s\n' a58c67b8dfa33e94167e4ced67e245b87d25b18cae6449633d47314de53781
 700 rows, 14 fields, same reader-only schema and create-only destination requirement.
 For 23–29 December UTC, Chess (EN, 5134) has 30,655 requests and Шахматы (RU, 10646) has 4,251. Select those IDs and dates with the existing `--series`, `--start` and `--end` options alongside the explicit `--snapshot` flag. The default remains the pinned 25 December reader; wrong snapshot bytes are rejected. No new observations, unique-reader estimates or upstream authentication are implied.
 
+#### Check whether one request changes a direction
+
+Use the same pinned Dec29 reader above, not a new acquisition. Choose new output paths:
+
+```sh
+python -m tools.m1_one_request_sensitivity dec29-atlas.html --panel dec29 --output dec29-one-request.csv
+python -m tools.m1_one_request_sensitivity dec29-atlas.html --panel dec29 --html --output dec29-one-request.html
+```
+
+The independent reference from all 700 daily observations contains 220 rows
+(20 observed, 200 hypothetical one-request adjustments). For Russian Cinema,
+the latest week has 974 requests against a prior-four-week median of 974.5.
+One extra latest-week request would change the median difference from −0.5
+to +0.5, while its adjacent-week difference remains positive. This is a
+hypothetical arithmetic sensitivity test, not a new observation, forecast,
+confidence interval, or lifecycle classification. The source remains a staged
+Actions artifact, not a public release. The other pinned profiles are unchanged.
+
 ### Newer 30-title historical candidate (8 December 2026) — not published
 
 The wider historical candidate contains 30 selected EN/RU title histories and 1,050 daily request counts, 4 November–8 December 2026 UTC (retrieved 11 December 22:22:29 UTC). It is not a Pages release; the older public and offline editions above remain unchanged. Rebuild the exact accepted reader using the source ZIP below while it remains available, rather than looking for the expired browser candidate ZIP.
