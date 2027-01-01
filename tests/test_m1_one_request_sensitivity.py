@@ -190,6 +190,71 @@ class OneRequestSensitivityTests(unittest.TestCase):
 
 
 
+    def test_dec29_pinned_reader_one_request_boundary(self):
+        # Synthetic daily allocation of an independently observed Cinema weekly
+        # vector; not new provider evidence. Other histories are synthetic.
+        self.assertEqual(source.DEC29_PIN,
+                         "517c930f3f548975a50a51262cef37a29a89cd2c87a1087340f324b0a4ca2b0d")
+        cinema = "detail-ru-wikipedia-1200"
+        chunks = []
+        for key in sorted(source.DEC29_IDS):
+            chunks.append(f'<h3 id="heading-{key}">Synthetic {key}</h3>')
+            weeks = [943, 1061, 1006, 916, 974] if key == cinema else [70, 140, 210, 280, 350]
+            daily = [n for w in weeks for n in [w] + [0]*6]
+            for i, n in enumerate(daily):
+                day = (source.DEC29_START + timedelta(days=i)).isoformat()
+                chunks.append(f'<tr id="day-{key}-{day}"><th scope="row">{day}</th><td>{n}</td></tr>')
+        raw = "".join(chunks).encode()
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            diagnostic.build(raw, "dec29")
+        with patch.object(source, "DEC29_PIN", sha256(raw).hexdigest()):
+            output = diagnostic.build(raw, "dec29")
+            self.assertEqual(output, diagnostic.build(raw, "dec29"))
+            rows = list(csv.DictReader(StringIO(output)))
+            self.assertEqual(len(rows), 220)
+            self.assertEqual({r["title_history_id"] for r in rows}, source.DEC29_IDS)
+            self.assertEqual({r["source"] for r in rows}, {source.DEC29_SOURCE})
+            self.assertEqual({r["source_html_sha256"] for r in rows}, {sha256(raw).hexdigest()})
+            self.assertEqual({r["observation_start"] for r in rows}, {"2026-11-25"})
+            self.assertEqual({r["observation_end"] for r in rows}, {"2026-12-29"})
+            self.assertEqual(sum(r["scenario"] == "observed" for r in rows), 20)
+            picked = {(r["changed_utc_week"], r["request_adjustment"]): r
+                      for r in rows if r["title_history_id"] == cinema}
+            observed = picked[("", "0")]
+            self.assertEqual((observed["median_delta_numerator"],
+                              observed["median_delta_denominator"],
+                              observed["prior_week_delta_requests"]), ("-1", "2", "58"))
+            positive = picked[("5", "1")]
+            self.assertEqual((positive["median_delta_numerator"],
+                              positive["median_delta_denominator"],
+                              positive["prior_week_delta_requests"]), ("1", "2", "59"))
+            self.assertEqual(picked[("1", "-1")]["median_delta_numerator"], "0")
+            self.assertEqual(picked[("3", "-1")]["median_delta_numerator"], "0")
+            reader = diagnostic.build(raw, "dec29", html=True)
+            self.assertEqual(reader.count("<details "), 20)
+            self.assertIn("200 hypothetical variants", reader)
+            self.assertIn("Median direction changes: 1/20", reader)
+            self.assertIn("Prior-week direction changes: 0/20", reader)
+            self.assertIn("Local diagnostic", reader)
+            for panel in ("dec1-signal", "dec06-low-volume", "dec14", "dec25"):
+                with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                    diagnostic.build(raw, panel)
+            stdout = SimpleNamespace(buffer=BytesIO())
+            with patch.object(diagnostic.Path, "read_bytes", return_value=raw), \
+                 patch.object(diagnostic.sys, "stdout", stdout):
+                diagnostic.main(["reader.html", "--panel", "dec29"])
+            self.assertEqual(stdout.buffer.getvalue(), output.encode("utf-8"))
+        incomplete = "".join(chunks[:-1]).encode()
+        with patch.object(source, "DEC29_PIN", sha256(incomplete).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "incomplete daily table"):
+                diagnostic.build(incomplete, "dec29")
+        wrong_day = raw.replace(b'>2026-11-25</th>', b'>2026-11-26</th>', 1)
+        self.assertNotEqual(wrong_day, raw)
+        with patch.object(source, "DEC29_PIN", sha256(wrong_day).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "unexpected daily date or order"):
+                diagnostic.build(wrong_day, "dec29")
+
+
 class OneRequestOutputTests(unittest.TestCase):
     def test_atomic_file_output_and_stdout_parity(self):
         with TemporaryDirectory() as tmp:
