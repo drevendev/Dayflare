@@ -1,6 +1,8 @@
 """Synthetic integration controls; real Dec29 acceptance is a separate replay."""
 from datetime import timedelta
 from hashlib import sha256
+from html import escape
+from fractions import Fraction
 from pathlib import Path
 import tempfile
 import unittest
@@ -36,9 +38,28 @@ class ChangeEvidenceTests(unittest.TestCase):
             html = m.build(raw)
             self.assertEqual(html, m.build(raw))
             self.assertEqual(html.count(b'<details id='), 20)
-            self.assertEqual(html.count(b'<caption>'), 40)
+            self.assertEqual(html.count(b'<caption>'), 41)
+            self.assertEqual(html.count(b'<table class="overview">'), 1)
+            for row in rows:
+                self.assertEqual(html.count(f'href="#{row["id"]}"'.encode()), 1)
+            self.assertEqual(html.count(b'<small>No flags in tested cases</small>'), 20)
+            self.assertEqual(html.count(b'Back to history overview'), 20)
             self.assertIn('A &amp; Б'.encode(), html)
             self.assertIn(b'0 of 20 histories have diagnostic flags', html)
+
+    def test_overview_exact_values_and_flags(self):
+        rows = [dict(id='detail-en-wikipedia-1', title='A & <B>', weeks=[1234],
+                     median=Fraction(-1, 2), step=2, flags=['test']),
+                dict(id='detail-ru-wikipedia-1', title='Б', weeks=[0],
+                     median=0, step=0, flags=[])]
+        html = m.overview(rows, lambda r: escape(r['title']))
+        self.assertIn('href="#detail-en-wikipedia-1">A &amp; &lt;B&gt;</a><small>1 flag</small>', html)
+        self.assertIn('<td>1,234</td><td>-1/2</td><td>+2</td>', html)
+        self.assertIn('<td>0</td><td>0</td><td>0</td>', html)
+        self.assertIn('No flags in tested cases', html)
+        self.assertEqual(html.count('scope="row"'), 2)
+        self.assertEqual(html.count('scope="col"'), 4)
+        self.assertLess(html.index('detail-en-wikipedia-1'), html.index('detail-ru-wikipedia-1'))
 
     def test_reject_wrong_pin_and_missing_day(self):
         raw = fixture()
