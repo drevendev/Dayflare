@@ -120,6 +120,12 @@ class M1PagesOverlayTests(unittest.TestCase):
         self.assertIn("92614fd8a9914ea3baa62cc2cbc7ebee41309b70",
                       APPROVED_RELEASE_METADATA_BLOBS[path])
 
+    def test_dec30_exact_reviewed_one_request_csv_workflow_is_admitted(self):
+        path = ".github/workflows/m1-release-candidate.yml"
+        # #559 native approval 6564811567; landed gh-pages f01f1a5.
+        self.assertIn("857d091d0a31d89ccbac5df63e7b82e865fd2565",
+                      APPROVED_RELEASE_METADATA_BLOBS[path])
+
     def test_pinned_release_workflow_metadata_is_preserved_as_non_m0(self):
         path = ".github/workflows/m1-release-candidate.yml"
         data = b"name: synthetic read-only release acceptance\n"
