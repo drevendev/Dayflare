@@ -9,14 +9,14 @@ from unittest.mock import patch
 from tools import m1_dec25_reader_csv as m
 
 
-def fixture():
+def fixture(start=m.START):
     parts = []
     for edition, page in sorted(m.IDS):
         lang = edition[:2]
         key = f'detail-{lang}-wikipedia-{page}'
         parts.append(f'<div class="card" data-series="{key}" data-title="A &amp; Б" data-page-id="{page}" data-edition="{edition}" data-subject="books">')
         for i in range(35):
-            d = (m.START + timedelta(days=i)).isoformat()
+            d = (start + timedelta(days=i)).isoformat()
             parts.append(f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>{i:,}</td></tr>')
     return '\n'.join(parts)
 
@@ -125,6 +125,63 @@ class ReaderCSVTests(unittest.TestCase):
             self.assertEqual(saved.count(b'\r\n'), 2)
             for bad in (args, args[:2] + ['--series', 'en.wikipedia:1'],
                         args[:2] + ['--start', '20261225']):
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
+                    m.main(bad)
+                self.assertEqual(exc.exception.code, 2)
+                self.assertEqual(out.read_bytes(), saved)
+
+
+    def test_dec29_exact_profile_and_explicit_selection(self):
+        raw = fixture(m.DEC29_START).encode('utf-8')
+        pin = m.sha256(raw).hexdigest()
+        with patch.object(m, 'DEC29_PIN', pin):
+            with self.assertRaises(ValueError):
+                m.render(raw)
+            data = m.render(raw, snapshot='2026-12-29')
+            rows = list(csv.DictReader(StringIO(data.decode('utf-8'), newline='')))
+            self.assertEqual(len(rows), 700)
+            self.assertEqual({r['dataset_id'] for r in rows}, {m.DEC29_DATASET})
+            self.assertEqual({r['source_html_sha256'] for r in rows}, {pin})
+            self.assertEqual({r['observation_start'] for r in rows}, {'2026-11-25'})
+            self.assertEqual({r['observation_end'] for r in rows}, {'2026-12-29'})
+            self.assertEqual({r['provenance'] for r in rows},
+                             {'pinned_unpublished_reader_only_not_upstream_verified'})
+            self.assertEqual(rows[0]['utc_date'], '2026-11-25')
+            self.assertEqual(rows[34]['utc_date'], '2026-12-29')
+            subset = m.render(raw, snapshot='2026-12-29',
+                              series=[('en.wikipedia', 5134)], start=m.DEC29_END)
+            self.assertEqual(subset.count(b'\r\n'), 2)
+            with self.assertRaises(ValueError):
+                m.render(raw, snapshot='2026-12-29', start=m.START)
+            with self.assertRaises(ValueError):
+                m.render(raw + b' ', snapshot='2026-12-29')
+        with self.assertRaises(ValueError):
+            m.render(raw, snapshot='2026-12-30')
+
+    def test_dec25_default_unchanged_and_no_cross_snapshot_repin(self):
+        raw = fixture().encode('utf-8')
+        with patch.object(m, 'PIN', m.sha256(raw).hexdigest()):
+            self.assertEqual(m.render(raw), m.render(raw, snapshot='2026-12-25'))
+            with self.assertRaises(ValueError):
+                m.render(raw, snapshot='2026-12-29')
+        with patch.object(m, 'DEC29_PIN', m.sha256(raw).hexdigest()):
+            with self.assertRaises(ValueError):
+                m.render(raw, snapshot='2026-12-29')
+
+    def test_dec29_cli_and_no_replacement(self):
+        from contextlib import redirect_stdout, redirect_stderr
+        raw = fixture(m.DEC29_START).encode('utf-8')
+        with tempfile.TemporaryDirectory() as d, patch.object(m, 'DEC29_PIN', m.sha256(raw).hexdigest()):
+            source, out = Path(d)/'source.html', Path(d)/'out.csv'
+            source.write_bytes(raw)
+            args = [str(source), str(out), '--snapshot', '2026-12-29', '--series',
+                    'ru.wikipedia:10646', '--start', '2026-12-29']
+            with redirect_stdout(StringIO()) as stdout:
+                self.assertEqual(m.main(args), 0)
+            self.assertIn('1 reader-only daily rows', stdout.getvalue())
+            saved = out.read_bytes()
+            self.assertEqual(saved.count(b'\r\n'), 2)
+            for bad in (args, args[:2] + ['--snapshot', '2026-12-30'], args[:2]):
                 with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
                     m.main(bad)
                 self.assertEqual(exc.exception.code, 2)
