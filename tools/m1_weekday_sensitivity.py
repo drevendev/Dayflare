@@ -65,6 +65,12 @@ DEC25_SOURCE = 'https://github.com/drevendev/Dayflare/actions/runs/52357296076/a
 DEC25_MEMBER = 'm1-pages-stage/m1/archives/b9ec01d5cfa4f3a470796019f774b0466293277919d025f218544a7ad30e6e5b/index.html'
 DEC25_START = date(2026, 11, 21)
 DEC25_IDS = DEC14_IDS.copy()
+# Accepted staged Dec 29 reader, not a published route.
+DEC29_PIN = '517c930f3f548975a50a51262cef37a29a89cd2c87a1087340f324b0a4ca2b0d'
+DEC29_SOURCE = 'https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011'
+DEC29_MEMBER = 'm1-pages-stage/m1/archives/ca55732d89b684b91d6e0a4f07fcdc33e15a907e2522bc246ba4fc4d0dfd960f/index.html'
+DEC29_START = date(2026, 11, 25)
+DEC29_IDS = DEC14_IDS.copy()
 WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
 
@@ -110,6 +116,8 @@ def extract(raw, panel='nov28'):
         pin, route, start, ids = DEC14_PIN, DEC14_ROUTE, DEC14_START, DEC14_IDS
     elif panel == 'dec25':
         pin, route, start, ids = DEC25_PIN, DEC25_SOURCE, DEC25_START, DEC25_IDS
+    elif panel == 'dec29':
+        pin, route, start, ids = DEC29_PIN, DEC29_SOURCE, DEC29_START, DEC29_IDS
     else:
         raise ValueError('unknown historical panel')
     if sha256(raw).hexdigest() != pin:
@@ -131,7 +139,7 @@ def extract(raw, panel='nov28'):
         if len(titles) != 1:
             raise ValueError('missing or ambiguous title heading')
         row = {'id': key, 'title': unescape(titles[0]), **diagnose(daily, start)}
-        if panel in ('dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche', 'dec08', 'dec14', 'dec25'):
+        if panel in ('dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche', 'dec08', 'dec14', 'dec25', 'dec29'):
             weeks = [sum(daily[i:i+7]) for i in range(0, 35, 7)]
             row['latest_views'] = weeks[-1]
             row['prior_median_exact'] = str(weeks[-1] - deltas(weeks)[0])
@@ -162,14 +170,16 @@ def render(report):
         if value.denominator == 1:
             return str(value)
         return ('-' if value < 0 else '') + str(abs(value.numerator) // 2) + '.5'
-    artifact_only = report['source'] in (DEC06_SOURCE, DEC08_SOURCE, DEC25_SOURCE)
+    artifact_only = report['source'] in (DEC06_SOURCE, DEC08_SOURCE, DEC25_SOURCE, DEC29_SOURCE)
     member = 'historical/index.html' if report['source'] == DEC08_SOURCE else 'edition/index.html'
     if report['source'] == DEC25_SOURCE:
         member = DEC25_MEMBER
+    elif report['source'] == DEC29_SOURCE:
+        member = DEC29_MEMBER
     archive_note = (f'<p><a href="{report["source"]}">Retained source archive</a> (GitHub sign-in may be required). '
                     f'Extract {member} to inspect the exact daily tables. This edition is not asserted to be published.</p>'
                     if artifact_only else '')
-    indexed = report['source'] in (DEC08_SOURCE, DEC14_ROUTE, DEC25_SOURCE)
+    indexed = report['source'] in (DEC08_SOURCE, DEC14_ROUTE, DEC25_SOURCE, DEC29_SOURCE)
     cards = []
     for row in sorted(report['rows'], key=lambda r: not (r['median']['direction_sensitive'] or r['adjacent']['direction_sensitive'])):
         fields = []
@@ -238,7 +248,7 @@ def main(argv=None):
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument('--html', action='store_true')
     formats.add_argument('--csv', action='store_true', help='exact seven-day and six-day deltas as UTF-8 CSV')
-    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche', 'dec08', 'dec14', 'dec25'), default='nov28')
+    parser.add_argument('--panel', choices=('nov28', 'dec1-signal', 'dec03', 'dec06-low-volume', 'nov23-niche', 'dec08', 'dec14', 'dec25', 'dec29'), default='nov28')
     parser.add_argument('--output', type=Path,
                         help='Write complete UTF-8 bytes to a new file without replacement')
     args = parser.parse_args(argv)
