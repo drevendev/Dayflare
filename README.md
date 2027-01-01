@@ -78,6 +78,21 @@ This produces 14 rows with the same 14 fields and full-reader provenance.
 The original observation-window fields remain unchanged; `utc_date` identifies
 selected days. Omitting all options preserves the full export.
 
+### Export the staged 29 December daily data (not published)
+
+The separate 20-title refresh covers 25 November–29 December 2026 UTC.
+From the [checked overlay artifact](https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011) (GitHub sign-in required, listed expiry 31 January 2027), extract `m1/index.html` as `dec29-atlas.html`. Verify the original ZIP SHA-256 `201d43362050256d588f4e5dcc793256f56fac6ba242fdcf5730e1a8a8281640` and the reader pin before export. See [candidate evidence](https://github.com/drevendev/Dayflare/issues/12#issuecomment-8274787032). This is not a public Pages download.
+
+```sh
+set -e
+printf '%s  %s\n' 517c930f3f548975a50a51262cef37a29a89cd2c87a1087340f324b0a4ca2b0d dec29-atlas.html | sha256sum --check
+python -m tools.m1_dec25_reader_csv dec29-atlas.html dec29-daily.csv --snapshot 2026-12-29
+printf '%s  %s\n' a58c67b8dfa33e94167e4ced67e245b87d25b18cae6449633d47314de537816b dec29-daily.csv | sha256sum --check
+```
+
+700 rows, 14 fields, same reader-only schema and create-only destination requirement.
+For 23–29 December UTC, Chess (EN, 5134) has 30,655 requests and Шахматы (RU, 10646) has 4,251. Select those IDs and dates with the existing `--series`, `--start` and `--end` options alongside the explicit `--snapshot` flag. The default remains the pinned 25 December reader; wrong snapshot bytes are rejected. No new observations, unique-reader estimates or upstream authentication are implied.
+
 ### Newer 30-title historical candidate (8 December 2026) — not published
 
 The wider historical candidate contains 30 selected EN/RU title histories and 1,050 daily request counts, 4 November–8 December 2026 UTC (retrieved 11 December 22:22:29 UTC). It is not a Pages release; the older public and offline editions above remain unchanged. Rebuild the exact accepted reader using the source ZIP below while it remains available, rather than looking for the expired browser candidate ZIP.
