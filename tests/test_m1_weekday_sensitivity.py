@@ -324,3 +324,59 @@ class WeekdayTests(unittest.TestCase):
             self.assertEqual(failure.exception.code, 2)
             self.assertFalse(rejected.exists())
             self.assertFalse(list(root.glob('.dayflare-weekly-*')))
+
+    def test_dec29_artifact_panel_and_csv(self):
+        import csv
+        from io import StringIO
+        from tools import m1_weekday_sensitivity as source
+        raw = ''.join(
+            f'<h3 id="heading-{key}">Synthetic &amp; title</h3>' + ''.join(
+                f'<tr id="day-{key}-{d}"><th scope="row">{d}</th><td>{10 if i == 34 else 1}</td></tr>'
+                for i in range(35)
+                for d in ((source.DEC29_START + timedelta(days=i)).isoformat(),))
+            for key in sorted(source.DEC29_IDS)).encode()
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            source.extract(raw, 'dec29')
+        with patch.object(source, 'DEC29_PIN', sha256(raw).hexdigest()):
+            report = source.extract(raw, 'dec29')
+            self.assertEqual((report['observation_start'], report['observation_end']),
+                             ('2026-11-25', '2026-12-29'))
+            self.assertEqual({r['id'] for r in report['rows']}, source.DEC14_IDS)
+            self.assertEqual(report['rows'][0]['omissions'][-1],
+                             {'weekday': 'Tuesday', 'median': '0', 'adjacent': '0'})
+            html = source.render(report)
+            self.assertIn('20 of 20 histories change direction', html)
+            self.assertIn(source.DEC29_MEMBER, html)
+            self.assertIn('not asserted to be published', html)
+            self.assertNotIn(source.DEC29_SOURCE + '#', html)
+            self.assertEqual(html.count('<caption>'), 20)
+            exported = source.render_csv(report)
+            rows = list(csv.DictReader(StringIO(exported)))
+            self.assertEqual(len(rows), 160)
+            self.assertEqual(len({(r['title_history_id'], r['omitted_utc_weekday']) for r in rows}), 160)
+            self.assertEqual(sum(r['days_per_week'] == '7' for r in rows), 20)
+            self.assertTrue(all(r['source'] == source.DEC29_SOURCE for r in rows))
+            with patch('sys.argv', ['weekday', 'reader.html', '--panel', 'dec29', '--csv']), \
+                 patch.object(source.Path, 'read_bytes', return_value=raw), patch('sys.stdout', StringIO()) as output:
+                source.main()
+                self.assertEqual(output.getvalue(), exported)
+        incomplete = raw.replace(b'<td>1</td>', b'<td>?</td>', 1)
+        with patch.object(source, 'DEC29_PIN', sha256(incomplete).hexdigest()), self.assertRaises(ValueError):
+            source.extract(incomplete, 'dec29')
+        wrong_id = raw.replace(b'detail-en-wikipedia-5134', b'detail-en-wikipedia-999999')
+        with patch.object(source, 'DEC29_PIN', sha256(wrong_id).hexdigest()), self.assertRaises(ValueError):
+            source.extract(wrong_id, 'dec29')
+
+    def test_dec29_real_cinema_regression(self):
+        from tools.m1_weekday_sensitivity import DEC29_START
+        # Exact daily counts from the pinned staged Dec29 Russian Cinema reader.
+        cinema = [114, 139, 134, 144, 164, 124, 124, 146, 150, 135, 165, 171,
+                  141, 153, 154, 151, 123, 169, 157, 118, 134, 108, 127, 163,
+                  135, 158, 101, 124, 126, 113, 116, 135, 136, 241, 107]
+        result = diagnose(cinema, DEC29_START)
+        self.assertEqual(result['median']['original'], '-1/2')
+        self.assertEqual(result['adjacent']['original'], '58')
+        self.assertTrue(result['median']['direction_sensitive'])
+        self.assertTrue(result['adjacent']['direction_sensitive'])
+        self.assertEqual(result['omissions'][5],
+                         {'weekday': 'Monday', 'median': '-241/2', 'adjacent': '-82'})
