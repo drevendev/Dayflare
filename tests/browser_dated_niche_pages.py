@@ -289,7 +289,7 @@ def candidate_journey(browser, address, width, html_sha, *, route="candidate/ind
         context.close()
 
 
-def evidence_journey(browser, address, width, html_sha):
+def evidence_journey(browser, address, width, html_sha, csv_sha):
     """Synthetic no-JS disclosure navigation, not measured visitor evidence."""
     context = browser.new_context(viewport={"width": width, "height": 844},
                                   java_script_enabled=False, reduced_motion="reduce")
@@ -300,6 +300,16 @@ def evidence_journey(browser, address, width, html_sha):
         assert "SYNTHETIC TEST FIXTURE" in page.locator("header").inner_text()
         assert page.locator("table.overview tbody tr").count() == 20
         assert page.locator("details[open]").count() == 0
+        export = page.get_by_role("link", name="Download summary CSV (20 histories)")
+        assert export.is_visible()
+        export.focus()
+        assert export.evaluate("(el) => document.activeElement === el")
+        with page.expect_download() as downloaded:
+            page.keyboard.press("Enter")
+        download = downloaded.value
+        assert download.suggested_filename == "dayflare-dec29-summary.csv"
+        assert digest(Path(download.path()).read_bytes()) == csv_sha
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         link = page.locator("table.overview a").first
         href = link.get_attribute("href")
         assert href and href.endswith("-evidence")
@@ -335,7 +345,8 @@ def evidence_journey(browser, address, width, html_sha):
         assert overview.evaluate("(el) => document.activeElement === el")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         return {"width": width, "synthetic": True, "javascript": False,
-                "target": href, "screenshot_sha256": digest(shot.read_bytes())}
+                "target": href, "summary_csv_sha256": csv_sha,
+                "screenshot_sha256": digest(shot.read_bytes())}
     finally:
         context.close()
 
@@ -363,6 +374,7 @@ def main():
             raw = evidence_fixture()
             with patch.object(daily, "DEC29_PIN", sha256(raw).hexdigest()):
                 synthetic = change_evidence.build(raw)
+                synthetic_csv = change_evidence.build(raw, summary_csv=True)
             synthetic = synthetic.replace(b"Dayflare \xc2\xb7 unpublished offline diagnostic",
                                           b"Dayflare | SYNTHETIC TEST FIXTURE (not observations)", 1)
             assert b"SYNTHETIC TEST FIXTURE" in synthetic
@@ -379,7 +391,8 @@ def main():
                         receipt["candidate_journeys"].append(candidate_journey(
                             browser, address, width, receipt["candidate_html_sha256"]))
                         receipt["evidence_fixture_journeys"].append(evidence_journey(
-                            browser, address, width, receipt["evidence_fixture_html_sha256"]))
+                            browser, address, width, receipt["evidence_fixture_html_sha256"],
+                            digest(synthetic_csv)))
                 finally:
                     browser.close()
         receipt["status"] = "PASS"
