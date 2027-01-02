@@ -322,28 +322,51 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Retrieve pinned archived cohort without provider requests
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v6
+        with:
+          ref: b83d7e4af71eb74326fdd173d4918dfb10713b35
+          path: historical-nov24-renderer
+          persist-credentials: false
+      - name: Restore exact retained members and reconstruct the historical reader
         run: |
           set -euo pipefail
-          mkdir -p artifacts/additional-visitor
-          for spec in 15220635023:source 15220470267:preview; do
-            id=${spec%:*}
-            name=${spec#*:}
-            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-              --max-time 60 --max-filesize 2000000 \
-              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" \
-              --output "artifacts/additional-visitor/$name.zip"
-          done
-      - name: Verify pins and replay canonical source twice
+          root="$GITHUB_WORKSPACE/artifacts/additional-visitor"
+          mkdir -p "$root"
+          python -m tools.m1_additional_replay restore "$root/source"
+          python -m tools.rolling_pageview_source verify "$root/source"
+          (
+            cd historical-nov24-renderer
+            test "$(git rev-parse HEAD)" = b83d7e4af71eb74326fdd173d4918dfb10713b35
+            python - "$root" <<'PY'
+          from hashlib import sha256
+          import json
+          from pathlib import Path
+          import sys
+          from tools.rolling_snapshot_preview import export_verified_preview
+          from tools.rolling_window_gate import stamp
+
+          root = Path(sys.argv[1])
+          for name in ('archived', 'historical-repeat'):
+              export_verified_preview(root / 'source', root / name,
+                                      now=stamp('2026-11-27T17:20:31Z'))
+          html = (root / 'archived/index.html').read_bytes()
+          assert sha256(html).hexdigest() == 'b0703ae3efb6c4c2880aa88fca2a6e177a437d1952063a6d999fc99db0f56305'
+          manifest = json.loads((root / 'archived/preview-manifest.json').read_bytes())
+          assert manifest['candidate_sha256'] == '4cde167a050fdb0a9d50a1804137f0a0b848f9e3d6ad3cff5f47531c61cac149'
+          assert manifest['html_sha256'] == sha256(html).hexdigest()
+          assert manifest['series'] == 10 and manifest['observation_end'] == '2026-11-24'
+          assert manifest['retrieved_at'] == '2026-11-27T17:20:31Z'
+          assert manifest['publication_status'] == 'LOCAL_PREVIEW_NOT_PUBLISHED'
+          for name in ('index.html', 'preview-manifest.json'):
+              assert (root / 'archived' / name).read_bytes() == (root / 'historical-repeat' / name).read_bytes()
+          print('PASS reconstructed historical HTML matches original independent pin; original ZIPs unavailable')
+          PY
+          )
+      - name: Replay current canonical source twice
         run: |
           set -euo pipefail
-          python tests/m1/browser_additional_source_artifact.py prepare artifacts/additional-visitor
-          python -m tools.rolling_pageview_source verify artifacts/additional-visitor/source
-          python -m tools.rolling_snapshot_preview artifacts/additional-visitor/source artifacts/additional-visitor/rebuilt
-          python -m tools.rolling_snapshot_preview artifacts/additional-visitor/source artifacts/additional-visitor/repeat
+          python -m tools.m1_additional_replay replay artifacts/additional-visitor/rebuilt
+          python -m tools.m1_additional_replay replay artifacts/additional-visitor/repeat
           cmp artifacts/additional-visitor/rebuilt/index.html artifacts/additional-visitor/repeat/index.html
           cmp artifacts/additional-visitor/rebuilt/preview-manifest.json artifacts/additional-visitor/repeat/preview-manifest.json
       - name: Install pinned Playwright Chromium
@@ -352,6 +375,21 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Exercise archived and rebuilt 10-title reader
         run: python tests/m1/browser_additional_source_artifact.py browser artifacts/additional-visitor
+      - name: Distinguish reconstructed evidence from original ZIP custody
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('artifacts/additional-visitor/browser/receipt.json')
+          receipt = json.loads(p.read_bytes())
+          receipt['historical_source_zip_sha256'] = receipt.pop('source_zip_sha256')
+          receipt['historical_preview_zip_sha256'] = '4b7e2d56d7261339b69c0ca2b63fb905f5cfb697d60f7966df61d1189962ef7e'
+          receipt['original_zip_custody'] = 'NOT_VERIFIED'
+          receipt['source_capsule_sha256'] = '47af99f9708820bb9d67d5c1b504f91827e2204fbbb877df77eb0ff46636bc71'
+          receipt['archived_preview_origin'] = 'RECONSTRUCTED_EXACT_HTML_PIN'
+          receipt['historical_renderer_sha'] = 'b83d7e4af71eb74326fdd173d4918dfb10713b35'
+          p.write_text(json.dumps(receipt, sort_keys=True) + '\n')
+          PY
       - name: Retain additional cohort reader and browser evidence (not published)
         if: success()
         uses: actions/upload-artifact@v4
@@ -689,3 +727,60 @@ jobs:
             artifacts/additional-dec03/Dayflare/browser/
           if-no-files-found: error
           retention-days: 30
+
+  portable-csv:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Replay exact retained CSV without checkout newline conversion
+        shell: python
+        run: |
+          import csv
+          import hashlib
+          import io
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+
+          pin = "7099eeb63b7db35411f349a332b852f1371b8d1b44f6f6e164fed903dea8a79d"
+          reference = subprocess.check_output([
+              "git", "cat-file", "blob",
+              "HEAD:downloads/dayflare-19-2026-11-23-weekly-signals.csv",
+          ])
+          digest = lambda raw: hashlib.sha256(raw).hexdigest()
+          assert digest(reference) == pin, "committed reference digest mismatch"
+          with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+              outputs = [Path(tmp) / name for name in ("first.csv", "second.csv")]
+              for output in outputs:
+                  subprocess.check_call([sys.executable, "-m", "tools.m1_niche_signal_csv", str(output)])
+                  raw = output.read_bytes()
+                  assert digest(raw) == pin and raw == reference, "export byte mismatch"
+              assert outputs[0].read_bytes() == outputs[1].read_bytes()
+              parse = lambda raw: list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline="")))
+              rows = parse(reference)
+              assert len(rows) == len({row["project_page_id"] for row in rows}) == 19
+              changed = Path(tmp) / "lf-negative.csv"
+              changed.write_bytes(reference.replace(b"\r\n", b"\n"))
+              assert parse(changed.read_bytes()) == rows, "negative control must preserve parsed rows"
+              assert digest(changed.read_bytes()) != pin, "newline mutation must fail the digest"
+          print("PASS: two exact exports, 19 distinct identities, LF mutation rejected by digest")
+      - name: Existing retained-source arithmetic and tamper checks
+        shell: python
+        run: |
+          import subprocess
+          import sys
+          subprocess.check_call([sys.executable, "-m", "unittest", "discover", "-s", "tests",
+                                 "-p", "test_m1_niche_signal_csv.py", "-v"])
