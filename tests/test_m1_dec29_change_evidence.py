@@ -38,7 +38,12 @@ class ChangeEvidenceTests(unittest.TestCase):
             html = m.build(raw)
             self.assertEqual(html, m.build(raw))
             self.assertEqual(html.count(b'<details id='), 20)
-            self.assertEqual(html.count(b'<caption>'), 41)
+            self.assertEqual(html.count(b'<caption>'), 61)
+            self.assertEqual(html.count(b'<details class="daily-history">'), 20)
+            self.assertEqual(html.count(b'<caption>Daily requests across five UTC weeks</caption>'), 20)
+            for i in range(35):
+                d = (daily.DEC29_START + timedelta(days=i)).isoformat()
+                self.assertEqual(html.count(f'<tr><th scope="row">{d}</th><td>{i}</td></tr>'.encode()), 20)
             self.assertEqual(html.count(b'<table class="overview">'), 1)
             for row in rows:
                 self.assertEqual(html.count(f'href="#{row["id"]}-evidence"'.encode()), 1)
@@ -51,6 +56,18 @@ class ChangeEvidenceTests(unittest.TestCase):
             self.assertEqual(html.count(b'Back to history overview'), 20)
             self.assertIn('A &amp; Б'.encode(), html)
             self.assertIn(b'0 of 20 histories have diagnostic flags', html)
+
+    def test_daily_history_zero_and_large_counts(self):
+        values = [0] * 34 + [123456]
+        def day(i):
+            return (daily.DEC29_START + timedelta(days=i)).isoformat()
+        html = m.daily_history(values, day)
+        self.assertIn('<details class="daily-history">', html)
+        self.assertNotIn('<details open', html)
+        self.assertEqual(html.count('<td>0</td>'), 34)
+        self.assertIn('<tr><th scope="row">2026-12-29</th><td>123,456</td></tr>', html)
+        self.assertEqual(html.count('<th scope="row">'), 35)
+        self.assertEqual(html, m.daily_history(values, day))
 
     def test_overview_exact_values_and_flags(self):
         rows = [dict(id='detail-en-wikipedia-1', title='A & <B>', weeks=[1234],

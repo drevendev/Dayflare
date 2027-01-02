@@ -315,6 +315,17 @@ def evidence_journey(browser, address, width, html_sha):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         shot = OUT / f"{width}-synthetic-evidence-detail.png"
         page.screenshot(path=str(shot))
+        daily_history = disclosure.locator("details.daily-history")
+        daily_rows = daily_history.locator("tbody tr")
+        assert daily_history.count() == 1 and daily_rows.count() == 35
+        assert not daily_rows.first.is_visible()
+        daily_history.locator("summary").focus()
+        page.keyboard.press("Enter")
+        daily_rows.first.wait_for(state="visible")
+        assert daily_history.get_attribute("open") is not None
+        assert daily_rows.first.inner_text().split() == ["2026-11-25", "0"]
+        assert daily_rows.last.inner_text().split() == ["2026-12-29", "34"]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         back = disclosure.get_by_role("link", name="Back to history overview")
         back.focus()
         page.keyboard.press("Enter")

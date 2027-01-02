@@ -70,6 +70,14 @@ caption{text-align:left;font-weight:bold;margin:.6rem 0}.bar{height:.5rem;backgr
 code{overflow-wrap:anywhere}.flags{color:#79421f;font-weight:600}footer{margin-top:2rem}@media(max-width:400px){table{font-size:.82rem}}"""
 
 
+def daily_history(values, day):
+    parts = ['<details class="daily-history"><summary>All 35 observed daily counts</summary><table><caption>Daily requests across five UTC weeks</caption><thead><tr><th scope="col">UTC date</th><th scope="col">Requests</th></tr></thead><tbody>']
+    for i, count in enumerate(values):
+        parts.append(f'<tr><th scope="row">{day(i)}</th><td>{count:,}</td></tr>')
+    parts.append('</tbody></table></details>')
+    return ''.join(parts)
+
+
 def render(rows):
     flagged = [row for row in rows if row['flags']]
     def label(row):
@@ -100,6 +108,7 @@ def render(rows):
         for i in range(7):
             parts.append(f'<tr><th scope="row">{day(21+i)} / {day(28+i)}</th><td>{v[21+i]:,}</td><td>{v[28+i]:,}</td><td>{signed(v[28+i]-v[21+i])}</td></tr>')
         parts.append(f'</tbody><tfoot><tr><th scope="row">Sum</th><td>{w[3]:,}</td><td>{w[4]:,}</td><td>{signed(row["step"])}</td></tr></tfoot></table>')
+        parts.append(daily_history(v, day))
         parts.append('<p>Matched days decompose the adjacent-week change only, not the median change or its cause.</p><p><a href="#evidence-index">Back to history overview</a></p></details>')
     parts.append(f'<footer><h2>Provenance</h2><p>Method: v0-empirical-35d; matched-weekday-omission-v1; one-request-sensitivity-v1. Source: pinned staged HTML, origin not independently authenticated. <a href="{weekday.DEC29_SOURCE}">Original Actions artifact</a> (sign-in may be required). Member: <code>{weekday.DEC29_MEMBER}</code>. SHA-256 <code>{daily.DEC29_PIN}</code>.</p><p><a href="https://github.com/drevendev/Dayflare">Source and feedback on GitHub</a></p></footer></main></body></html>\n')
     return ''.join(parts)
