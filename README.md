@@ -27,9 +27,9 @@ No installation or download required. The 19-title atlas covers 665 daily reques
 
 ## Offline archives and CSV
 
-**Local Dec 29 change evidence (unpublished):** extract the exact staged reader from [Actions artifact 18380972011](https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011) (sign-in may be required), member `m1-pages-stage/m1/archives/ca55732d89b684b91d6e0a4f07fcdc33e15a907e2522bc246ba4fc4d0dfd960f/index.html`. Run `python -m tools.m1_dec29_change_evidence reader.html evidence.html` to generate a new offline HTML file. The report combines observed median/previous-week directions, matched-weekday and ±1 request sensitivity, and seven exact day-pair contributions per history. It uses the existing pinned-reader validators; no network or new measurement. No flag is not a guarantee of robustness; the report is not a public release.
+**Local Dec 29 change evidence (unpublished):** follow the [verified Dec 29 extraction instructions](#export-the-staged-29-december-daily-data-not-published) below to obtain `dec29-atlas.html`. Run `python -m tools.m1_dec29_change_evidence dec29-atlas.html evidence.html` to generate a new offline HTML file. The report combines observed median/previous-week directions, matched-weekday and ±1 request sensitivity, and seven exact day-pair contributions per history. It uses the existing pinned-reader validators; no network or new measurement. No flag is not a guarantee of robustness; the report is not a public release.
 
-To compare all 20 histories in a spreadsheet, run `python -m tools.m1_dec29_change_evidence reader.html summary.csv --summary-csv`. It writes a new UTF-8 CSV with the same flagged-first order, five weekly totals, exact median delta numerator/denominator, previous-week delta, flags, dates and source SHA-256. Divide the numerator by the denominator for the signed median delta in requests; an empty flag field means no flag in the tested scenarios, not validated robustness. The source remains a staged unpublished reader. The default HTML command is unchanged and the generated report also embeds a native no-JavaScript download of the same summary CSV.
+To compare all 20 histories in a spreadsheet, run `python -m tools.m1_dec29_change_evidence dec29-atlas.html summary.csv --summary-csv`. It writes a new UTF-8 CSV with the same flagged-first order, five weekly totals, exact median delta numerator/denominator, previous-week delta, flags, dates and source SHA-256. Divide the numerator by the denominator for the signed median delta in requests; an empty flag field means no flag in the tested scenarios, not validated robustness. The source remains a staged unpublished reader. The default HTML command is unchanged and the generated report also embeds a native no-JavaScript download of the same summary CSV.
 
 
 - **[30-title atlas (HTML)](https://raw.githubusercontent.com/drevendev/Dayflare/master/downloads/dayflare-30-2026-11-21.html)** — broad selection, 18 October–21 November 2026 UTC. [Details and verification](#try-the-expanded-atlas--30-measured-histories-21-nov-2026).
@@ -86,10 +86,12 @@ selected days. Omitting all options preserves the full export.
 ### Export the staged 29 December daily data (not published)
 
 The separate 20-title refresh covers 25 November–29 December 2026 UTC.
-From the [checked overlay artifact](https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011) (GitHub sign-in required, listed expiry 31 January 2027), extract `m1/index.html` as `dec29-atlas.html`. Verify the original ZIP SHA-256 `201d43362050256d588f4e5dcc793256f56fac6ba242fdcf5730e1a8a8281640` and the reader pin before export. See [candidate evidence](https://github.com/drevendev/Dayflare/issues/12#issuecomment-8274787032). This is not a public Pages download.
+Save the [checked overlay artifact](https://github.com/drevendev/Dayflare/actions/runs/53087586361/artifacts/18380972011) as `dec29-overlay.zip` (GitHub sign-in required, listed expiry 31 January 2027 at 04:21:06 UTC, checked 2 January). Use the exact immutable archive member below; the ZIP contains a `m1-pages-stage/` prefix. See [candidate evidence](https://github.com/drevendev/Dayflare/issues/12#issuecomment-8274787032). This is not a public Pages download. Use a new destination and stop on any checksum failure.
 
 ```sh
 set -e
+printf '%s  %s\n' 201d43362050256d588f4e5dcc793256f56fac6ba242fdcf5730e1a8a8281640 dec29-overlay.zip | sha256sum --check
+(set -C; unzip -p dec29-overlay.zip 'm1-pages-stage/m1/archives/ca55732d89b684b91d6e0a4f07fcdc33e15a907e2522bc246ba4fc4d0dfd960f/index.html' > dec29-atlas.html)
 printf '%s  %s\n' 517c930f3f548975a50a51262cef37a29a89cd2c87a1087340f324b0a4ca2b0d dec29-atlas.html | sha256sum --check
 python -m tools.m1_dec25_reader_csv dec29-atlas.html dec29-daily.csv --snapshot 2026-12-29
 printf '%s  %s\n' a58c67b8dfa33e94167e4ced67e245b87d25b18cae6449633d47314de537816b dec29-daily.csv | sha256sum --check

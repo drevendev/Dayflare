@@ -610,19 +610,31 @@ class VisitorQuickstartTests(unittest.TestCase):
         online, offline = [re.findall(r"\]\(#([^)]+)\)", section)
                            for section in sections]
         self.assertEqual(online, ["public-hosting--verified-dated-atlas"])
+        dec29 = "export-the-staged-29-december-daily-data-not-published"
         self.assertEqual(offline, [
+            dec29,
             "try-the-expanded-atlas--30-measured-histories-21-nov-2026",
             "explore-a-separate-niche-atlas--19-measured-histories-23-nov-2026",
         ])
+        self.assertIn(
+            "\n### Export the staged 29 December daily data (not published)\n",
+            sections[1],
+        )
         anchors = online + offline
-        headings = re.findall(r"^## (.+)$", readme, re.M)
-        # These English headings use only ASCII words and punctuation apart
-        # from the em dash, which GitHub omits when constructing its anchors.
-        slugs = [re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings]
-        self.assertEqual(len(anchors), 3)
-        self.assertEqual(len(set(anchors)), 3)
+        # The Dec29 recovery target is H3; the three historical targets are H2.
+        # GitHub omits punctuation, including the em dash, from these slugs.
+        headings = re.findall(r"^#{2,3} (.+)$", readme, re.M)
+        h2_headings = re.findall(r"^## (.+)$", readme, re.M)
+        def slug(heading):
+            return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+        slugs = [slug(h) for h in headings]
+        h2_slugs = [slug(h) for h in h2_headings]
+        self.assertEqual(len(anchors), 4)
+        self.assertEqual(len(set(anchors)), 4)
         for anchor in anchors:
-            self.assertIn(anchor, slugs)
+            self.assertEqual(slugs.count(anchor), 1)
+            if anchor != dec29:
+                self.assertIn(anchor, h2_slugs)
 
 
 if __name__ == "__main__":
