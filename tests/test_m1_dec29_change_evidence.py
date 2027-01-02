@@ -1,4 +1,6 @@
 """Synthetic integration controls; real Dec29 acceptance is a separate replay."""
+import csv
+from io import StringIO
 from datetime import timedelta
 from hashlib import sha256
 from html import escape
@@ -91,6 +93,54 @@ class ChangeEvidenceTests(unittest.TestCase):
         with patch.object(daily, 'DEC29_PIN', sha256(damaged).hexdigest()):
             with self.assertRaises(ValueError):
                 m.build(damaged)
+
+    def test_summary_csv_exact_and_deterministic(self):
+        raw = fixture()
+        with patch.object(daily, 'DEC29_PIN', sha256(raw).hexdigest()):
+            output = m.build(raw, summary_csv=True)
+            self.assertEqual(output, m.build(raw, summary_csv=True))
+            self.assertEqual(m.build(raw), m.render(m.collect(raw)).encode('utf-8'))
+            rows = list(csv.DictReader(StringIO(output.decode('utf-8'), newline='')))
+            self.assertEqual(len(rows), 20)
+            self.assertEqual({r['history_id'] for r in rows}, {r['id'] for r in m.collect(raw)})
+            for r in rows:
+                self.assertEqual(r['title'], 'A & Б')
+                self.assertEqual([int(r[f'week{i}_requests']) for i in range(1, 6)],
+                                 [21, 70, 119, 168, 217])
+                self.assertEqual((r['median_delta_numerator'], r['median_delta_denominator']),
+                                 ('245', '2'))
+                self.assertEqual(r['prior_week_delta_requests'], '49')
+                self.assertEqual((r['diagnostic_flag_count'], r['diagnostic_flags']), ('0', ''))
+                self.assertEqual(r['source_html_sha256'], daily.DEC29_PIN)
+                self.assertEqual(r['source_status'], 'staged_unpublished_reader')
+                self.assertEqual((r['observation_start_utc'], r['observation_end_utc']),
+                                 ('2026-11-25', '2026-12-29'))
+                self.assertIn(r['edition'], ('en.wikipedia', 'ru.wikipedia'))
+            damaged = b'\n'.join(raw.splitlines()[1:])
+            with self.assertRaises(ValueError):
+                m.build(damaged, summary_csv=True)
+
+    def test_summary_csv_half_flag_and_create_only(self):
+        row = dict(id='detail-ru-wikipedia-1', lang='ru', title='Б, "A"',
+                   weeks=[0, 0, 1, 1, 0], median=Fraction(-1, 2), step=-1,
+                   flags=['Weekday-sensitive median'])
+        result = next(csv.DictReader(StringIO(m.render_summary_csv([row]).decode('utf-8'))))
+        self.assertEqual((result['title'], result['median_delta_numerator'],
+                          result['median_delta_denominator']), ('Б, "A"', '-1', '2'))
+        self.assertEqual((result['diagnostic_flag_count'], result['diagnostic_flags']),
+                         ('1', 'Weekday-sensitive median'))
+        raw = fixture()
+        with tempfile.TemporaryDirectory() as d, patch.object(daily, 'DEC29_PIN', sha256(raw).hexdigest()):
+            source, out = Path(d)/'source.html', Path(d)/'summary.csv'
+            source.write_bytes(raw)
+            argv = [str(source), str(out), '--summary-csv']
+            self.assertEqual(m.main(argv), 0)
+            saved = out.read_bytes()
+            self.assertEqual(saved, m.build(raw, summary_csv=True))
+            with self.assertRaises(SystemExit) as exc:
+                m.main(argv)
+            self.assertEqual(exc.exception.code, 2)
+            self.assertEqual(out.read_bytes(), saved)
 
     def test_cli_no_replacement(self):
         raw = fixture()

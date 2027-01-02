@@ -114,18 +114,41 @@ def render(rows):
     return ''.join(parts)
 
 
-def build(raw):
-    return render(collect(raw)).encode('utf-8')
+def render_summary_csv(rows):
+    output = StringIO(newline='')
+    writer = csv.writer(output, lineterminator='\n')
+    writer.writerow(('history_id', 'edition', 'title', 'observation_start_utc',
+                     'observation_end_utc', 'week1_requests', 'week2_requests',
+                     'week3_requests', 'week4_requests', 'week5_requests',
+                     'median_delta_numerator', 'median_delta_denominator',
+                     'prior_week_delta_requests', 'diagnostic_flag_count',
+                     'diagnostic_flags', 'source_html_sha256', 'source_status'))
+    end = (daily.DEC29_START + timedelta(days=34)).isoformat()
+    for row in sorted(rows, key=lambda r: (not r['flags'], r['id'])):
+        median = Fraction(row['median'])
+        writer.writerow((row['id'], row['lang'] + '.wikipedia', row['title'],
+                         daily.DEC29_START.isoformat(), end, *row['weeks'],
+                         median.numerator, median.denominator, row['step'],
+                         len(row['flags']), '; '.join(row['flags']), daily.DEC29_PIN,
+                         'staged_unpublished_reader'))
+    return output.getvalue().encode('utf-8')
+
+
+def build(raw, *, summary_csv=False):
+    rows = collect(raw)
+    return render_summary_csv(rows) if summary_csv else render(rows).encode('utf-8')
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reader', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--summary-csv', action='store_true',
+                        help='Write a source-pinned 20-history summary CSV instead of HTML')
     args = parser.parse_args(argv)
     try:
         from .m1_30_signal_csv import _write_new_csv
-        _write_new_csv(args.output, build(args.reader.read_bytes()))
+        _write_new_csv(args.output, build(args.reader.read_bytes(), summary_csv=args.summary_csv))
     except (ValueError, OSError) as exc:
         parser.exit(2, f'CHANGE_EVIDENCE_REJECTED: {exc}\n')
     return 0
