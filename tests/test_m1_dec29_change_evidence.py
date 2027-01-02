@@ -1,4 +1,5 @@
 """Synthetic integration controls; real Dec29 acceptance is a separate replay."""
+import base64
 import csv
 from io import StringIO
 from datetime import timedelta
@@ -99,7 +100,13 @@ class ChangeEvidenceTests(unittest.TestCase):
         with patch.object(daily, 'DEC29_PIN', sha256(raw).hexdigest()):
             output = m.build(raw, summary_csv=True)
             self.assertEqual(output, m.build(raw, summary_csv=True))
-            self.assertEqual(m.build(raw), m.render(m.collect(raw)).encode('utf-8'))
+            html = m.build(raw)
+            self.assertEqual(html, m.render(m.collect(raw)).encode('utf-8'))
+            prefix = b'href="data:text/csv;charset=utf-8;base64,'
+            self.assertEqual(html.count(prefix), 1)
+            payload = html.split(prefix, 1)[1].split(b'"', 1)[0]
+            self.assertEqual(base64.b64decode(payload, validate=True), output)
+            self.assertIn(b'download="dayflare-dec29-summary.csv"', html)
             rows = list(csv.DictReader(StringIO(output.decode('utf-8'), newline='')))
             self.assertEqual(len(rows), 20)
             self.assertEqual({r['history_id'] for r in rows}, {r['id'] for r in m.collect(raw)})

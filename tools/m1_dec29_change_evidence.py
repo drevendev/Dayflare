@@ -1,5 +1,6 @@
 """Combined, unpublished Dec29 change evidence from the exact staged reader."""
 import argparse
+import base64
 import csv
 from collections import defaultdict
 from datetime import timedelta
@@ -78,6 +79,13 @@ def daily_history(values, day):
     return ''.join(parts)
 
 
+def summary_download(rows):
+    payload = base64.b64encode(render_summary_csv(rows)).decode('ascii')
+    return ('<p><a id="summary-csv-download" download="dayflare-dec29-summary.csv" '
+            f'href="data:text/csv;charset=utf-8;base64,{payload}">Download summary CSV (20 histories)</a> '
+            '— same observations and flags, exact median numerator/denominator.</p>')
+
+
 def render(rows):
     flagged = [row for row in rows if row['flags']]
     def label(row):
@@ -88,6 +96,7 @@ def render(rows):
              '</style></head><body><main><header><p>Dayflare · unpublished offline diagnostic</p><h1>Which changes deserve a closer look?</h1>',
              '<p>25 November–29 December 2026 UTC · 20 selected EN/RU title histories · 700 daily request counts.</p>',
              '<p>Historical data, not a live feed. Requests are not unique readers, causes or importance. Hypothetical cases are not forecasts or confidence intervals.</p></header>',
+             summary_download(rows),
              f'<section aria-labelledby="evidence-index"><h2 id="evidence-index" tabindex="-1">{len(flagged)} of {len(rows)} histories have diagnostic flags</h2><p>Select a history to jump to its evidence. If it stays closed, use the summaries in <a href="#history-list">All histories</a>. Δ values are requests, not percentages.</p>{overview(rows, label)}</section>',
              '<p>Flags mark opposite observed directions or a sign/tie change in a tested scenario. No flag does not establish general robustness. Median and previous-week comparisons are distinct.</p><h2 id="history-list" tabindex="-1">All histories</h2>']
     for row in rows:
