@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from unittest.mock import patch
+from hashlib import sha256
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +20,9 @@ from tools.build_static_release import (NICHE_ROUTE, NICHE_SHA256, NICHE_RECEIPT
                                         bundle_files, build_zip, digest)
 from tools.stage_pages import stage
 from tools.m1_niche_replay import replay
+from tools import m1_dec29_change_evidence as change_evidence
+from tools import m1_dec25_reader_csv as daily
+from test_m1_dec29_change_evidence import fixture as evidence_fixture
 
 OUT = ROOT / "artifacts/m0-http/dated-niche"
 
@@ -284,6 +289,46 @@ def candidate_journey(browser, address, width, html_sha, *, route="candidate/ind
         context.close()
 
 
+def evidence_journey(browser, address, width, html_sha):
+    """Synthetic no-JS disclosure navigation, not measured visitor evidence."""
+    context = browser.new_context(viewport={"width": width, "height": 844},
+                                  java_script_enabled=False, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        response = page.goto(urljoin(address, "change-evidence-fixture.html"), wait_until="load")
+        assert response and response.status == 200 and digest(response.body()) == html_sha
+        assert "SYNTHETIC TEST FIXTURE" in page.locator("header").inner_text()
+        assert page.locator("table.overview tbody tr").count() == 20
+        assert page.locator("details[open]").count() == 0
+        link = page.locator("table.overview a").first
+        href = link.get_attribute("href")
+        assert href and href.endswith("-evidence")
+        disclosure = page.locator(href.removesuffix("-evidence"))
+        target = page.locator(href)
+        assert not target.is_visible()
+        link.focus()
+        page.keyboard.press("Enter")
+        target.wait_for(state="visible")
+        assert urlsplit(page.url).fragment == href[1:]
+        assert disclosure.get_attribute("open") is not None
+        assert target.evaluate("(el) => document.activeElement === el")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shot = OUT / f"{width}-synthetic-evidence-detail.png"
+        page.screenshot(path=str(shot))
+        back = disclosure.get_by_role("link", name="Back to history overview")
+        back.focus()
+        page.keyboard.press("Enter")
+        overview = page.locator("#evidence-index")
+        overview.wait_for(state="visible")
+        assert urlsplit(page.url).fragment == "evidence-index"
+        assert overview.evaluate("(el) => document.activeElement === el")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        return {"width": width, "synthetic": True, "javascript": False,
+                "target": href, "screenshot_sha256": digest(shot.read_bytes())}
+    finally:
+        context.close()
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     files = bundle_files()
@@ -304,6 +349,16 @@ def main():
             assert receipt["candidate_html_sha256"] != NICHE_SHA256
             (OUT / "candidate-index.html").write_bytes(candidate_html)
             receipt["candidate_journeys"] = []
+            raw = evidence_fixture()
+            with patch.object(daily, "DEC29_PIN", sha256(raw).hexdigest()):
+                synthetic = change_evidence.build(raw)
+            synthetic = synthetic.replace(b"Dayflare \xc2\xb7 unpublished offline diagnostic",
+                                          b"Dayflare | SYNTHETIC TEST FIXTURE (not observations)", 1)
+            assert b"SYNTHETIC TEST FIXTURE" in synthetic
+            synthetic = synthetic.replace(b"700 daily request counts", b"700 synthetic daily counts", 1)
+            (root / "Dayflare/change-evidence-fixture.html").write_bytes(synthetic)
+            receipt["evidence_fixture_html_sha256"] = digest(synthetic)
+            receipt["evidence_fixture_journeys"] = []
             with server(root) as address, sync_playwright() as playwright:
                 browser = launch_chromium(playwright)
                 try:
@@ -312,6 +367,8 @@ def main():
                     for width in (320, 390, 1280):
                         receipt["candidate_journeys"].append(candidate_journey(
                             browser, address, width, receipt["candidate_html_sha256"]))
+                        receipt["evidence_fixture_journeys"].append(evidence_journey(
+                            browser, address, width, receipt["evidence_fixture_html_sha256"]))
                 finally:
                     browser.close()
         receipt["status"] = "PASS"

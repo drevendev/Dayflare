@@ -54,14 +54,14 @@ def overview(rows, label):
     for row in rows:
         count = len(row['flags'])
         flag_text = f'{count} flag' + ('s' if count != 1 else '') if count else 'No flags in tested cases'
-        parts.append(f'<tr><th scope="row"><a href="#{row["id"]}">{label(row)}</a><small>{flag_text}</small></th><td>{row["weeks"][-1]:,}</td><td>{signed(row["median"])}</td><td>{signed(row["step"])}</td></tr>')
+        parts.append(f'<tr><th scope="row"><a href="#{row["id"]}-evidence">{label(row)}</a><small>{flag_text}</small></th><td>{row["weeks"][-1]:,}</td><td>{signed(row["median"])}</td><td>{signed(row["step"])}</td></tr>')
     parts.append('</tbody></table>')
     return ''.join(parts)
 
 
 CSS = """*{box-sizing:border-box}body{margin:0;background:#f4f3ef;color:#202b36;font:16px/1.5 system-ui,sans-serif}
 main{max-width:65rem;margin:auto;padding:1rem}header{border-top:5px solid #155a76}
-h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1}a{color:#155a76}a:focus-visible,summary:focus-visible{outline:3px solid #155a76;outline-offset:3px}
+h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1}a{color:#155a76}a:focus-visible,summary:focus-visible,h2[tabindex]:focus,h3[tabindex]:focus{outline:3px solid #155a76;outline-offset:3px}
 nav a{display:inline-block;padding:.65rem .3rem;min-height:44px}details{background:white;border:1px solid #ccd3d5;border-radius:.75rem;padding:.75rem;margin:.75rem 0}
 summary{font-weight:650;cursor:pointer;min-height:44px;padding:.5rem;overflow-wrap:anywhere}
 table{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.35rem .2rem;border-bottom:1px solid #ccd3d5;overflow-wrap:anywhere}
@@ -80,12 +80,12 @@ def render(rows):
              '</style></head><body><main><header><p>Dayflare · unpublished offline diagnostic</p><h1>Which changes deserve a closer look?</h1>',
              '<p>25 November–29 December 2026 UTC · 20 selected EN/RU title histories · 700 daily request counts.</p>',
              '<p>Historical data, not a live feed. Requests are not unique readers, causes or importance. Hypothetical cases are not forecasts or confidence intervals.</p></header>',
-             f'<section aria-labelledby="evidence-index"><h2 id="evidence-index">{len(flagged)} of {len(rows)} histories have diagnostic flags</h2><p>Select a history, then expand its detail if needed. Δ values are requests, not percentages.</p>{overview(rows, label)}</section>',
-             '<p>Flags mark opposite observed directions or a sign/tie change in a tested scenario. No flag does not establish general robustness. Median and previous-week comparisons are distinct.</p><h2>All histories</h2>']
+             f'<section aria-labelledby="evidence-index"><h2 id="evidence-index" tabindex="-1">{len(flagged)} of {len(rows)} histories have diagnostic flags</h2><p>Select a history to jump to its evidence. If it stays closed, use the summaries in <a href="#history-list">All histories</a>. Δ values are requests, not percentages.</p>{overview(rows, label)}</section>',
+             '<p>Flags mark opposite observed directions or a sign/tie change in a tested scenario. No flag does not establish general robustness. Median and previous-week comparisons are distinct.</p><h2 id="history-list" tabindex="-1">All histories</h2>']
     for row in rows:
         v, w = row['values'], row['weeks']
         opened = ' open' if row['flags'] else ''
-        parts.append(f'<details id="{row["id"]}"{opened}><summary>{label(row)} — {w[-1]:,} latest-week requests</summary>')
+        parts.append(f'<details id="{row["id"]}"{opened}><summary>{label(row)} — {w[-1]:,} latest-week requests</summary><h3 id="{row["id"]}-evidence" tabindex="-1">{label(row)} — change evidence</h3>')
         parts.append(f'<p>Vs prior-four-week median: {signed(row["median"])}; vs previous week: {signed(row["step"])}.</p>')
         parts.append('<p class="flags">' + escape('; '.join(row['flags']) or 'No flags in tested cases') + '.</p>')
         for metric, cases in zip(('median', 'adjacent'), row['changes']):
